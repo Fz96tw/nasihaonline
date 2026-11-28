@@ -538,3 +538,79 @@ export async function createLedgerAdjustment(
     return entry;
   });
 }
+
+export class ContributionError extends Error {
+  constructor(
+    public readonly status: 400 | 404,
+    message: string,
+  ) {
+    super(message);
+  }
+}
+
+/**
+ * Self-report path of the §4.4 hybrid posting model — the "Log Contribution"
+ * form (POST /api/contributions/earn) and the MCP `hours_log_contribution`
+ * tool share this so both produce identical rows and notifications. Always
+ * enters as `pending`: it never touches the balance until the named
+ * counterpart or an admin confirms it, and there is no other path here.
+ */
+export async function logSelfReportedContribution(
+  user: Pick<UserModel, "id" | "name" | "email">,
+  input: { activityKey: string; counterpartUserId: string | null; note: string | null },
+): Promise<{ id: string; hours: number; label: string }> {
+  const { activityKey, counterpartUserId, note } = input;
+
+  const rule = await db.contributionRule.findUnique({ where: { activityKey } });
+  if (!rule || !rule.active || rule.type !== LedgerTransactionType.earned) {
+    throw new ContributionError(400, "Unknown or inactive activity.");
+  }
+
+  if (counterpartUserId) {
+    if (counterpartUserId === user.id) {
+      throw new ContributionError(400, "You can't name yourself as the counterpart.");
+    }
+    const counterpart = await db.user.findUnique({ where: { id: counterpartUserId } });
+    if (!counterpart) {
+      throw new ContributionError(400, "Selected counterpart could not be found.");
+    }
+  }
+
+  const ledgerEntry = await db.$transaction(async (tx) => {
+    const event = await tx.contributionEvent.create({
+      data: {
+        ruleId: rule.id,
+        actorId: user.id,
+        counterpartId: counterpartUserId,
+        note,
+        source: ContributionSource.self_reported,
+      },
+    });
+
+    const entry = await tx.contributionLedger.create({
+      data: {
+        userId: user.id,
+        eventId: event.id,
+        type: LedgerTransactionType.earned,
+        status: LedgerStatus.pending,
+        hours: rule.hours,
+      },
+    });
+
+    if (counterpartUserId) {
+      await createNotification(
+        {
+          recipientId: counterpartUserId,
+          type: NotificationType.contribution_confirmation_requested,
+          message: `${user.name ?? user.email} logged ${rule.hours.toNumber()} Knowledge Hours for "${rule.label}" and named you — please confirm.`,
+          link: "/contributions",
+        },
+        tx,
+      );
+    }
+
+    return entry;
+  });
+
+  return { id: ledgerEntry.id, hours: rule.hours.toNumber(), label: rule.label };
+}

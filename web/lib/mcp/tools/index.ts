@@ -1,6 +1,8 @@
 import "server-only";
 import type { McpToolDefinition } from "@/lib/mcp/tool";
 import { whatsNewTool } from "@/lib/mcp/tools/activity";
+import { getConversationTool, listConversationsTool, replyTool, sendMessageTool } from "@/lib/mcp/tools/inbox";
+import { libraryDraftTool, logContributionTool, requestMeetingTool, rsvpTool } from "@/lib/mcp/tools/writes";
 import { getMemberTool, searchMembersTool } from "@/lib/mcp/tools/directory";
 import { getEventTool, listEventsTool } from "@/lib/mcp/tools/events";
 import { hoursBalanceTool, hoursLedgerTool } from "@/lib/mcp/tools/hours";
@@ -22,4 +24,12 @@ export const MCP_TOOLS = [
   hoursBalanceTool,
   hoursLedgerTool,
   whatsNewTool,
+  listConversationsTool,
+  getConversationTool,
+  sendMessageTool,
+  replyTool,
+  requestMeetingTool,
+  libraryDraftTool,
+  rsvpTool,
+  logContributionTool,
 ] as unknown as McpToolDefinition[];

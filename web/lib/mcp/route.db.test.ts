@@ -178,6 +178,14 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
         "hours_get_balance",
         "hours_get_ledger",
         "activity_whats_new",
+        "inbox_list_conversations",
+        "inbox_get_conversation",
+        "inbox_send_message",
+        "inbox_reply",
+        "meeting_request_create",
+        "library_create_draft",
+        "events_rsvp",
+        "hours_log_contribution",
       ],
     );
     for (const tool of tools) {
@@ -192,6 +200,9 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
       ["library_search", { limit: 5 }],
       ["directory_search_members", { limit: 5 }],
       ["activity_whats_new", {}],
+      ["inbox_list_conversations", {}],
+      // A write's first call is a preview: validated output, nothing saved.
+      ["library_create_draft", { title: "Protocol preview", contentType: "article" }],
     ] as const) {
       const result = await client.callTool({ name, arguments: args });
       assert.notEqual(result.isError, true, `${name}: ${JSON.stringify(result.content)}`);

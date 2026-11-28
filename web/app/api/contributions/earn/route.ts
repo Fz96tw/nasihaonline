@@ -1,8 +1,6 @@
 import { NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
-import { db } from "@/lib/db";
-import { LedgerStatus, LedgerTransactionType, ContributionSource, NotificationType } from "@/lib/generated/prisma/enums";
-import { createNotification } from "@/lib/notifications-server";
+import { ContributionError, logSelfReportedContribution } from "@/lib/contributions-server";
 import { logContributionSchema } from "@/lib/validation/contribution";
 
 /**
@@ -28,58 +26,13 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 });
   }
 
-  const { activityKey, counterpartUserId, note } = parsed.data;
-
-  const rule = await db.contributionRule.findUnique({ where: { activityKey } });
-  if (!rule || !rule.active || rule.type !== LedgerTransactionType.earned) {
-    return NextResponse.json({ error: "Unknown or inactive activity." }, { status: 400 });
+  try {
+    const ledgerEntry = await logSelfReportedContribution(user, parsed.data);
+    return NextResponse.json({ id: ledgerEntry.id }, { status: 201 });
+  } catch (error) {
+    if (error instanceof ContributionError) {
+      return NextResponse.json({ error: error.message }, { status: error.status });
+    }
+    throw error;
   }
-
-  if (counterpartUserId) {
-    if (counterpartUserId === user.id) {
-      return NextResponse.json({ error: "You can't name yourself as the counterpart." }, { status: 400 });
-    }
-    const counterpart = await db.user.findUnique({ where: { id: counterpartUserId } });
-    if (!counterpart) {
-      return NextResponse.json({ error: "Selected counterpart could not be found." }, { status: 400 });
-    }
-  }
-
-  const ledgerEntry = await db.$transaction(async (tx) => {
-    const event = await tx.contributionEvent.create({
-      data: {
-        ruleId: rule.id,
-        actorId: user.id,
-        counterpartId: counterpartUserId,
-        note,
-        source: ContributionSource.self_reported,
-      },
-    });
-
-    const entry = await tx.contributionLedger.create({
-      data: {
-        userId: user.id,
-        eventId: event.id,
-        type: LedgerTransactionType.earned,
-        status: LedgerStatus.pending,
-        hours: rule.hours,
-      },
-    });
-
-    if (counterpartUserId) {
-      await createNotification(
-        {
-          recipientId: counterpartUserId,
-          type: NotificationType.contribution_confirmation_requested,
-          message: `${user.name ?? user.email} logged ${rule.hours.toNumber()} Knowledge Hours for "${rule.label}" and named you — please confirm.`,
-          link: "/contributions",
-        },
-        tx,
-      );
-    }
-
-    return entry;
-  });
-
-  return NextResponse.json({ id: ledgerEntry.id }, { status: 201 });
 }

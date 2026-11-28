@@ -156,3 +156,50 @@ deploy); **[review]** = a judgement call you may want to change.
    default (max 25), with `total` and `truncated` per group. It scans at most 300 feed
    items; `scannedAllActivity: false` means there was more.
 5. **[needs you] AC "manual check from Claude"** needs the Clerk setup and a deployment.
+
+## Objective 6 — confirmed write tools
+
+1. **[review] Confirmation = two-step call** (your decision), implemented in
+   `web/lib/mcp/confirm.ts` and `write-tool.ts`. The first call validates exactly as the
+   commit will, writes nothing, and returns a plain-language preview plus a token. The
+   token lasts 10 minutes, is single-use, and is bound to the member, the tool and the
+   *exact* arguments. Changing anything needs a new preview. Everything is re-validated at
+   commit time.
+2. **[review] Idempotency:** a committed result is stored for 24 h under the token, and
+   under an optional client `idempotencyKey`. A retried commit returns the same result
+   ("Already done earlier") instead of writing again.
+3. **[review] Who you can message:** one recipient per call, by name or id. Recipients
+   must be Directory-listed **or** someone you've already had a message or meeting
+   request with. That's a little stricter than the web Inbox (which only checks the
+   recipient's tier), so hidden members can't be cold-messaged via AI. Suspended members
+   and tiers without the Inbox (Friend) are refused. An ambiguous name lists up to 6
+   candidates with ids and asks the assistant to pick one with the member. It never
+   guesses.
+4. **[review] Limits:** every commit counts toward 30 writes/hour. A new conversation
+   or meeting request with someone you've **never** contacted also counts toward a
+   separate 10/day "cold outreach" limit. Replies, and new messages to people you've
+   talked to before, don't.
+5. **[review] Same effects as the web:** messages and replies use `sendMessage`, meeting
+   requests `createMeetingRequest`, RSVPs `rsvpGoingToEvent` (idempotent) and the web
+   toggle only to cancel a confirmed `going`, Library drafts `createKnowledgeItem(...,
+   "draft")`. So notifications and emails are identical. **Refactor:** contribution
+   logging was inline in `POST /api/contributions/earn`. I moved it unchanged into
+   `logSelfReportedContribution()` in `contributions-server.ts`, and the route and MCP now
+   both call it. All 288 existing unit tests still pass.
+6. **[review] Knowledge Hours stay human-confirmed:** `meeting_request_create` shows the
+   `expert_consultation` cost and your balance in the preview, and charges nothing (hours
+   move only when the recipient accepts on the web). `hours_log_contribution` only ever
+   creates a **pending** entry. No MCP tool confirms, approves, adjusts, accepts or
+   publishes anything, and a test asserts no tool name even suggests it.
+7. **[review] Library drafts:** plain text is converted to paragraphs, and drafts are
+   always public-visibility with no licence or de-identification ticked. The member
+   finishes and submits on the web (the preview and result link to the edit page).
+   Restricted-visibility drafts and file attachments aren't supported via MCP.
+8. **[review] Reading a conversation marks it read**, same as opening it on the website.
+   `inbox_get_conversation` covers direct messages only. Meeting requests and group
+   messages show in the list with a link to the site.
+9. **[review] Audit:** previews log as `needs_confirmation` and commits as `ok` in
+   `McpCallLog`, both with the OAuth client id and the target entity.
+10. **Test-data note:** a crashed test run left 19 `test_mcp_*` users and 2 rate-card
+    rows in **`nasiha_scratch_test` only**. I removed them, and the test teardown is
+    fixed.
