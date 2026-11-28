@@ -176,11 +176,31 @@ All use the two-step confirmation in §6. One recipient/target per call. No bulk
 
 ### 4.3 Phase 3 — forums and comments (objective 7)
 
-`forum_search`, `forum_get_thread`, `forum_create_thread`, `forum_reply`,
-`comment_create` (Library/Events/Peer Review items that accept comments). Reads use
-`isThreadVisible`/`PUBLIC_FORUM_THREAD_WHERE`. Writes are two-step confirmed, go through
-the same moderation, mention and notification paths as the web app, and respect Circle
-membership.
+Built tools: `forum_list_forums`, `forum_search_threads`, `forum_get_thread`,
+`comments_get` (reads), and `forum_create_thread`, `forum_reply`, `comment_create`
+(two-step confirmed writes). Reads use the forum pages' own queries
+(`getForumCategories`, `getForumBySlug`, `getForumThreadDetail`), which handle community
+gating, invited threads, Circles and removed threads. Writes call
+`createForumThread`/`createForumPost` and enqueue the same Meilisearch sync as the web
+routes, so mentions, notifications and emails are identical.
+
+**Commentable item types (inventory, 2026-11-28).** In the web app, "comments" on an item
+are posts in that item's on-demand discussion thread (`ForumThread.knowledgeItemId` /
+`eventId` / `externalArticleId`, started by `start*Discussion`):
+
+| Item type | How comments work | `comment_create` `itemType` |
+|---|---|---|
+| Knowledge Library item, **including blog posts** | discussion thread in `library-discussions` | `library_item` |
+| Event | discussion thread in `events` | `event` |
+| From the Web article | discussion thread in `from-the-web` | `web_article` |
+| Peer review item | `ReviewComment` (separate model) | not here; objective 8 |
+
+Board announcements, surveys and the Weekly Reflection have no per-item comments. The
+Weekly Reflection *is* a forum thread, so `forum_reply` covers it. The web has no
+"locked" or "archived" thread state; removed threads and posts are refused or shown as
+`[removed]`. New threads through MCP are always community-visible (no invited threads).
+There's no "via AI assistant" marker: posts appear exactly as the member's own. Edit and
+delete of one's own posts are out of scope (follow-up).
 
 ### 4.4 Phase 4 — peer review (objective 8)
 

@@ -203,3 +203,35 @@ deploy); **[review]** = a judgement call you may want to change.
 10. **Test-data note:** a crashed test run left 19 `test_mcp_*` users and 2 rate-card
     rows in **`nasiha_scratch_test` only**. I removed them, and the test teardown is
     fixed.
+
+## Objective 7 — forums and comments
+
+1. **[review] Commentable items** (inventory recorded in `docs/mcp-design.md` §4.3):
+   Library items (including blog posts), Events and From the Web articles. On the web,
+   each gets an on-demand discussion thread, and a "comment" is a post in it.
+   `comment_create` starts the discussion if needed, as the web's "Start a discussion"
+   button does. Announcements and surveys have no comments on the web. Peer review is
+   objective 8.
+2. **[review] No "via AI assistant" marker** on posts: they appear exactly like the
+   member's own web posts. Add one later if you want transparency to readers.
+3. **[review] Clinical Discussions de-identification:** the web form has a required
+   checkbox. Through MCP, the preview for that forum says "by confirming, the member
+   also confirms all patient information has been de-identified", and the commit sets
+   the flag. Other forums don't need it.
+4. **[review] New threads via MCP are always community-visible.** Invited and private
+   threads, topics beyond ids, and editing or deleting your own posts are not supported
+   yet (follow-up candidates).
+5. **[review] No "locked/archived" thread state exists** in the app. Removed threads and
+   posts are refused or shown as `[removed]`, and invited threads and restricted items are
+   "not found" to non-members of the audience.
+6. **[review] Post limits:** forum posts count toward the same 30 writes/hour as other
+   writes, much stricter than reads (60/min). Refusals say "You've reached the hourly
+   limit for actions through AI assistants".
+7. **[review] Search:** keyword search uses the existing Meilisearch forum index, and
+   every hit is re-checked with `getForumThreadDetail` for this member before it's
+   returned. Without a keyword, it lists recent threads across your forums.
+8. **Test side effect (harmless):** forum writes in tests enqueue the same
+   `search-index-sync` job as the web, and the queue ignores the Redis db number, so the
+   homelab worker may pick it up. For a scratch-DB thread id, the worker deletes a
+   non-existent search document, which is a no-op. I added `closeSearchIndexQueue()` to
+   `lib/queues/search-index-queue.ts` so tests exit cleanly.

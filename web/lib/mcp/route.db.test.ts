@@ -186,6 +186,13 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
         "library_create_draft",
         "events_rsvp",
         "hours_log_contribution",
+        "forum_list_forums",
+        "forum_search_threads",
+        "forum_get_thread",
+        "comments_get",
+        "forum_create_thread",
+        "forum_reply",
+        "comment_create",
       ],
     );
     for (const tool of tools) {
