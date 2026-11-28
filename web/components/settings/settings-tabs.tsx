@@ -23,7 +23,8 @@ export function SettingsTabs({
 }) {
   return (
     <Tabs defaultValue={defaultTab}>
-      <TabsList>
+      {/* Wraps onto a second row on narrow phones now that there are 3–4 tabs. */}
+      <TabsList className="h-auto flex-wrap justify-start">
         <TabsTrigger value="password">Change Password</TabsTrigger>
         <TabsTrigger value="privacy" className="gap-1.5">
           Privacy Control
