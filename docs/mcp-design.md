@@ -29,7 +29,7 @@ as opposed to public crawlers scraping it (see §5.2).
 | MCP specification | **2026-07-28** | Current revision (previous: 2025-11-25). Stateless core: no `initialize` handshake, no `Mcp-Session-Id`; `server/discover` required; Multi Round-Trip Requests replace server-initiated elicitation; DCR deprecated in favour of Client ID Metadata Documents (CIMD). |
 | Transport | **Streamable HTTP** (POST) | HTTP+SSE transport is deprecated. No SSE resumability in 2026-07-28. |
 | MCP TypeScript SDK | **`@modelcontextprotocol/server` 2.4.x** | v2 stable line, implements 2026-07-28, requires Node ≥ 20 (our Docker image is `node:20-alpine`). Replaces v1 `@modelcontextprotocol/sdk` (1.32.x) — do not use v1 for new code. |
-| Route adapter | **`mcp-handler` 2.4.x** | Peer deps: `next >= 13`, `@modelcontextprotocol/server ^2` — works on our Next 14. |
+| Route adapter | ~~`mcp-handler` 2.4.x~~ → **SDK v2's own `createMcpHandler`** (as built) | A web-standard fetch handler that drops into a Next route, serves 2026-07-28 plus stateless 2025-era clients; one dependency fewer than `mcp-handler`. |
 | Clerk (current app) | `@clerk/nextjs` 6.39.5 / `@clerk/backend` 2.33.5 | Supports `acceptsToken: 'oauth_token'`, but has **no audience check** for OAuth tokens. |
 | Clerk MCP helpers | `@clerk/mcp-tools` 1.0.0 | Its Next.js path (`withClerkMcpAuth`) needs `@clerk/nextjs` ≥ 7.9.5 and Next ≥ 15.2.8. **We can't use it without upgrading Next 14 → 15 and Clerk 6 → 7** (see §3.3). |
 
@@ -105,8 +105,9 @@ Open: confirm in a live token that Clerk populates `aud`.
 `sub` in the token = Clerk user ID → `User.clerkUserId`. Then apply the same gate as
 `requireUser()` in `web/lib/auth.ts`:
 
-- No local `User` row → 401 (don't auto-sync from Clerk here; the member must have signed
-  in to the web app at least once).
+- No local `User` row → refused (don't auto-sync from Clerk here; the member must have
+  signed in to the web app at least once). As built, every member-gate denial is a **403**:
+  the token is valid, and a 401 would loop the client through OAuth.
 - `user.suspended` → 403.
 - `user.role` in `guest` or `applicant` → 403. Only `member`, `moderator` and `admin` can
   use MCP.
