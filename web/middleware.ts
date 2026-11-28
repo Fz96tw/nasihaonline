@@ -152,6 +152,11 @@ function isMcpRoute(pathname: string) {
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
   if (request.nextUrl.pathname === "/api/health") return NextResponse.next();
   if (isMcpRoute(request.nextUrl.pathname)) return NextResponse.next();
+  // An MCP-only instance (docs/Nasiha_MCP_Runbook.md) serves nothing but the
+  // routes above, so a misrouted request can't reach the rest of the app there.
+  if (/^(1|true|yes)$/i.test(process.env.MCP_ONLY ?? "")) {
+    return new NextResponse("Not Found", { status: 404 });
+  }
   return withClerk(request, event);
 }
 

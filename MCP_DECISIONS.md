@@ -63,3 +63,49 @@ deploy); **[review]** = a judgement call you may want to change.
 12. **[needs you] Live-client acceptance criteria are untested.** That's end-to-end
     OAuth with Claude.ai, ChatGPT and MCP Inspector, the consent screen, and
     `registration_endpoint`. They need the dashboard setup plus a deployed HTTPS URL.
+
+## Objective 3 — `/mcp` server skeleton
+
+1. **[review] SDK v2's own `createMcpHandler`** (`@modelcontextprotocol/server` 2.4) instead
+   of Vercel's `mcp-handler`. It's a web-standard fetch handler that drops straight into a
+   Next route, serves spec 2026-07-28 *and* stateless 2025-era clients
+   (`legacy: "stateless"`), and needs one dependency fewer. A fresh `McpServer` is built
+   per request for the acting member.
+2. **[review] Every tool is listed to every member.** A member calling a tool their role
+   doesn't allow gets a clear refusal ("only available to NASIHA admins") instead of
+   "unknown tool". `nasiha_whoami` lists the tools they *can* use. Alternative: hide
+   unpermitted tools from `tools/list`, which is a one-line filter in `lib/mcp/server.ts`.
+3. **[review] Rate limits** (constants in `web/lib/mcp/limits.ts`): 60/min and 1,000/day
+   per member, 600/min per OAuth client across all members, 120/hour for admin tools,
+   30/min per IP for unauthenticated requests. They're answered as a tool error with a
+   retry time; unauthenticated ones get HTTP 429.
+4. **[review] `McpCallLog`** stores member, client, tool, outcome, target type/id and
+   duration. It never stores arguments or content. Only `tools/call` is logged, not
+   `tools/list` or discovery.
+5. **[needs you] Proxy config isn't applied.** nginx-proxy-manager's config isn't in
+   git. Paste `vps/nginx/mcp-location.conf` into the nasihaforyou.org proxy host's
+   *Advanced* tab. It gives `/mcp` its own location block, turns buffering off, sets a
+   310 s read timeout and a 1 MiB body cap. The route also sends `X-Accel-Buffering: no`,
+   so streaming works even before you paste it.
+6. **[review] `MCP_ONLY=1`** env makes an instance serve only `/mcp`, `.well-known` and
+   `/api/health`. That's how to start an MCP-only instance (`docs/Nasiha_MCP_Runbook.md`).
+   Optional `MCP_*` env pass-throughs were added to both compose files; all have safe
+   defaults, so the deployed `.env` needs no change.
+7. **[review] The in-process event bus** that `createMcpHandler` creates is only used for
+   `subscriptions/listen` change notifications, which we don't publish. There's no
+   per-member state in process, so the "no in-process state" rule holds.
+8. **[review] 90-day `McpCallLog` pruning** is deferred to objective 10 (launch), along
+   with the admin on/off toggle page for `SiteSettings.mcpEnabled`. Until then the switch
+   is off and can only be changed in the DB.
+9. **[needs you] AC "MCP Inspector session in production-like config"** was covered by
+   the official SDK client driving the real route handler in-process (`lib/mcp/route.db.test.ts`)
+   and by a production build served on :3011. A real Inspector session against Clerk
+   needs the dashboard setup and HTTPS.
+10. **[review] Live check of your Clerk dev instance** (2026-11-28, via the relay on :3011):
+    `registration_endpoint` is **missing**, so DCR isn't enabled yet. `scopes_supported` is
+    Clerk's fixed list (openid, profile, email, public_metadata, private_metadata,
+    offline_access), which confirms there are no custom scopes.
+11. **QA side effect, cleaned up:** the screenshot run created a throwaway dev-instance
+    Clerk user (`mcp-qa-…@example.com`). The Clerk webhook synced it into the local
+    `nasiha` DB as a user and profile row, with no announcements or notifications. Deleting
+    the Clerk user removed the row through the webhook, and I checked that it's gone.

@@ -131,6 +131,7 @@ model User {
   privacyDataRequestsHandled PrivacyDataRequest[]     @relation("PrivacyRequestHandledBy")
   adminActionLogs            AdminActionLog[]         @relation("AdminActionLogActor")
   mcpClientGrants            McpClientGrant[]
+  mcpCallLogs                McpCallLog[]
   notificationPreferences    NotificationPreference[]
   announcementsAuthored      Announcement[]           @relation("AnnouncementAuthor")
   welcomeAnnouncements       Announcement[]           @relation("AnnouncementWelcomeSubject")
@@ -3302,4 +3303,33 @@ model McpClientGrant {
   @@unique([userId, clientId])
   @@index([userId])
   @@map("mcp_client_grants")
+}
+
+enum McpCallOutcome {
+  ok
+  denied
+  invalid
+  rate_limited
+  needs_confirmation
+  error
+}
+
+// One row per MCP tool call (docs/mcp-design.md §7.3) — who, which client,
+// which tool, how it went. Deliberately no argument values or content
+// bodies; only the entity a call targeted, if any. Pruned after 90 days.
+model McpCallLog {
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId   String
+  tool       String
+  outcome    McpCallOutcome
+  targetType String?
+  targetId   String?
+  durationMs Int
+  createdAt  DateTime       @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("mcp_call_logs")
 }

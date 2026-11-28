@@ -170,6 +170,16 @@ services:
       # but default to the real domain here too, same defense-in-depth as
       # IS_TEST_ENVIRONMENT/SEED_SAMPLE_DATA above.
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-https://nasihaforyou.org}
+      # NASIHA MCP server (docs/mcp-design.md §8). All optional: the resource
+      # URL defaults to $NEXT_PUBLIC_APP_URL/mcp and the OAuth issuer is
+      # derived from the Clerk publishable key. MCP_ENABLED=false turns /mcp
+      # off on this instance; MCP_ONLY=1 makes an instance serve only /mcp
+      # (see docs/Nasiha_MCP_Runbook.md). The site-wide member switch is
+      # SiteSettings.mcpEnabled, not an env var.
+      MCP_ENABLED: ${MCP_ENABLED:-true}
+      MCP_ONLY: ${MCP_ONLY:-}
+      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-}
+      MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-NASIHA <no-reply@mail.nasihaforyou.org>}
       # Deliberately false here — this is the production deployment. See

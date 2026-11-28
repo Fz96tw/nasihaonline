@@ -120,6 +120,16 @@ services:
       NEXT_PUBLIC_CLERK_AFTER_SIGN_IN_URL: /whats-new
       NEXT_PUBLIC_CLERK_AFTER_SIGN_OUT_URL: /
       NEXT_PUBLIC_APP_URL: ${NEXT_PUBLIC_APP_URL:-http://localhost:3010}
+      # NASIHA MCP server (docs/mcp-design.md §8). All optional: the resource
+      # URL defaults to $NEXT_PUBLIC_APP_URL/mcp and the OAuth issuer is
+      # derived from the Clerk publishable key. MCP_ENABLED=false turns /mcp
+      # off on this instance; MCP_ONLY=1 makes an instance serve only /mcp
+      # (see docs/Nasiha_MCP_Runbook.md). The site-wide member switch is
+      # SiteSettings.mcpEnabled, not an env var.
+      MCP_ENABLED: ${MCP_ENABLED:-true}
+      MCP_ONLY: ${MCP_ONLY:-}
+      MCP_RESOURCE_URL: ${MCP_RESOURCE_URL:-}
+      MCP_OAUTH_ISSUER: ${MCP_OAUTH_ISSUER:-}
       RESEND_API_KEY: ${RESEND_API_KEY}
       RESEND_FROM_EMAIL: ${RESEND_FROM_EMAIL:-NASIHA <no-reply@mail.nasihaforyou.org>}
       IS_TEST_ENVIRONMENT: ${IS_TEST_ENVIRONMENT:-false}
