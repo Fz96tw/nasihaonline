@@ -10,6 +10,7 @@ export function SettingsTabs({
   unacknowledgedConductCount,
   passwordContent,
   privacyContent,
+  appsContent,
   conductContent,
 }: {
   defaultTab: string;
@@ -17,6 +18,7 @@ export function SettingsTabs({
   unacknowledgedConductCount: number;
   passwordContent: ReactNode;
   privacyContent: ReactNode;
+  appsContent: ReactNode;
   conductContent: ReactNode | null;
 }) {
   return (
@@ -31,6 +33,7 @@ export function SettingsTabs({
             </Badge>
           )}
         </TabsTrigger>
+        <TabsTrigger value="apps">AI Apps</TabsTrigger>
         {conductContent && (
           <TabsTrigger value="conduct" className="gap-1.5">
             Conduct
@@ -45,6 +48,7 @@ export function SettingsTabs({
 
       <TabsContent value="password">{passwordContent}</TabsContent>
       <TabsContent value="privacy">{privacyContent}</TabsContent>
+      <TabsContent value="apps">{appsContent}</TabsContent>
       {conductContent && <TabsContent value="conduct">{conductContent}</TabsContent>}
     </Tabs>
   );

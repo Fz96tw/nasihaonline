@@ -27,6 +27,7 @@ const ACTIVITY_DOMAIN_FILTERS: Record<string, { label: string; entityType: strin
   ledger: { label: "Knowledge Hours Ledger", entityType: "ContributionLedger" },
   users: { label: "Users", entityType: "User" },
   reflection: { label: "Weekly Reflection", entityType: ["ReflectionQuote", "ReflectionPost", "SiteSettings"] },
+  ai: { label: "AI Assistants", entityType: "McpClientGrant" },
 };
 
 function filterPillClass(active: boolean): string {

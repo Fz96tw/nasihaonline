@@ -9,12 +9,14 @@ import { PasswordChangeForm } from "@/components/settings/password-change-form";
 import { PrivacyRequestsSection } from "@/components/settings/privacy-requests-section";
 import { ConductNoticesSection } from "@/components/settings/conduct-notices-section";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
+import { ConnectedAppsSection } from "@/components/settings/connected-apps-section";
+import { listClientGrants } from "@/lib/mcp/grants-server";
 
 export const metadata: Metadata = {
   title: "Settings",
 };
 
-const TAB_VALUES = ["password", "privacy", "conduct"] as const;
+const TAB_VALUES = ["password", "privacy", "apps", "conduct"] as const;
 
 export default async function SettingsPage({
   searchParams,
@@ -43,6 +45,8 @@ export default async function SettingsPage({
     fulfilledAt: request.fulfilledAt ? request.fulfilledAt.toISOString() : null,
   }));
   const pendingPrivacyCount = privacyRequestViews.filter((request) => request.status === "pending").length;
+
+  const connectedApps = await listClientGrants(user.id);
 
   const showConduct = noticeViews.length > 0;
   const requestedTab = TAB_VALUES.find((tab) => tab === searchParams.tab);
@@ -80,6 +84,18 @@ export default async function SettingsPage({
               </p>
             </div>
             <PrivacyRequestsSection initialRequests={privacyRequestViews} />
+          </section>
+        }
+        appsContent={
+          <section className="flex flex-col gap-4 rounded-[10px] border bg-card p-6 shadow-sm">
+            <div>
+              <h2 className="text-lg font-semibold">Connected AI apps</h2>
+              <p className="text-sm text-muted-foreground">
+                AI assistants you&apos;ve connected to your NASIHA account. They can see only what you can
+                see on NASIHA. Disconnecting an app blocks it from your account right away.
+              </p>
+            </div>
+            <ConnectedAppsSection initialClients={connectedApps} />
           </section>
         }
         conductContent={

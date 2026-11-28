@@ -25,6 +25,42 @@ Both `/sign-in` and `/accept-invite` redirect an already-authenticated visitor s
 
 Every protected route/page does its own server-side check via `requireUser()`/`requireRole()` in `lib/auth.ts` (Clerk session + local role), not just the middleware gate — see the comment in `middleware.ts` for why.
 
+## NASIHA MCP server: Clerk Dashboard setup
+
+Members connect their own AI assistants (Claude, ChatGPT, …) to `/mcp`; Clerk is the OAuth
+authorization server. Design: [`docs/mcp-design.md`](../docs/mcp-design.md). These steps are
+done once per Clerk instance (development and production) **in the Clerk Dashboard** —
+nothing here can be done from code:
+
+1. **Configure → OAuth applications**: create an OAuth application for "NASIHA AI
+   assistants" (used as the consent screen's app name and logo — upload the NASIHA logo).
+2. Turn on **Dynamic client registration**. Without it Clerk's
+   `/.well-known/oauth-authorization-server` omits `registration_endpoint`, and Claude.ai
+   fails with "Authorization with the MCP server failed".
+3. Turn on **Allow public clients to connect** (Client ID Metadata Documents, the
+   registration method MCP spec 2026-07-28 prefers).
+4. Set **Default scopes** to `profile` (shown once DCR is on) — some clients request none.
+5. Keep **Show consent screen** on (it's the branded screen members approve).
+6. Turn on **Generate access tokens as JWTs**. `/mcp` verifies tokens locally against the
+   instance JWKS and requires `aud` = `MCP_RESOURCE_URL`; opaque tokens are rejected.
+7. Leave public sign-up **disabled** — the OAuth flow then only ever signs in existing
+   members, and `/mcp` additionally refuses any Clerk user without an active NASIHA
+   member record (no account is ever created through it).
+
+**Fallback for clients without DCR/CIMD:** create a regular (non-dynamic) OAuth client in
+the same Dashboard page, add the client's callback URL as a redirect URI, and paste its
+Client ID (and secret, for confidential clients) into the AI client's "advanced
+settings" when adding the connector.
+
+**Env (optional):** `MCP_RESOURCE_URL` (default `$NEXT_PUBLIC_APP_URL/mcp`),
+`MCP_OAUTH_ISSUER` (default derived from `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`),
+`MCP_OAUTH_JWKS_URL` (default `$MCP_OAUTH_ISSUER/.well-known/jwks.json`), `MCP_ENABLED`
+(per-instance route switch, default on). The site-wide switch is
+`SiteSettings.mcpEnabled` (default **off**).
+
+**Verify** after setup: `curl -s https://nasihaforyou.org/.well-known/oauth-authorization-server | jq .registration_endpoint`
+must print a URL.
+
 ## Payments (Stripe) setup
 
 `/donate` (§4.14) uses [Stripe Checkout](https://dashboard.stripe.com) for one-time and recurring donations. Checkout-session creation (`POST /api/donations`) never touches the database — a `Donation` row is only ever created by the webhook once Stripe confirms the payment actually succeeded.

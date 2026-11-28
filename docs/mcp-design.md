@@ -91,6 +91,15 @@ Two ways to get it:
 Recommendation: **B**. Objective 2 confirms that Clerk's JWT access tokens carry `aud` (it
 should, given `withClerkMcpAuth` relies on it). If they don't, fall back to A.
 
+**Decided 2026-11-28: option B** (owner). Implemented in objective 2:
+`web/lib/mcp/token.ts` (JWT verification, fails closed on opaque or audience-less
+tokens), `web/lib/mcp/access.ts` (member gate + role→permission mapping),
+`web/lib/mcp/authenticate-server.ts` (the single entry point `/mcp` calls), and
+`McpClientGrant` for app-side per-client revocation (Clerk's Backend API has no per-user
+consent revoke). **Scopes:** only `profile` is required. Every per-tool permission comes
+from the NASIHA role via `permissionsForRole()`, keyed on member + client grant.
+Open: confirm in a live token that Clerk populates `aud`.
+
 ### 3.4 Mapping a token to a NASIHA user
 
 `sub` in the token = Clerk user ID → `User.clerkUserId`. Then apply the same gate as

@@ -27,7 +27,8 @@ function isProtectedApiRoute(pathname: string) {
     pathname.startsWith("/api/notifications") ||
     pathname.startsWith("/api/session-reminders") ||
     pathname.startsWith("/api/member-live-events") ||
-    pathname.startsWith("/api/quick-recordings")
+    pathname.startsWith("/api/quick-recordings") ||
+    pathname.startsWith("/api/mcp")
   );
 }
 
@@ -134,8 +135,23 @@ const withClerk = clerkMiddleware(async (auth, request) => {
 // text/html, which UptimeRobot sends) with a 307 handshake redirect
 // (reason "dev-browser-missing" on a development instance), which a monitor
 // reads as "down". The route needs no session or CSRF cookie.
+//
+// The NASIHA MCP server (docs/mcp-design.md §8, rule 6) is the same: /mcp and
+// the OAuth .well-known metadata it advertises are called by AI assistants
+// with a Bearer token (or nothing), never a Clerk session cookie. Clerk must
+// not answer them with a sign-in redirect; the routes return 401 themselves.
+// /mcp sits outside /api, so the CSRF double-submit check doesn't apply.
+function isMcpRoute(pathname: string) {
+  return (
+    pathname === "/mcp" ||
+    pathname.startsWith("/.well-known/oauth-protected-resource") ||
+    pathname === "/.well-known/oauth-authorization-server"
+  );
+}
+
 export default function middleware(request: NextRequest, event: NextFetchEvent) {
   if (request.nextUrl.pathname === "/api/health") return NextResponse.next();
+  if (isMcpRoute(request.nextUrl.pathname)) return NextResponse.next();
   return withClerk(request, event);
 }
 
