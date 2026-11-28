@@ -25,6 +25,7 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "mcp.client_connected": "Connected an AI assistant (first use)",
   "mcp.client_revoked": "Disconnected an AI assistant",
   "mcp.client_restored": "Allowed a disconnected AI assistant again",
+  "mcp.admin_read": "Read admin data through an AI assistant",
 };
 
 export function formatAdminAction(action: string): string {

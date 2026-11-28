@@ -250,3 +250,27 @@ deploy); **[review]** = a judgement call you may want to change.
    submitter must confirm. The preview tells the member this.
 4. **[review] Not included:** volunteering for an open call, accepting volunteers,
    closing or publishing a review to the Library. Those stay on the website.
+
+## Objective 9 — admin and Steward tools
+
+1. **[review] Changes objective 3, item 2:** admin and Steward tools are now **hidden**
+   from `tools/list` and refused for members without that role (SDK `disable()`), as this
+   objective requires. Member-level tools are still listed to everyone.
+2. **[review] Roles, not OAuth scopes:** Clerk can't issue `admin:*` scopes (fixed scope
+   list), so access is the member's **live** NASIHA role, re-read from Postgres on every
+   request. A token that *asked* for admin scopes changes nothing, and demoting an admin
+   takes effect on their next call (tested).
+3. **[review] Tools:** `admin_list_pending_applications` (admin),
+   `steward_list_queue` and `steward_get_pending_item` (moderator or admin), and
+   `admin_kpi_report` (admin). All are read-only with `readOnlyHint`. Approve, reject,
+   publish and remove stay in the admin UI.
+4. **[review] Applications output** has name, title, country, LinkedIn, how they heard,
+   referrer, "why join" (truncated), status and a computed `missingFields` list. It has
+   **no email or phone**: the assistant doesn't need them to summarize for the Board.
+5. **[review] KPI report has no custom date range.** It returns exactly the three
+   reports on `/admin/reports` with their fixed windows. A range would need new report
+   queries, so it's left as a follow-up.
+6. **[review] Steward pre-read** returns the pending submission's full text (plain,
+   capped at 20k) and up to 5 possible duplicates from the Library search index.
+7. **[review] Audit:** besides `McpCallLog`, every admin/Steward tool call writes
+   `mcp.admin_read` to the admin Activity Log (label added), with the tool and client id.

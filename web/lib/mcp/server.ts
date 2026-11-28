@@ -31,6 +31,7 @@ export const runnerDeps: RunnerDeps = {
   },
 };
 
+/** Tools this member may call (whoami lists these). */
 export function permittedToolNames(member: McpMember, tools: McpToolDefinition[] = MCP_TOOLS): string[] {
   return tools.filter((tool) => member.permissions.includes(tool.permission)).map((tool) => tool.name);
 }
@@ -42,10 +43,14 @@ export function buildMcpServer(member: McpMember, options: { deps?: RunnerDeps; 
   const ctx = { member, permittedTools: permittedToolNames(member, tools), siteUrl: SITE_URL.replace(/\/+$/, "") };
   const callCtx = { userId: member.user.id, clientId: member.clientId, permissions: member.permissions };
 
-  // Every tool is listed (in a fixed order, per spec SHOULD) so a member who
-  // isn't permitted gets a clear refusal rather than "unknown tool".
+  // Tools are listed in a fixed order (spec SHOULD). Member-level tools are
+  // listed to everyone (a refused call gets a clear message from the
+  // runner); admin/Steward tools are disabled — hidden from tools/list and
+  // refused if called — for members without that role (objective 9). The
+  // role is re-read from Postgres on every request, so this tracks role
+  // changes immediately.
   for (const tool of tools) {
-    server.registerTool(
+    const registered = server.registerTool(
       tool.name,
       {
         title: tool.title,
@@ -57,6 +62,8 @@ export function buildMcpServer(member: McpMember, options: { deps?: RunnerDeps; 
       // eslint-disable-next-line @typescript-eslint/no-explicit-any
       (async (args: any) => runTool(tool, callCtx, () => tool.handler(args, ctx), deps)) as never,
     );
+    const roleGated = tool.permission === "admin" || tool.permission === "steward";
+    if (roleGated && !member.permissions.includes(tool.permission)) registered.disable();
   }
   return server;
 }
