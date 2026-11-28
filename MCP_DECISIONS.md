@@ -109,3 +109,31 @@ deploy); **[review]** = a judgement call you may want to change.
     Clerk user (`mcp-qa-…@example.com`). The Clerk webhook synced it into the local
     `nasiha` DB as a user and profile row, with no announcements or notifications. Deleting
     the Clerk user removed the row through the webhook, and I checked that it's gone.
+
+## Objective 4 — read-only tools
+
+1. **[review] Tool names follow the design doc** (`directory_search_members`,
+   `directory_get_member`, `library_search`, `library_get_item`, `events_list`,
+   `events_get`, `hours_get_balance`, `hours_get_ledger`), not the objective's shorthand
+   (`search_members`, `get_my_hours`). Hours is split into balance and ledger, so the
+   ledger can be paged.
+2. **[review] Every tool reuses the web app's own queries.** That's
+   `getDirectoryMembers`/`searchDirectoryMembers`, `getPublishedKnowledgeItems`/`ById`,
+   `getEventsForViewer`/`getMemberEventById` and `getContributionSummary`/`History`, so
+   visibility can't drift from the website. "Privileged" (sees restricted Library items)
+   = moderator or admin, the same as the Library pages.
+3. **[review] Never returned:** avatars, emails, signed file/recording URLs, meeting links
+   or LiveKit rooms, event rosters. Library attachments are listed by name and type only.
+   Blog bodies are returned as plain text, capped at 20,000 characters.
+4. **[review] Dropped from the design:** the Library `tags` filter (the browse query has
+   no tag filter), and returning a contributor's *own pending/draft* items. The web
+   detail page doesn't show those either; members see them on `/library/mine`.
+5. **[review] Events:** upcoming only, matching the web listing (now → +6 months). The
+   date range can be up to 180 days. `scope: "mine"` means RSVP'd *going*. Event links
+   point at `/calendar/<id>` with `?occurrence=` for recurring events.
+6. **[review] Directory filters** are applied after the visibility gate: skills,
+   interest areas, country, tier, open-to, availability format, community (including
+   members who follow all communities). Free-text `query` uses the existing Meilisearch
+   profile index.
+7. **[needs you] AC "manual check from Claude"** (find a Healthcare member / Library
+   search from a real Claude session) needs the Clerk setup and a deployment.

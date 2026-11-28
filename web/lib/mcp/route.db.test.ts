@@ -162,9 +162,47 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
     await client.close();
   });
 
+  it("[AC:2b187d51:ac_1] every read tool is listed with a description, input schema and output schema, and results validate", async () => {
+    const client = await connect(await token(`${prefix}_amina`));
+    const { tools } = await client.listTools();
+    assert.deepEqual(
+      tools.map((tool) => tool.name),
+      [
+        "nasiha_whoami",
+        "directory_search_members",
+        "directory_get_member",
+        "library_search",
+        "library_get_item",
+        "events_list",
+        "events_get",
+        "hours_get_balance",
+        "hours_get_ledger",
+      ],
+    );
+    for (const tool of tools) {
+      assert.ok(tool.description && tool.description.length > 20, tool.name);
+      assert.equal(tool.inputSchema.type, "object", tool.name);
+      assert.ok(tool.outputSchema, `${tool.name} has an outputSchema`);
+    }
+    // Real calls through the protocol: structuredContent must satisfy outputSchema.
+    for (const [name, args] of [
+      ["hours_get_balance", {}],
+      ["events_list", { limit: 5 }],
+      ["library_search", { limit: 5 }],
+      ["directory_search_members", { limit: 5 }],
+    ] as const) {
+      const result = await client.callTool({ name, arguments: args });
+      assert.notEqual(result.isError, true, `${name}: ${JSON.stringify(result.content)}`);
+    }
+    const hidden = await client.callTool({ name: "library_get_item", arguments: { itemId: "does-not-exist" } });
+    assert.equal(hidden.isError, true);
+    assert.deepEqual(hidden.content, [{ type: "text", text: "Not found or not visible to you." }]);
+    await client.close();
+  });
+
   it("[AC:099d0789:ac_6] the tool call is in McpCallLog with member, client, tool and outcome only", async () => {
     const user = await db.user.findUniqueOrThrow({ where: { clerkUserId: `${prefix}_amina` } });
-    const rows = await db.mcpCallLog.findMany({ where: { userId: user.id } });
+    const rows = await db.mcpCallLog.findMany({ where: { userId: user.id, tool: "nasiha_whoami" } });
     assert.ok(rows.length >= 1);
     const row = rows[0];
     assert.equal(row.tool, "nasiha_whoami");
