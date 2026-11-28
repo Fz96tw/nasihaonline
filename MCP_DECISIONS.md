@@ -137,3 +137,22 @@ deploy); **[review]** = a judgement call you may want to change.
    profile index.
 7. **[needs you] AC "manual check from Claude"** (find a Healthcare member / Library
    search from a real Claude session) needs the Clerk setup and a deployment.
+
+## Objective 5 — "What did I miss"
+
+1. **[review] Tool name `activity_whats_new`** (design doc), not `get_activity_digest`.
+2. **[review] Sources:** the member's own notifications (inbox messages, meeting-request
+   changes, mentions, invitations, Knowledge Hours) plus the What's New feed with the
+   member as viewer (announcements, events, forum threads, Library, peer reviews, surveys,
+   From the Web, group messages). Both already apply every visibility rule, so nothing new
+   is exposed.
+3. **[review] Default "since":** the member's previous successful catch-up (from
+   `McpCallLog`). If there isn't one, their last web visit, but only if that was more than
+   12 h ago, since a visit 5 minutes ago would make the answer "nothing". Otherwise the
+   last 7 days. It's capped at 30 days back. The answer says which rule applied
+   (`sinceSource`) so the assistant can tell the member.
+4. **[review] Ordering:** personal items first, unread before read, then newest. Feed
+   groups are newest-activity first (the feed's own sort key). 8 items per group by
+   default (max 25), with `total` and `truncated` per group. It scans at most 300 feed
+   items; `scannedAllActivity: false` means there was more.
+5. **[needs you] AC "manual check from Claude"** needs the Clerk setup and a deployment.

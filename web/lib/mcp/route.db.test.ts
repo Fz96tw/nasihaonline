@@ -177,6 +177,7 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
         "events_get",
         "hours_get_balance",
         "hours_get_ledger",
+        "activity_whats_new",
       ],
     );
     for (const tool of tools) {
@@ -190,6 +191,7 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
       ["events_list", { limit: 5 }],
       ["library_search", { limit: 5 }],
       ["directory_search_members", { limit: 5 }],
+      ["activity_whats_new", {}],
     ] as const) {
       const result = await client.callTool({ name, arguments: args });
       assert.notEqual(result.isError, true, `${name}: ${JSON.stringify(result.content)}`);

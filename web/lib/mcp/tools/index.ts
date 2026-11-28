@@ -1,5 +1,6 @@
 import "server-only";
 import type { McpToolDefinition } from "@/lib/mcp/tool";
+import { whatsNewTool } from "@/lib/mcp/tools/activity";
 import { getMemberTool, searchMembersTool } from "@/lib/mcp/tools/directory";
 import { getEventTool, listEventsTool } from "@/lib/mcp/tools/events";
 import { hoursBalanceTool, hoursLedgerTool } from "@/lib/mcp/tools/hours";
@@ -20,4 +21,5 @@ export const MCP_TOOLS = [
   getEventTool,
   hoursBalanceTool,
   hoursLedgerTool,
+  whatsNewTool,
 ] as unknown as McpToolDefinition[];
