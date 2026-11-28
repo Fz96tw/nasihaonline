@@ -146,6 +146,12 @@ const ADMIN_SECTIONS = [
     group: "Weekly Reflection",
   },
   {
+    href: "/admin/ai-assistants",
+    title: "AI Assistants",
+    description: "Turn members' AI assistant (MCP) access on or off, and see connections, calls and errors.",
+    group: "Communications",
+  },
+  {
     href: "/admin/email-notifications",
     title: "Email Notifications",
     description: "Turn member-wide broadcast emails on or off to manage send quota.",

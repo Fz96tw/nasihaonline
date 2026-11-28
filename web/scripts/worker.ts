@@ -1,4 +1,5 @@
 import "dotenv/config";
+import { pruneOldMcpCallLogs } from "@/lib/mcp/call-log-retention";
 import { Queue, Worker } from "bullmq";
 import { queueConnection } from "@/lib/queues/connection";
 import { SEARCH_INDEX_QUEUE_NAME, type SearchIndexSyncJob } from "@/lib/queues/search-index-queue";
@@ -286,6 +287,17 @@ async function main() {
   await enqueueRepeatingCuratedArticlesFetch();
   await enqueueRepeatingCuratedArticlesRelease();
   console.log("[curated-articles-worker] listening for jobs on", CURATED_ARTICLES_QUEUE_NAME);
+
+  // NASIHA MCP server: delete McpCallLog rows past their 90-day retention
+  // (docs/mcp-design.md §7.3). A plain daily timer, not a BullMQ repeating
+  // job: it's an idempotent DELETE, so running it on every worker instance
+  // (or twice after a restart) is harmless.
+  const pruneMcpLogs = () =>
+    pruneOldMcpCallLogs()
+      .then((count) => count > 0 && console.log(`[mcp-retention] deleted ${count} call log row(s) older than 90 days`))
+      .catch((error) => console.error("[mcp-retention] prune failed:", error));
+  void pruneMcpLogs();
+  setInterval(pruneMcpLogs, 24 * 60 * 60 * 1000);
 }
 
 main().catch((error) => {

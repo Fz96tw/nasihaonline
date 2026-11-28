@@ -121,6 +121,21 @@ where needed).
 
 ## 4. Tool catalog
 
+> **As built (2026-11-28, branch `feature/mcp-server`), 32 tools.** Read:
+> `nasiha_whoami`, `directory_search_members`, `directory_get_member`, `library_search`,
+> `library_get_item`, `events_list`, `events_get`, `hours_get_balance`,
+> `hours_get_ledger`, `activity_whats_new`, `inbox_list_conversations`,
+> `inbox_get_conversation`, `forum_list_forums`, `forum_search_threads`,
+> `forum_get_thread`, `comments_get`, `review_list_mine`, `review_get_item`.
+> Confirmed writes: `inbox_send_message`, `inbox_reply`, `meeting_request_create`,
+> `library_create_draft`, `events_rsvp`, `hours_log_contribution`,
+> `forum_create_thread`, `forum_reply`, `comment_create`, `review_add_feedback`.
+> Admin/Steward (read-only, hidden from other roles): `admin_list_pending_applications`,
+> `steward_list_queue`, `steward_get_pending_item`, `admin_kpi_report`. The tables
+> below are the original design; the differences (dropped Library tag filter, split
+> hours tools, inbox read tools, etc.) are explained in `MCP_DECISIONS.md` at the repo
+> root.
+
 ### Conventions (apply to every tool)
 
 - Names are `snake_case` with a domain prefix, and `tools/list` returns them in a fixed

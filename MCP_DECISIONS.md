@@ -274,3 +274,50 @@ deploy); **[review]** = a judgement call you may want to change.
    capped at 20k) and up to 5 possible duplicates from the Library search index.
 7. **[review] Audit:** besides `McpCallLog`, every admin/Steward tool call writes
    `mcp.admin_read` to the admin Activity Log (label added), with the tool and client id.
+
+## Objective 10 — guide, admin view and launch prep
+
+1. **[review] Public guide at `/ai-assistants`** (marketing layout). It covers what an
+   assistant can do, privacy (states the "same as web" consent decision in plain
+   words), confirmation, connection steps, and disconnecting. It's linked from Settings →
+   AI Apps and from the admin page. While the switch is off it shows a "not switched on
+   yet" notice. It is **not in the sitemap** yet. Add it at launch if you want it indexed.
+2. **[needs you] Connection steps are generic.** I can't check the current Claude/ChatGPT
+   menus from here, so the page says "look for connectors or MCP". Adjust after your live
+   test.
+3. **[review] Admin page `/admin/ai-assistants`** (linked from the admin index under
+   Communications). It has the site-wide on/off switch (writes `mcp.enabled`/
+   `mcp.disabled` to the Activity Log), connected members, members active in the last 30
+   days, total calls, error rate, and a calls-per-tool table with previews, refusals,
+   rate-limited and errors. Admin-only; screenshots checked on desktop and mobile.
+4. **[review] 90-day `McpCallLog` retention:** a daily timer in `scripts/worker.ts`
+   deletes old rows. It's idempotent, so several workers are harmless.
+5. **[needs you] Launch announcement** is a draft file only,
+   `docs/mcp-launch-announcement.md`. Nothing was posted. Post it yourself from admin →
+   Announcements when ready.
+6. **[needs you] Compatibility matrix** `docs/mcp-compatibility.md`: the automated
+   SDK-client column is filled in; the Claude/ChatGPT/Inspector columns are for your live
+   test.
+7. **QA side effect, cleaned up:** a second throwaway dev-instance Clerk user was used
+   for the admin-page screenshots. It was promoted to admin **in the scratch DB only**,
+   and the local `nasiha` DB copy made by the webhook stayed a plain member, removed by
+   the webhook when I deleted the Clerk user. Verified: 0 leftover users, announcements
+   or notifications.
+
+---
+
+## Your launch checklist (in order)
+
+1. Review this file and the commits on `feature/mcp-server`, then merge to `main`.
+2. **Clerk Dashboard** (both instances): `web/README.md` → "NASIHA MCP server: Clerk
+   Dashboard setup". Then confirm `registration_endpoint` appears at
+   `/.well-known/oauth-authorization-server`, and that a real access token carries
+   `aud` = `https://nasihaforyou.org/mcp` (decode at jwt.io).
+3. Deploy as usual (migrations `20261128170000_mcp_client_grants` and
+   `20261128180000_mcp_call_logs` are additive). MCP stays **off**.
+4. Paste `vps/nginx/mcp-location.conf` into nginx-proxy-manager (nasihaforyou.org →
+   Advanced).
+5. Turn AI assistant access on in admin → AI Assistants, run the live checks in
+   `docs/mcp-compatibility.md` with your own account, then accept or reject objectives
+   2–10 in Planwright.
+6. Post the launch announcement draft.

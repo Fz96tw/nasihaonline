@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getConductNoticesForUser } from "@/lib/conduct-server";
@@ -92,7 +93,10 @@ export default async function SettingsPage({
               <h2 className="text-lg font-semibold">Connected AI apps</h2>
               <p className="text-sm text-muted-foreground">
                 AI assistants you&apos;ve connected to your NASIHA account. They can see only what you can
-                see on NASIHA. Disconnecting an app blocks it from your account right away.
+                see on NASIHA. Disconnecting an app blocks it from your account right away.{" "}
+                <Link href="/ai-assistants" className="underline underline-offset-2">
+                  How to connect an assistant
+                </Link>
               </p>
             </div>
             <ConnectedAppsSection initialClients={connectedApps} />
