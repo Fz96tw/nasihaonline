@@ -1,6 +1,7 @@
 import "server-only";
 import type { McpToolDefinition } from "@/lib/mcp/tool";
 import { whatsNewTool } from "@/lib/mcp/tools/activity";
+import { addReviewFeedbackTool, getReviewItemTool, listMyReviewsTool } from "@/lib/mcp/tools/review";
 import {
   createCommentTool,
   createThreadTool,
@@ -48,4 +49,7 @@ export const MCP_TOOLS = [
   createThreadTool,
   replyToThreadTool,
   createCommentTool,
+  listMyReviewsTool,
+  getReviewItemTool,
+  addReviewFeedbackTool,
 ] as unknown as McpToolDefinition[];

@@ -193,6 +193,9 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
         "forum_create_thread",
         "forum_reply",
         "comment_create",
+        "review_list_mine",
+        "review_get_item",
+        "review_add_feedback",
       ],
     );
     for (const tool of tools) {

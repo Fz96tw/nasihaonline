@@ -235,3 +235,18 @@ deploy); **[review]** = a judgement call you may want to change.
    homelab worker may pick it up. For a scratch-DB thread id, the worker deletes a
    non-existent search document, which is a no-op. I added `closeSearchIndexQueue()` to
    `lib/queues/search-index-queue.ts` so tests exit cleanly.
+
+## Objective 8 — peer review
+
+1. **[review] Tools:** `review_list_mine` (submitted / invited to review / open calls),
+   `review_get_item` and `review_add_feedback` (confirmed). Names follow the design doc.
+2. **[review] Access is exactly the web's.** `getReviewItemDetail` gives full access to
+   the submitter, invited reviewers and moderators/admins. Any other member sees only an
+   open community call's summary (title, description, submitter), as the web detail page
+   shows, and never its attachments, links or feedback. They can't post feedback.
+3. **[review] Same side effects as the web:** feedback goes through `postReviewComment`
+   plus the review index sync. The submitter and invitees get `peer_review_comment`, and
+   (web rule) a reviewer's feedback can log a **pending** Knowledge Hours entry that the
+   submitter must confirm. The preview tells the member this.
+4. **[review] Not included:** volunteering for an open call, accepting volunteers,
+   closing or publishing a review to the Library. Those stay on the website.
