@@ -32,15 +32,21 @@ authorization server. Design: [`docs/mcp-design.md`](../docs/mcp-design.md). The
 done once per Clerk instance (development and production) **in the Clerk Dashboard** —
 nothing here can be done from code:
 
-Do this in the **production** Clerk instance (the one nasihaforyou.org uses); repeat in
-the development instance only if you want to test locally. Everything is on the
+Do this in whichever Clerk instance the site's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
+points at (as of Nov 2026 both nasihaforyou.org and test.nasihaforyou.org use the
+**development** instance `usable-lemur-93`; settings are per instance, so one setup
+covers both sites). Everything is on the
 **OAuth applications** page, **Settings** tab (labels as of Clerk's docs, Nov 2026):
 
 1. **Client onboarding → Publish CIMD support**: on (the registration method MCP spec
    2026-07-28 prefers).
-2. **Client onboarding → Publish DCR support**: on. Without it Clerk's
-   `/.well-known/oauth-authorization-server` omits `registration_endpoint`, and Claude.ai
-   fails with "Authorization with the MCP server failed".
+2. **Client onboarding → Publish DCR support**: leave **off**. Clerk marks Dynamic
+   Client Registration deprecated for security reasons (any app could register itself
+   under any name), and both Claude and ChatGPT connect via CIMD instead (verified on
+   the test site, 2026-11-29). Only turn it on temporarily if a client that doesn't
+   support CIMD fails with "Authorization with the MCP server failed" — or register
+   that client manually (see fallback below).
+   **Client admission:** "Any compatible CIMD client".
 3. **Client onboarding → Default scopes for dynamic clients**: `profile` (only appears
    once step 1 or 2 is on). Save.
 4. **Access token format → JWT access tokens**. Save. `/mcp` verifies tokens locally and
@@ -59,7 +65,7 @@ the development instance only if you want to test locally. Everything is on the
    members, and `/mcp` additionally refuses any Clerk user without an active NASIHA
    member record (no account is ever created through it).
 
-**Fallback for clients without DCR/CIMD:** create a regular (non-dynamic) OAuth client in
+**Fallback for clients without CIMD:** create a regular (non-dynamic) OAuth client in
 the same Dashboard page, add the client's callback URL as a redirect URI, and paste its
 Client ID (and secret, for confidential clients) into the AI client's "advanced
 settings" when adding the connector.
@@ -70,8 +76,8 @@ settings" when adding the connector.
 (per-instance route switch, default on). The site-wide switch is
 `SiteSettings.mcpEnabled` (default **off**).
 
-**Verify** after setup: `curl -s https://nasihaforyou.org/.well-known/oauth-authorization-server | jq .registration_endpoint`
-must print a URL.
+**Verify** after setup: `curl -s https://nasihaforyou.org/.well-known/oauth-authorization-server | jq .client_id_metadata_document_supported`
+must print `true` (and `registration_endpoint` should be `null`, since DCR is off).
 
 ## Payments (Stripe) setup
 

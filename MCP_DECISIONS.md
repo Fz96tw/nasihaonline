@@ -333,5 +333,8 @@ deploy); **[review]** = a judgement call you may want to change.
    servers, or turn on **Include Audience** under OAuth applications → Settings.
    Otherwise Clerk issues tokens with an empty `aud` and `/mcp` refuses them (seen and
    fixed on the test site). Documented in `web/README.md`.
-3. **Refusal logging:** `/mcp` now logs why a request was refused (token format and
+3. **DCR stays off** (owner decision, 2026-11-29). Clerk marks it deprecated for
+   security reasons; Claude and ChatGPT both connect via CIMD. Client admission: "Any
+   compatible CIMD client". `web/README.md` updated.
+4. **Refusal logging:** `/mcp` now logs why a request was refused (token format and
    claims, or the member-gate reason), never the token itself.
