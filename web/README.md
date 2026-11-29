@@ -45,9 +45,17 @@ the development instance only if you want to test locally. Everything is on the
    once step 1 or 2 is on). Save.
 4. **Access token format → JWT access tokens**. Save. `/mcp` verifies tokens locally and
    requires `aud` = `MCP_RESOURCE_URL`; opaque tokens are rejected.
-5. Leave the **consent screen** on (it is by default) so members see and approve what
+5. **Register the MCP server so tokens carry `aud`:** **Agents → MCP servers → Add MCP
+   server** (or **Get started**), **MCP URL** = the full endpoint
+   (`https://nasihaforyou.org/mcp`; add `https://test.nasihaforyou.org/mcp` too for the
+   test site — both share this Clerk instance), **Add server**. Then on **OAuth
+   applications → Settings**, make sure **Include Audience** is on. Without this, Clerk
+   issues tokens with no `aud` and `/mcp` refuses every call ("Invalid access token
+   claim: aud" in the app log). Clients connected before this must disconnect and
+   reconnect.
+6. Leave the **consent screen** on (it is by default) so members see and approve what
    they're connecting.
-6. Leave public sign-up **disabled** — the OAuth flow then only ever signs in existing
+7. Leave public sign-up **disabled** — the OAuth flow then only ever signs in existing
    members, and `/mcp` additionally refuses any Clerk user without an active NASIHA
    member record (no account is ever created through it).
 
