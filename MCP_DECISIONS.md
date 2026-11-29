@@ -321,3 +321,17 @@ deploy); **[review]** = a judgement call you may want to change.
    `docs/mcp-compatibility.md` with your own account, then accept or reject objectives
    2–10 in Planwright.
 6. Post the launch announcement draft.
+
+## After the unattended run
+
+1. **AI assistant use now counts as activity** (owner request, 2026-11-29). An accepted
+   `/mcp` request updates `User.lastActiveAt` ("Last seen" on Admin → Users), with the
+   same 5-minute throttle as website visits (shared helper `web/lib/last-active.ts`). So
+   members who use NASIHA only through an assistant don't look inactive and don't get
+   the Weekly Digest's lapsed-member emails. Refused requests don't count.
+2. **Clerk needed one more setting:** register the MCP server URL(s) under Agents → MCP
+   servers, or turn on **Include Audience** under OAuth applications → Settings.
+   Otherwise Clerk issues tokens with an empty `aud` and `/mcp` refuses them (seen and
+   fixed on the test site). Documented in `web/README.md`.
+3. **Refusal logging:** `/mcp` now logs why a request was refused (token format and
+   claims, or the member-gate reason), never the token itself.

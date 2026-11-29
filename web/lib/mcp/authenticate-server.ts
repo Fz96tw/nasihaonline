@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { touchLastActive } from "@/lib/last-active";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { decideMcpAccess, type McpPermission } from "@/lib/mcp/access";
 import { getMcpConfig, type McpConfig } from "@/lib/mcp/config";
@@ -106,6 +107,11 @@ export async function authenticateMcpRequest(
     console.warn("[mcp] member refused:", decision.reason, { userId: user?.id ?? null, clientId: verified.clientId });
     return { ok: false, response: jsonError(403, { error: decision.reason, error_description: decision.message }) };
   }
+
+  // AI assistant use counts as activity, same as a website visit: keeps
+  // "Last seen" accurate and stops lapsed-member digest emails going to
+  // members who use NASIHA through their assistant. Throttled to 5 minutes.
+  void touchLastActive(user!);
 
   await recordClientUse({
     userId: user!.id,

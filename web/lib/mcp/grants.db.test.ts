@@ -145,6 +145,33 @@ describe("MCP authentication and client grants (DB-backed)", { skip }, () => {
     assert.deepEqual(actions, ["mcp.client_connected", "mcp.client_revoked", "mcp.client_connected", "mcp.client_restored"]);
   });
 
+  it("an accepted MCP call updates the member's Last seen (throttled to 5 minutes)", async () => {
+    const user = await makeUser("lastseen");
+    assert.equal(user.lastActiveAt, null);
+    assert.equal((await call(await token(`${prefix}_lastseen`))).ok, true);
+    // Fire-and-forget write: give it a moment.
+    let stamped: Date | null = null;
+    for (let attempt = 0; attempt < 20 && !stamped; attempt += 1) {
+      stamped = (await db.user.findUniqueOrThrow({ where: { id: user.id } })).lastActiveAt;
+      if (!stamped) await new Promise((resolve) => setTimeout(resolve, 50));
+    }
+    assert.ok(stamped, "lastActiveAt was set");
+    assert.ok(Date.now() - stamped!.getTime() < 60_000);
+
+    // A second call within 5 minutes doesn't write again.
+    assert.equal((await call(await token(`${prefix}_lastseen`))).ok, true);
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    const again = (await db.user.findUniqueOrThrow({ where: { id: user.id } })).lastActiveAt;
+    assert.equal(again!.getTime(), stamped!.getTime());
+  });
+
+  it("a refused call (suspended) does not update Last seen", async () => {
+    const user = await db.user.findUniqueOrThrow({ where: { clerkUserId: `${prefix}_suspended` } });
+    await call(await token(`${prefix}_suspended`));
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    assert.equal((await db.user.findUniqueOrThrow({ where: { id: user.id } })).lastActiveAt, null);
+  });
+
   it("a member can't revoke someone else's grant", async () => {
     const alice = await db.user.findUniqueOrThrow({ where: { clerkUserId: `${prefix}_alice` } });
     const bob = await makeUser("bob");
