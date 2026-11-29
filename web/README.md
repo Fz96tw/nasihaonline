@@ -32,18 +32,22 @@ authorization server. Design: [`docs/mcp-design.md`](../docs/mcp-design.md). The
 done once per Clerk instance (development and production) **in the Clerk Dashboard** —
 nothing here can be done from code:
 
-1. **Configure → OAuth applications**: create an OAuth application for "NASIHA AI
-   assistants" (used as the consent screen's app name and logo — upload the NASIHA logo).
-2. Turn on **Dynamic client registration**. Without it Clerk's
+Do this in the **production** Clerk instance (the one nasihaforyou.org uses); repeat in
+the development instance only if you want to test locally. Everything is on the
+**OAuth applications** page, **Settings** tab (labels as of Clerk's docs, Nov 2026):
+
+1. **Client onboarding → Publish CIMD support**: on (the registration method MCP spec
+   2026-07-28 prefers).
+2. **Client onboarding → Publish DCR support**: on. Without it Clerk's
    `/.well-known/oauth-authorization-server` omits `registration_endpoint`, and Claude.ai
    fails with "Authorization with the MCP server failed".
-3. Turn on **Allow public clients to connect** (Client ID Metadata Documents, the
-   registration method MCP spec 2026-07-28 prefers).
-4. Set **Default scopes** to `profile` (shown once DCR is on) — some clients request none.
-5. Keep **Show consent screen** on (it's the branded screen members approve).
-6. Turn on **Generate access tokens as JWTs**. `/mcp` verifies tokens locally against the
-   instance JWKS and requires `aud` = `MCP_RESOURCE_URL`; opaque tokens are rejected.
-7. Leave public sign-up **disabled** — the OAuth flow then only ever signs in existing
+3. **Client onboarding → Default scopes for dynamic clients**: `profile` (only appears
+   once step 1 or 2 is on). Save.
+4. **Access token format → JWT access tokens**. Save. `/mcp` verifies tokens locally and
+   requires `aud` = `MCP_RESOURCE_URL`; opaque tokens are rejected.
+5. Leave the **consent screen** on (it is by default) so members see and approve what
+   they're connecting.
+6. Leave public sign-up **disabled** — the OAuth flow then only ever signs in existing
    members, and `/mcp` additionally refuses any Clerk user without an active NASIHA
    member record (no account is ever created through it).
 
