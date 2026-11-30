@@ -268,6 +268,11 @@ export async function getFeedPage(params: {
   countsByType?: Partial<Record<FeedItemType, number>>;
 }> {
   const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE;
+  // Every domain fetches one row past the page so the merged list can tell
+  // there's more (`hasMore` below). With exactly `pageSize` per domain, a
+  // single-type filter (e.g. the "From the Web" pill) came back with exactly
+  // pageSize rows and looked finished, so it never offered a next page.
+  const fetchSize = pageSize + 1;
   const before = params.cursor ? new Date(params.cursor.ts) : null;
   const authorIds = params.authorIds;
   const wants = (type: FeedItem["type"]) =>
@@ -630,7 +635,7 @@ export async function getFeedPage(params: {
         livekitRoomName: true,
       },
       orderBy,
-      take: pageSize,
+      take: fetchSize,
     });
 
   const fetchLibraryItems = (
@@ -666,7 +671,7 @@ export async function getFeedPage(params: {
         communities: { select: { community: { select: { name: true } } } },
       },
       orderBy,
-      take: pageSize,
+      take: fetchSize,
     });
 
     const fetchForumThreads = (
@@ -724,7 +729,7 @@ export async function getFeedPage(params: {
         knowledgeItem: KNOWLEDGE_ITEM_THREAD_ACCESS_SELECT,
       },
       orderBy,
-      take: pageSize,
+      take: fetchSize,
     }).then((threads) => threads.filter((thread) => isThreadVisible(thread, viewerId ?? undefined, isPrivileged, forumMember)));
 
   const itemsPromise = Promise.all([
@@ -778,7 +783,7 @@ export async function getFeedPage(params: {
       where: announcementWhere,
       select: { id: true, title: true, body: true, heroImageUrl: true, sentAt: true, welcomeTier: true, digestPeriodEnd: true, digestContent: true },
       orderBy: { sentAt: "desc" },
-      take: pageSize,
+      take: fetchSize,
     }),
     // Only surveys currently accepting responses (status: open) and sent to
     // the member audience — a scheduled-but-not-yet-open or closed survey
@@ -790,7 +795,7 @@ export async function getFeedPage(params: {
       where: surveyWhere,
       select: { id: true, title: true, description: true, heroImageUrl: true, openedAt: true },
       orderBy: { openedAt: "desc" },
-      take: pageSize,
+      take: fetchSize,
     }),
     // Peer Review & Feedback items — open-call (seekingReviewers) items are
     // public to every member, same as before. Invite-only items now follow
@@ -825,7 +830,7 @@ export async function getFeedPage(params: {
         comments: { select: { body: true }, take: query ? SEARCH_POST_SCAN_LIMIT : 0 },
       },
       orderBy: { lastActivityAt: "desc" },
-      take: pageSize,
+      take: fetchSize,
     }),
     // Inbox (private 1:1 messages + meeting requests) — deliberately NOT
     // Meilisearch-backed, unlike every other domain above: this is private
@@ -891,7 +896,7 @@ export async function getFeedPage(params: {
   const fetchArticles = (
     where: typeof articleOwnWhere | typeof articleReplyWhere,
     orderBy: { approvedAt: "desc" } | { lastActivityAt: "desc" },
-    take = pageSize,
+    take = fetchSize,
   ) =>
     db.externalArticle.findMany({
       where,
@@ -1037,7 +1042,7 @@ export async function getFeedPage(params: {
     ? []
     : matchedInboxRaw
         .filter((item) => !before || new Date(item.lastActivityAt) < before)
-        .slice(0, pageSize)
+        .slice(0, fetchSize)
         .map((item): FeedItem => {
           const base = {
             type: "inbox" as const,
