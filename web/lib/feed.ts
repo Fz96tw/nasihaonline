@@ -164,7 +164,15 @@ export function isFromFeed(searchParams?: Record<string, string | string[] | und
   return searchParams?.[FEED_REF_PARAM] === FEED_REF_VALUE;
 }
 
-export type FeedCursor = { ts: string; id: string };
+export type FeedCursor = {
+  ts: string;
+  id: string;
+  /** Rows (`type:id`) already shown at exactly `ts`, so a page can end mid-tie without skipping the rest (getFeedPage). */
+  seen?: string[];
+};
+
+/** Upper bound on a decoded cursor's `seen` list; a tie is one bulk release, nowhere near this. */
+const MAX_CURSOR_SEEN = 500;
 
 // A plain JSON+encodeURIComponent cursor (not base64) — it only ever needs
 // to round-trip through a URL query param, and this avoids relying on
@@ -178,7 +186,11 @@ export function decodeFeedCursor(value: string | null | undefined): FeedCursor |
   try {
     const parsed = JSON.parse(decodeURIComponent(value));
     if (parsed && typeof parsed.ts === "string" && typeof parsed.id === "string") {
-      return { ts: parsed.ts, id: parsed.id };
+      const seen =
+        Array.isArray(parsed.seen) && parsed.seen.every((key: unknown) => typeof key === "string")
+          ? (parsed.seen as string[]).slice(0, MAX_CURSOR_SEEN)
+          : undefined;
+      return seen?.length ? { ts: parsed.ts, id: parsed.id, seen } : { ts: parsed.ts, id: parsed.id };
     }
     return null;
   } catch {
