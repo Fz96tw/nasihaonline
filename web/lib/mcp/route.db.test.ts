@@ -185,6 +185,7 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
         "meeting_request_create",
         "library_create_draft",
         "events_rsvp",
+        "events_create_draft",
         "hours_log_contribution",
         "forum_list_forums",
         "forum_search_threads",

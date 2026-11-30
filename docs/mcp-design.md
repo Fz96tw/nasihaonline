@@ -129,7 +129,7 @@ where needed).
 > `inbox_get_conversation`, `forum_list_forums`, `forum_search_threads`,
 > `forum_get_thread`, `comments_get`, `review_list_mine`, `review_get_item`.
 > Confirmed writes: `inbox_send_message`, `inbox_reply`, `meeting_request_create`,
-> `library_create_draft`, `events_rsvp`, `hours_log_contribution`,
+> `library_create_draft`, `events_rsvp`, `events_create_draft`, `hours_log_contribution`,
 > `forum_create_thread`, `forum_reply`, `comment_create`, `review_add_feedback`.
 > Admin/Steward (read-only, hidden from other roles): `admin_list_pending_applications`,
 > `steward_list_queue`, `steward_get_pending_item`, `admin_kpi_report`. The tables
@@ -188,6 +188,7 @@ All use the two-step confirmation in §6. One recipient/target per call. No bulk
 | `meeting_request_create` | request a 1:1 meeting/consultation | `member`; same as the web "Request Meeting" flow (`lib/meeting-requests-server.ts`) |
 | `library_create_draft` | save a Library submission as a **draft** (never submitted for review by MCP) | `member`; same validation as the web form; the member submits from `/library/mine` |
 | `events_rsvp` | RSVP yes/no to a visible event | `member`; `isEventVisibleToMember` + existing RSVP rules |
+| `events_create_draft` | save a new event, hosted by the member, as a **draft** (never published by MCP, so nobody is notified) | `member` in `EVENT_SUBMISSION_TIERS`; validated with the web's `draftEventSchema`, saved via `createEvent(…, "draft")`; community events only; the member publishes from `/calendar/<id>/edit` |
 | `hours_log_contribution` | log a contribution, which stays **pending** until the counterpart confirms it in the web app | `member`; same rules as `/contributions` logging |
 
 ### 4.3 Phase 3 — forums and comments (objective 7)
@@ -242,6 +243,7 @@ These stay web-only, permanently, regardless of role:
 - Approving/rejecting applications, changing roles or tiers, suspending members,
   conduct actions, privacy-request fulfilment, moderation decisions.
 - Submitting Library items for review, publishing, or approving Library/peer-review items.
+- Publishing an event (it notifies and emails whole communities); MCP only saves drafts.
 - Deleting or editing other people's content; deleting one's own content.
 - Messaging more than one recipient per call, or any broadcast/announcement.
 - Donations, payments, account/security settings, connected-app management.

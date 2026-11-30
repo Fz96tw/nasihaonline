@@ -13,7 +13,7 @@ import {
   searchThreadsTool,
 } from "@/lib/mcp/tools/forums";
 import { getConversationTool, listConversationsTool, replyTool, sendMessageTool } from "@/lib/mcp/tools/inbox";
-import { libraryDraftTool, logContributionTool, requestMeetingTool, rsvpTool } from "@/lib/mcp/tools/writes";
+import { createEventDraftTool, libraryDraftTool, logContributionTool, requestMeetingTool, rsvpTool } from "@/lib/mcp/tools/writes";
 import { getMemberTool, searchMembersTool } from "@/lib/mcp/tools/directory";
 import { getEventTool, listEventsTool } from "@/lib/mcp/tools/events";
 import { hoursBalanceTool, hoursLedgerTool } from "@/lib/mcp/tools/hours";
@@ -42,6 +42,7 @@ export const MCP_TOOLS = [
   requestMeetingTool,
   libraryDraftTool,
   rsvpTool,
+  createEventDraftTool,
   logContributionTool,
   listForumsTool,
   searchThreadsTool,

@@ -338,3 +338,14 @@ deploy); **[review]** = a judgement call you may want to change.
    compatible CIMD client". `web/README.md` updated.
 4. **Refusal logging:** `/mcp` now logs why a request was refused (token format and
    claims, or the member-gate reason), never the token itself.
+5. **`events_create_draft`** (owner request, 2026-11-29; owner chose drafts only). An
+   assistant can save a new event, hosted by the member, as a private draft. It's
+   validated with the web's `draftEventSchema` and saved via `createEvent(…, "draft")`,
+   so nobody is notified until the member publishes from `/calendar/<id>/edit`. Same
+   tier gate as the web (`EVENT_SUBMISSION_TIERS`). Only staff can tag `"all"`
+   communities. **[review]** Scope is kept small on purpose: community-visible events
+   only. Invite-only events, invitees, co-hosts, categories, the banner and the
+   waiting-room message are all set on the web before publishing. Communities are given
+   by name or slug. With no `meetingUrl`, the built-in conference room is used (the web
+   form's default). A weekly repeat with no days given defaults to the start date's
+   weekday in the event's time zone.

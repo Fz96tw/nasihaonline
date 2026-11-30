@@ -262,6 +262,59 @@ describe("MCP confirmed write tools (DB-backed)", { skip }, () => {
     assert.match(item.body ?? "", /<p>First para<\/p><p>Second (&lt;b&gt;)?para/);
   });
 
+  it("events_create_draft saves a private draft through createEvent and notifies nobody", async () => {
+    const community = await db.community.create({ data: { name: `MCP Event Community ${suffix}`, slug: `mcp-event-community-${suffix}` } });
+    try {
+      const startsAt = new Date(Date.now() + 72 * HOUR);
+      startsAt.setUTCMinutes(0, 0, 0);
+      const args = {
+        title: `AI drafted event ${suffix}`,
+        type: "workshop",
+        startsAt: startsAt.toISOString(),
+        endsAt: new Date(startsAt.getTime() + HOUR).toISOString(),
+        timezone: "America/Chicago",
+        description: "Plain text description.",
+        communities: [community.name.toUpperCase()],
+        recurrence: { frequency: "weekly" },
+      };
+      const notesBefore = await db.notification.count({ where: { recipientId: { in: [users.amal.id, users.other.id] } } });
+
+      const preview = await call(writes.createEventDraftTool, args, users.me);
+      assert.equal(preview.status, "needs_confirmation");
+      assert.match(preview.preview!, /Save a draft Workshop/);
+      assert.match(preview.preview!, /nobody is notified/);
+      assert.match(preview.preview!, /repeating every week on/);
+      assert.equal(preview.details!.values, undefined, "internal createEvent input isn't shown to the assistant");
+      assert.equal(await db.event.count({ where: { hostId: users.me.id, title: args.title } }), 0);
+
+      const done = await call(writes.createEventDraftTool, { ...args, confirmationToken: preview.confirmationToken }, users.me);
+      assert.equal(done.status, "done");
+      assert.match(done.result!.editUrl as string, new RegExp(`^${SITE}/calendar/.+/edit$`));
+      const event = await db.event.findUniqueOrThrow({
+        where: { id: done.result!.eventId as string },
+        include: { communities: true, recurrence: true },
+      });
+      assert.equal(event.hostId, users.me.id);
+      assert.equal(event.publishedAt, null, "it's a draft");
+      assert.equal(event.visibility, "community");
+      assert.equal(event.open, false);
+      assert.equal(event.timezone, "America/Chicago");
+      assert.deepEqual(event.communities.map((row) => row.communityId), [community.id]);
+      assert.equal(event.recurrence?.frequency, "weekly");
+      assert.equal(await db.notification.count({ where: { recipientId: { in: [users.amal.id, users.other.id] } } }), notesBefore);
+
+      await rejectsWith(call(writes.createEventDraftTool, { ...args, communities: ["No Such Community"] }, users.me), /no community called/);
+      await rejectsWith(call(writes.createEventDraftTool, { ...args, communities: ["all"] }, users.me), /Only admins and moderators/);
+      await rejectsWith(call(writes.createEventDraftTool, { ...args, startsAt: new Date(Date.now() - HOUR).toISOString() }, users.me), /in the past/);
+      await rejectsWith(call(writes.createEventDraftTool, { ...args, endsAt: args.startsAt }, users.me), /end time must be after/);
+      await rejectsWith(call(writes.createEventDraftTool, { ...args, timezone: "Mars/Olympus" }, users.me), /time zone/);
+      await rejectsWith(call(writes.createEventDraftTool, args, users.friend), /Active, Associate and Student/);
+    } finally {
+      await db.event.deleteMany({ where: { hostId: users.me.id, title: `AI drafted event ${suffix}` } });
+      await db.community.delete({ where: { id: community.id } });
+    }
+  });
+
   it("[AC:d23488eb:ac_5] each write is logged in McpCallLog tagged with the MCP client, preview and commit alike", async () => {
     const ctx = { userId: users.me.id, clientId: "client_writes_test", permissions: ["member", "self"] as ("member" | "self")[] };
     const args = { eventId, going: true };
