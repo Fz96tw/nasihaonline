@@ -1,5 +1,6 @@
 "use client";
 
+import { useEffect } from "react";
 import type { UseFormReturn } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -9,6 +10,7 @@ import { KnowledgeContentType } from "@/lib/generated/prisma/enums";
 import type { KnowledgeItemForEdit } from "@/lib/library";
 import type { CreateKnowledgeItemValues } from "@/lib/validation/knowledge";
 import { AdvancedOptions } from "@/components/shared/wizard/advanced-options";
+import { HeroImageField } from "@/components/shared/hero-image-field";
 import { BODY_PLACEHOLDERS, TiptapEditor } from "@/components/library/tiptap-editor";
 import { DOCUMENT_ACCEPT } from "./shared";
 
@@ -23,6 +25,8 @@ export function ContentStep({
   setSourceMode,
   heroImage,
   setHeroImage,
+  removeHeroImage,
+  setRemoveHeroImage,
 }: {
   form: UseFormReturn<CreateKnowledgeItemValues>;
   existingItem?: KnowledgeItemForEdit;
@@ -33,12 +37,21 @@ export function ContentStep({
   setSourceMode: (mode: "file" | "link") => void;
   heroImage: File | null;
   setHeroImage: (file: File | null) => void;
+  removeHeroImage: boolean;
+  setRemoveHeroImage: (remove: boolean) => void;
 }) {
   const contentType = form.watch("contentType");
   const isRecordedLecture = contentType === KnowledgeContentType.recorded_lecture;
   const isCaseStudy = contentType === KnowledgeContentType.case_study;
   const isBlogPost = contentType === KnowledgeContentType.blog_post;
-  const hasHeroImage = Boolean(heroImage || existingItem?.heroImageUrl);
+  const keepsExistingHero = Boolean(existingItem?.heroImageUrl) && !removeHeroImage;
+  const hasHeroImage = Boolean(heroImage) || keepsExistingHero;
+  // The title overlay needs an image (the server forces it off too), so untick it once the image is removed.
+  useEffect(() => {
+    if (!hasHeroImage && form.getValues("showTitleOverlay")) {
+      form.setValue("showTitleOverlay", false, { shouldDirty: true });
+    }
+  }, [hasHeroImage, form]);
 
   return (
     <section className="flex flex-col gap-5">
@@ -189,34 +202,20 @@ export function ContentStep({
           />
         )}
 
-        <div className="flex flex-col gap-2">
-          <label htmlFor="hero-image" className="text-sm font-medium">
-            Hero image (optional)
-          </label>
-          {existingItem?.heroImageUrl && !heroImage && (
-            // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
-            <img
-              src={existingItem.heroImageUrl}
-              alt="Current hero image"
-              className="h-32 w-full max-w-xs rounded-md object-cover"
-            />
-          )}
-          <input
-            id="hero-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => setHeroImage(e.target.files?.[0] ?? null)}
-            className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground"
-          />
-          {existingItem?.heroImageUrl && (
-            <p className="text-xs text-muted-foreground">Choose a new file to replace the current image.</p>
-          )}
+        <HeroImageField
+          id="hero-image"
+          currentUrl={existingItem?.heroImageUrl}
+          file={heroImage}
+          onFileChange={setHeroImage}
+          removed={removeHeroImage}
+          onRemovedChange={setRemoveHeroImage}
+        >
           {(isRecordedLecture || form.watch("youtubeUrl")) && (
             <p className="text-xs text-muted-foreground">
               Leave blank to use the video&apos;s YouTube thumbnail (default).
             </p>
           )}
-        </div>
+        </HeroImageField>
 
         <FormField
           control={form.control}

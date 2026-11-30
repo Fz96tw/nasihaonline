@@ -43,7 +43,8 @@ export async function POST(request: Request) {
   // an arbitrary storage key — same rationale as the Announcement route.
   const fromId = formData.get("fromId");
   let templateHeroImageUrl: string | null = null;
-  if (typeof fromId === "string" && fromId) {
+  // removeHeroImage: the admin removed the template's cover, so fall back to the default.
+  if (typeof fromId === "string" && fromId && formData.get("removeHeroImage") !== "true") {
     const template = await getSurveyDetail(fromId);
     templateHeroImageUrl = template?.heroImageUrl ?? null;
   }

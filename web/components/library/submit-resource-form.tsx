@@ -115,6 +115,8 @@ export function SubmitResourceForm({
   const [file, setFile] = useState<File | null>(null);
   const [sourceMode, setSourceMode] = useState<"file" | "link">(existingItem?.externalUrl ? "link" : "file");
   const [heroImage, setHeroImage] = useState<File | null>(null);
+  // Edit only: the member clicked "Remove image" on the item's current hero image.
+  const [removeHeroImage, setRemoveHeroImage] = useState(false);
   // Which button was actually clicked — read synchronously inside onSubmit
   // (a ref, not state, since RHF's handleSubmit fires in the same
   // click→submit cycle a state update wouldn't be visible in yet).
@@ -180,10 +182,17 @@ export function SubmitResourceForm({
   // stays on this page. leavingRef is set once a save succeeds and the page is
   // about to navigate away, so that navigation isn't second-guessed. In-app
   // link clicks aren't covered — the browser only exposes beforeunload.
-  const savedRef = useRef<{ file: File | null; hero: File | null }>({ file: null, hero: null });
+  const savedRef = useRef<{ file: File | null; hero: File | null; removeHero: boolean }>({
+    file: null,
+    hero: null,
+    removeHero: false,
+  });
   const leavingRef = useRef(false);
   const hasUnsavedChanges =
-    form.formState.isDirty || file !== savedRef.current.file || heroImage !== savedRef.current.hero;
+    form.formState.isDirty ||
+    file !== savedRef.current.file ||
+    heroImage !== savedRef.current.hero ||
+    removeHeroImage !== savedRef.current.removeHero;
   useEffect(() => {
     if (!hasUnsavedChanges) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -322,6 +331,7 @@ export function SubmitResourceForm({
       formData.append("invitedUserIds", JSON.stringify(values.invitedUserIds));
       if (requiresAttachmentOrLink && sourceMode === "file" && file) formData.append("file", file);
       if (heroImage) formData.append("heroImage", heroImage);
+      else if (removeHeroImage) formData.append("removeHeroImage", "true");
 
       const res = await fetch(existingItem ? `/api/library/${existingItem.id}` : "/api/library", {
         method: existingItem ? "PATCH" : "POST",
@@ -341,7 +351,7 @@ export function SubmitResourceForm({
 
       if (action === "draft" && existingItem) {
         // Stays on this page, so what was just saved becomes the new "unchanged" baseline.
-        savedRef.current = { file, hero: heroImage };
+        savedRef.current = { file, hero: heroImage, removeHero: removeHeroImage };
         form.reset(form.getValues());
       } else {
         leavingRef.current = true;
@@ -420,6 +430,8 @@ export function SubmitResourceForm({
               setSourceMode={setSourceMode}
               heroImage={heroImage}
               setHeroImage={setHeroImage}
+              removeHeroImage={removeHeroImage}
+              setRemoveHeroImage={setRemoveHeroImage}
             />
           </WizardPanel>
 
@@ -448,6 +460,7 @@ export function SubmitResourceForm({
               file={file}
               sourceMode={sourceMode}
               heroImage={heroImage}
+              removeHeroImage={removeHeroImage}
               onEdit={(id) => handleStepSelect(id, "map")}
             />
           </WizardPanel>

@@ -85,6 +85,8 @@ export function SubmitReviewItemForm({
   const [file, setFile] = useState<File | null>(null);
   const [sourceMode, setSourceMode] = useState<"file" | "link">(existingItem?.externalUrl ? "link" : "file");
   const [heroImage, setHeroImage] = useState<File | null>(null);
+  // Edit only: the member clicked "Remove image" on the item's current hero image.
+  const [removeHeroImage, setRemoveHeroImage] = useState(false);
 
   const form = useForm<CreateReviewItemValues>({
     resolver: zodResolver(existingItem ? editReviewItemFormSchema : createReviewItemSchema),
@@ -128,7 +130,7 @@ export function SubmitReviewItemForm({
   // covered — the browser only exposes beforeunload. (No drafts here, so a
   // save always leaves the page — there's no "saved, stay" baseline to reset.)
   const leavingRef = useRef(false);
-  const hasUnsavedChanges = form.formState.isDirty || file !== null || heroImage !== null;
+  const hasUnsavedChanges = form.formState.isDirty || file !== null || heroImage !== null || removeHeroImage;
   useEffect(() => {
     if (!hasUnsavedChanges) return;
     const warn = (event: BeforeUnloadEvent) => {
@@ -237,6 +239,7 @@ export function SubmitReviewItemForm({
       if (showVolunteerNote && values.volunteerNote) formData.append("volunteerNote", values.volunteerNote);
       if (!isRecordedLecture && sourceMode === "file" && file) formData.append("file", file);
       if (heroImage) formData.append("heroImage", heroImage);
+      else if (removeHeroImage) formData.append("removeHeroImage", "true");
 
       const res = await fetch(existingItem ? `/api/review-feedback/${existingItem.id}` : "/api/review-feedback", {
         method: existingItem ? "PATCH" : "POST",
@@ -296,6 +299,8 @@ export function SubmitReviewItemForm({
               setSourceMode={setSourceMode}
               heroImage={heroImage}
               setHeroImage={setHeroImage}
+              removeHeroImage={removeHeroImage}
+              setRemoveHeroImage={setRemoveHeroImage}
               sourceError={!hasSource && visitedSteps.has("material") ? SOURCE_REQUIRED_MESSAGE : undefined}
             />
           </WizardPanel>
@@ -319,6 +324,7 @@ export function SubmitReviewItemForm({
               file={file}
               sourceMode={sourceMode}
               heroImage={heroImage}
+              removeHeroImage={removeHeroImage}
               onEdit={(id) => handleStepSelect(id, "map")}
             />
           </WizardPanel>

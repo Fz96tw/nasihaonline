@@ -9,6 +9,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { EventType } from "@/lib/generated/prisma/enums";
 import { EVENT_TYPE_LABELS } from "@/lib/events";
 import type { CreateEventValues } from "@/lib/validation/event";
+import { HeroImageField } from "@/components/shared/hero-image-field";
 import type { ExistingEvent } from "./shared";
 
 /** "Basics" section of the event form: title, type, description, hero image. */
@@ -17,11 +18,15 @@ export function BasicsStep({
   existingEvent,
   heroImage,
   setHeroImage,
+  removeHeroImage,
+  setRemoveHeroImage,
 }: {
   form: UseFormReturn<CreateEventValues>;
   existingEvent?: ExistingEvent;
   heroImage: File | null;
   setHeroImage: (file: File | null) => void;
+  removeHeroImage: boolean;
+  setRemoveHeroImage: (remove: boolean) => void;
 }) {
   const isCaseDiscussion = form.watch("type") === EventType.case_discussion;
 
@@ -104,29 +109,14 @@ export function BasicsStep({
         )}
       />
 
-      <div className="flex flex-col gap-2">
-        <label htmlFor="hero-image" className="text-sm font-medium">
-          Hero image (optional)
-        </label>
-        {existingEvent?.heroImageUrl && !heroImage && (
-          // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
-          <img
-            src={existingEvent.heroImageUrl}
-            alt="Current hero image"
-            className="h-32 w-full max-w-xs rounded-md object-cover"
-          />
-        )}
-        <input
-          id="hero-image"
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          onChange={(e) => setHeroImage(e.target.files?.[0] ?? null)}
-          className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground"
-        />
-        {existingEvent?.heroImageUrl && (
-          <p className="text-xs text-muted-foreground">Choose a new file to replace the current image.</p>
-        )}
-      </div>
+      <HeroImageField
+        id="hero-image"
+        currentUrl={existingEvent?.heroImageUrl}
+        file={heroImage}
+        onFileChange={setHeroImage}
+        removed={removeHeroImage}
+        onRemovedChange={setRemoveHeroImage}
+      />
 
       {isCaseDiscussion && (
         <FormField

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect, notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getSurveyDetail } from "@/lib/surveys-server";
-import { getSurveyHeroImageUrl } from "@/lib/storage";
+import { DEFAULT_SURVEY_HERO_KEY, getSurveyHeroImageUrl } from "@/lib/storage";
 import { SurveyForm } from "@/components/admin/survey-form";
 
 export default async function EditSurveyPage({ params }: { params: { id: string } }) {
@@ -58,6 +58,7 @@ export default async function EditSurveyPage({ params }: { params: { id: string 
           scheduledStartAt: survey.scheduledStartAt,
           durationDays: survey.durationDays,
           heroImageDisplayUrl: getSurveyHeroImageUrl(survey.heroImageUrl),
+          heroImageIsDefault: survey.heroImageUrl === DEFAULT_SURVEY_HERO_KEY,
         }}
       />
     </main>
