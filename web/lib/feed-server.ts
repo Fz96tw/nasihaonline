@@ -20,7 +20,7 @@ import {
   getKnowledgeItemHeroImageUrl,
 } from "@/lib/storage";
 import { ARTICLE_BUNDLE_ID_PREFIX, withFeedRef, type FeedGallerySlide, type FeedItem, type FeedItemType, type FeedCursor } from "@/lib/feed";
-import { allForumPostImageUrls, FORUM_POST_IMAGE_URL_PREFIX, libraryBodyImageUrls, MAX_FEED_CAROUSEL_IMAGES, stripPastedImageTokens } from "@/lib/pasted-images";
+import { allForumPostImageUrls, EXTERNAL_IMAGE_EXTENSIONS, FORUM_POST_IMAGE_URL_PREFIX, libraryBodyImageUrls, MAX_FEED_CAROUSEL_IMAGES, stripPastedImageTokens } from "@/lib/pasted-images";
 import { extractSnippet, textContainsMatch } from "@/lib/text-highlight";
 import { firstYoutubeUrlInText, youtubeEmbedUrl, youtubeThumbnailUrl } from "@/lib/youtube";
 import {
@@ -995,7 +995,12 @@ export async function getFeedPage(params: {
       where: {
         threadId: { in: forumThreads.map((thread) => thread.id) },
         removed: false,
-        body: { contains: FORUM_POST_IMAGE_URL_PREFIX },
+        // Pasted images, or (coarse SQL pre-filter; allForumPostImageUrls
+        // does the exact check) a linked external image.
+        OR: [
+          { body: { contains: FORUM_POST_IMAGE_URL_PREFIX } },
+          ...EXTERNAL_IMAGE_EXTENSIONS.map((ext) => ({ body: { contains: ext, mode: "insensitive" as const } })),
+        ],
       },
       select: { threadId: true, body: true },
       orderBy: { createdAt: "asc" },
@@ -1486,6 +1491,10 @@ export async function getFeedPage(params: {
       // headline numbers rather than the body's opening sentence; searching
       // still shows the matched snippet of the body.
       const digestSummary = digestContentOf(announcement.digestContent)?.summary;
+      const heroImageUrl = getAnnouncementHeroImageUrl(announcement.heroImageUrl);
+      // No hero image → a linked image in the body stands in, shown at its
+      // natural size like a Library body image rather than cropped as a banner.
+      const bodyImageUrl = heroImageUrl ? undefined : allForumPostImageUrls(announcement.body, 1)[0];
       return {
       type: "announcement",
       id: announcement.id,
@@ -1495,14 +1504,15 @@ export async function getFeedPage(params: {
       excerpt:
         digestSummary && !query
           ? digestSummary
-          : excerptOf(announcement.body.replace(/\[([^\]]+)\]\(https?:\/\/[^\s()]+\)/g, "$1")),
+          : excerptOf(stripPastedImageTokens(announcement.body).replace(/\[([^\]]+)\]\(https?:\/\/[^\s()]+\)/g, "$1")),
       href: query
         ? `/whats-new/announcements/${announcement.id}?q=${encodeURIComponent(query)}`
         : `/whats-new/announcements/${announcement.id}`,
       // sentAt is never null here — the where clause above excludes drafts.
       timestamp: (announcement.sentAt as Date).toISOString(),
       author: BOARD_SENDER,
-      imageUrl: getAnnouncementHeroImageUrl(announcement.heroImageUrl),
+      imageUrl: heroImageUrl ?? bodyImageUrl ?? null,
+      ...(bodyImageUrl ? { imageIsBodyImage: true } : {}),
       titleTier: announcement.welcomeTier,
       };
     }),

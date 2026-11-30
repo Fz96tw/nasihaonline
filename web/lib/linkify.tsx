@@ -4,10 +4,11 @@ import { Fragment, type ReactNode } from "react";
 
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 import { HighlightText } from "@/components/highlight-text";
+import { ExternalImage } from "@/components/shared/external-image";
 import { VideoEmbed } from "@/components/shared/video-embed";
 import { YoutubeEmbed } from "@/components/shared/youtube-embed";
 import { extractYoutubeVideoId, youtubeEmbedUrl, youtubeThumbnailUrl } from "@/lib/youtube";
-import { PASTED_IMAGE_PROXY_PREFIXES as IMAGE_PROXY_PREFIXES } from "@/lib/pasted-images";
+import { isExternalImageUrl, PASTED_IMAGE_PROXY_PREFIXES as IMAGE_PROXY_PREFIXES } from "@/lib/pasted-images";
 
 // Matches, in priority order: a `![alt](url)` pasted-image token (see
 // PastedImage/lib/use-paste-image-upload.ts — checked first since it would
@@ -31,7 +32,8 @@ const TRAILING_PUNCTUATION = /[.,;:!?)\]}]+$/;
 // uploadLibraryBodyImage's get*Url helpers in lib/storage.ts), never an
 // arbitrary externally-hosted image. A hand-typed
 // `![alt](https://evil.example/pixel.png)` falls through to ordinary link
-// rendering instead.
+// rendering instead — unless it's a linked external image (see
+// isExternalImageUrl), which renders via ExternalImage, same as a bare one.
 
 // A `![alt](url)` token whose url points at the meeting-request recording
 // proxy (same route the quick-recording "done" page and inbox recording
@@ -192,7 +194,9 @@ export function linkifyText(
       if (start > lastIndex) {
         parts.push(renderPlain(text.slice(lastIndex, start), key++));
       }
-      const image = renderImage(key, imageAlt, imageUrl);
+      const image =
+        renderImage(key, imageAlt, imageUrl) ??
+        (isExternalImageUrl(imageUrl) ? <ExternalImage key={key} url={imageUrl} alt={imageAlt} /> : null);
       const video = image ? null : isVideoProxyUrl(imageUrl) ? <VideoEmbed key={key} url={imageUrl} /> : null;
       // A hand-typed image/video token whose url isn't one of our own
       // proxy paths falls back to an ordinary link, same as any other
@@ -226,6 +230,15 @@ export function linkifyText(
       parts.push(renderPlain(text.slice(lastIndex, start), key++));
     }
 
+    // A bare link to an image on another site shows the image itself in
+    // place of the URL (the author still sees the URL when editing, since
+    // composers edit the raw text).
+    if (isExternalImageUrl(url)) {
+      parts.push(<ExternalImage key={key++} url={url} />);
+      if (trailing) parts.push(renderPlain(trailing, key++));
+      lastIndex = start + rawUrl.length;
+      continue;
+    }
     parts.push(renderLink(key++, url, url, appOrigin));
     if (youtubeBudget && youtubeBudget.remaining > 0 && isYoutubeUrl(url)) {
       const embedUrl = youtubeEmbedUrl(url);
