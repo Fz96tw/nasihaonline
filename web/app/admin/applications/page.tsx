@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
@@ -25,6 +26,45 @@ import {
   TableRow,
 } from "@/components/ui/table";
 
+type SortKey = "status" | "submitted" | "lastLogin";
+type SortDir = "asc" | "desc";
+const SORT_KEYS: SortKey[] = ["status", "submitted", "lastLogin"];
+// Workflow order (schema enum order): submitted → under review → approved → rejected.
+const STATUS_ORDER: ApplicationStatus[] = Object.values(ApplicationStatus);
+
+/**
+ * Sortable column header — a plain link (server-rendered page, sort lives in
+ * the URL alongside the filters). Clicking the active column flips direction;
+ * a new column starts at its natural direction (newest first for dates).
+ */
+function SortableHead({
+  label,
+  sortKey,
+  sort,
+  dir,
+  hrefFor,
+  title,
+}: {
+  label: string;
+  sortKey: SortKey;
+  sort: SortKey;
+  dir: SortDir;
+  hrefFor: (key: SortKey, dir: SortDir) => string;
+  title?: string;
+}) {
+  const active = sort === sortKey;
+  const nextDir: SortDir = active ? (dir === "asc" ? "desc" : "asc") : sortKey === "status" ? "asc" : "desc";
+  const Icon = active ? (dir === "asc" ? ArrowUp : ArrowDown) : ArrowUpDown;
+  return (
+    <TableHead aria-sort={active ? (dir === "asc" ? "ascending" : "descending") : "none"} title={title}>
+      <Link href={hrefFor(sortKey, nextDir)} scroll={false} className="flex items-center gap-1 hover:text-foreground">
+        {label}
+        <Icon className={`h-3.5 w-3.5 ${active ? "" : "text-muted-foreground/50"}`} />
+      </Link>
+    </TableHead>
+  );
+}
+
 /**
  * Role-gated the same way as /admin (see that page's comment): the Forbidden
  * UI here is a 200; GET /api/admin/applications is the literal,
@@ -33,7 +73,7 @@ import {
 export default async function AdminApplicationsPage({
   searchParams,
 }: {
-  searchParams: { status?: string; referredBy?: string };
+  searchParams: { status?: string; referredBy?: string; sort?: string; dir?: string };
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
@@ -59,6 +99,48 @@ export default async function AdminApplicationsPage({
     applications.filter((a) => a.status === ApplicationStatus.approved).map((a) => a.email),
   );
 
+  const sort: SortKey = SORT_KEYS.includes(searchParams.sort as SortKey)
+    ? (searchParams.sort as SortKey)
+    : "submitted";
+  const dir: SortDir = searchParams.dir === "asc" ? "asc" : "desc";
+  const sign = dir === "asc" ? 1 : -1;
+
+  // Last-login rank: never signed up < signed up but no activity (by sign-up
+  // date) < last seen (by date), so ascending surfaces the approved applicants
+  // who never came back. Non-approved rows have no login and always sort last.
+  const lastLoginRank = (application: (typeof applications)[number]): [number, number] => {
+    const activity = accountActivity.get(application.email.toLowerCase());
+    if (!activity) return [0, 0];
+    if (!activity.lastActiveAt) return [1, activity.createdAt.getTime()];
+    return [2, activity.lastActiveAt.getTime()];
+  };
+
+  // Array.prototype.sort is stable, and rows arrive newest-first, so ties
+  // (e.g. same status) stay newest-submitted first.
+  const sorted = [...applications].sort((a, b) => {
+    if (sort === "status") {
+      return sign * (STATUS_ORDER.indexOf(a.status) - STATUS_ORDER.indexOf(b.status));
+    }
+    if (sort === "lastLogin") {
+      const aApproved = a.status === ApplicationStatus.approved;
+      const bApproved = b.status === ApplicationStatus.approved;
+      if (aApproved !== bApproved) return aApproved ? -1 : 1;
+      if (!aApproved) return 0;
+      const [aTier, aTime] = lastLoginRank(a);
+      const [bTier, bTime] = lastLoginRank(b);
+      return sign * (aTier - bTier || aTime - bTime);
+    }
+    return sign * (a.createdAt.getTime() - b.createdAt.getTime());
+  });
+
+  const hrefFor = (key: SortKey, nextDir: SortDir) => {
+    const params = new URLSearchParams();
+    if (status) params.set("status", status);
+    if (referredBy) params.set("referredBy", referredBy);
+    params.set("sort", key);
+    params.set("dir", nextDir);
+    return `/admin/applications?${params.toString()}`;
+  };
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 p-8">
@@ -101,6 +183,8 @@ export default async function AdminApplicationsPage({
             className="w-64"
           />
         </div>
+        <input type="hidden" name="sort" value={sort} />
+        <input type="hidden" name="dir" value={dir} />
         <Button type="submit">Filter</Button>
         {(status || referredBy) && (
           <Button asChild variant="ghost">
@@ -115,12 +199,17 @@ export default async function AdminApplicationsPage({
             <TableRow>
               <TableHead>Applicant</TableHead>
               <TableHead>Email</TableHead>
-              <TableHead>Status</TableHead>
+              <SortableHead label="Status" sortKey="status" sort={sort} dir={dir} hrefFor={hrefFor} />
               <TableHead>How heard</TableHead>
-              <TableHead>Submitted</TableHead>
-              <TableHead title="Approved applicants only: when the member was last seen signed in to the site">
-                Last login
-              </TableHead>
+              <SortableHead label="Submitted" sortKey="submitted" sort={sort} dir={dir} hrefFor={hrefFor} />
+              <SortableHead
+                label="Last login"
+                sortKey="lastLogin"
+                sort={sort}
+                dir={dir}
+                hrefFor={hrefFor}
+                title="Approved applicants only: when the member was last seen signed in to the site"
+              />
             </TableRow>
           </TableHeader>
           <TableBody>
@@ -131,7 +220,7 @@ export default async function AdminApplicationsPage({
                 </TableCell>
               </TableRow>
             )}
-            {applications.map((application) => (
+            {sorted.map((application) => (
               <TableRow key={application.id}>
                 <TableCell>
                   <Link
