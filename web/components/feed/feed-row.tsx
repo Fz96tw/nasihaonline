@@ -62,9 +62,11 @@ function FeedImageCarousel({ slides, firstSlideOverlay }: { slides: FeedGalleryS
   if (slides.length === 1 && slides[0].kind === "image") {
     return (
       // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL (access-gated per request), see Avatar's same rationale
-      <img src={slides[0].url} alt="" className={cn(
-          "mt-2 w-full rounded-md bg-muted",
-          slides[0].banner ? "aspect-video sm:aspect-[2/1] object-cover object-center" : "max-h-48 object-contain",
+      <img src={slides[0].url} alt="" referrerPolicy="no-referrer" className={cn(
+          "mt-2 rounded-md",
+          // Non-banner images render at their natural size (capped), not stretched to the card width — otherwise a
+          // narrow image is letterboxed inside a full-width grey box.
+          slides[0].banner ? "w-full bg-muted aspect-video sm:aspect-[2/1] object-cover object-center" : "mx-auto block max-h-48 max-w-full",
         )}
       />
     );
@@ -85,7 +87,7 @@ function FeedImageCarousel({ slides, firstSlideOverlay }: { slides: FeedGalleryS
           {slides.map((slide, i) => (
             <div
               key={`${i}-${slide.kind === "image" ? slide.url : slide.embedUrl}`}
-              className={cn("relative w-full shrink-0 snap-center bg-muted", hasBanner ? "aspect-video sm:aspect-[2/1]" : hasVideo ? "aspect-video" : "h-48")}
+              className={cn("relative w-full shrink-0 snap-center", (slide.kind === "video" || slide.banner) && "bg-muted", hasBanner ? "aspect-video sm:aspect-[2/1]" : hasVideo ? "aspect-video" : "h-48")}
             >
               {slide.kind === "video" ? (
                 <FeedYoutubePlayer
@@ -100,6 +102,7 @@ function FeedImageCarousel({ slides, firstSlideOverlay }: { slides: FeedGalleryS
                 <img
                   src={slide.url}
                   alt=""
+                  referrerPolicy="no-referrer"
                   draggable={false}
                   loading={i === 0 ? "eager" : "lazy"}
                   className={cn("block h-full w-full", slide.banner ? "object-cover object-center" : "object-contain")}
@@ -516,9 +519,11 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                     <img
                       src={item.imageUrl}
                       alt=""
+                      referrerPolicy="no-referrer"
                       className={cn(
-                        "mt-2 w-full rounded-md bg-muted",
-                        item.imageIsBodyImage ? "max-h-48 object-contain" : "aspect-video sm:aspect-[2/1] object-cover object-center",
+                        "mt-2 rounded-md",
+                        // Body images render at natural size (capped) rather than letterboxed in a full-width grey box.
+                        item.imageIsBodyImage ? "mx-auto block max-h-48 max-w-full" : "w-full bg-muted aspect-video sm:aspect-[2/1] object-cover object-center",
                       )}
                     />
                   )

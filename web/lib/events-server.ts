@@ -2800,6 +2800,8 @@ export async function updateEvent(
     deidentificationConfirmed: boolean;
     timezone: string | null;
     heroImage: File | null;
+    /** Clear the existing hero image (ignored when a new heroImage is uploaded, which replaces it anyway). */
+    removeHeroImage?: boolean;
     /** Optional waiting-room greeting shown to attendees on /meet/event/[id] before Start (meeting-join-experience). */
     meetingOrganizerMessage: string | null;
     meetingOrganizerMessageImage: File | null;
@@ -2897,7 +2899,7 @@ export async function updateEvent(
       }
     : null;
 
-  let heroImageUrl = event.heroImageUrl;
+  let heroImageUrl = input.removeHeroImage ? null : event.heroImageUrl;
   if (input.heroImage) {
     try {
       heroImageUrl = await uploadEventHeroImage(input.heroImage);
@@ -3026,7 +3028,7 @@ export async function updateEvent(
     return result;
   });
 
-  if (input.heroImage && event.heroImageUrl) {
+  if ((input.heroImage || input.removeHeroImage) && event.heroImageUrl) {
     await deleteEventHeroImage(event.heroImageUrl);
   }
   if (input.meetingOrganizerMessageImage && event.meetingOrganizerMessageImageKey) {
@@ -3093,6 +3095,8 @@ export async function saveEventDraft(
     deidentificationConfirmed: boolean;
     timezone: string | null;
     heroImage: File | null;
+    /** Clear the existing hero image (ignored when a new heroImage is uploaded, which replaces it anyway). */
+    removeHeroImage?: boolean;
     visibility: EventVisibility;
     invitedUserIds: string[];
     /** Restricted/public events: raw "External guests" text, kept on the draft (Event.draftExternalGuests) until publish. */
@@ -3162,7 +3166,7 @@ export async function saveEventDraft(
       }
     : null;
 
-  let heroImageUrl = event.heroImageUrl;
+  let heroImageUrl = input.removeHeroImage ? null : event.heroImageUrl;
   if (input.heroImage) {
     try {
       heroImageUrl = await uploadEventHeroImage(input.heroImage);
@@ -3267,6 +3271,10 @@ export async function saveEventDraft(
     return result;
   });
 
+  if ((input.heroImage || input.removeHeroImage) && event.heroImageUrl) {
+    await deleteEventHeroImage(event.heroImageUrl);
+  }
+
   return updated;
 }
 
@@ -3298,6 +3306,8 @@ export async function publishEventDraft(
     deidentificationConfirmed: boolean;
     timezone: string | null;
     heroImage: File | null;
+    /** Clear the existing hero image (ignored when a new heroImage is uploaded, which replaces it anyway). */
+    removeHeroImage?: boolean;
     visibility: EventVisibility;
     invitedUserIds: string[];
     /** Restricted events: raw "External guests" text, emailed by the route after publish — only read here for the at-least-one-invitee check. */
@@ -3404,7 +3414,7 @@ export async function publishEventDraft(
     ? await getCommunityEventRecipients(input.communityIds, event.hostId)
     : [];
 
-  let heroImageUrl = event.heroImageUrl;
+  let heroImageUrl = input.removeHeroImage ? null : event.heroImageUrl;
   if (input.heroImage) {
     try {
       heroImageUrl = await uploadEventHeroImage(input.heroImage);
@@ -3512,6 +3522,10 @@ export async function publishEventDraft(
 
     return result;
   });
+
+  if ((input.heroImage || input.removeHeroImage) && event.heroImageUrl) {
+    await deleteEventHeroImage(event.heroImageUrl);
+  }
 
   await sendEventPublishEmails({
     invitedUsers,

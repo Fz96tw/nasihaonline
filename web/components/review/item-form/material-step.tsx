@@ -9,6 +9,7 @@ import { KnowledgeContentType } from "@/lib/generated/prisma/enums";
 import type { ReviewItemForEdit } from "@/lib/review";
 import type { CreateReviewItemValues } from "@/lib/validation/review";
 import { AdvancedOptions } from "@/components/shared/wizard/advanced-options";
+import { HeroImageField } from "@/components/shared/hero-image-field";
 import { DOCUMENT_ACCEPT } from "./shared";
 
 /** "Material" section of the peer-review item form: the document/link or YouTube source, hero image, and the case-study de-identification confirm. */
@@ -21,6 +22,8 @@ export function MaterialStep({
   setSourceMode,
   heroImage,
   setHeroImage,
+  removeHeroImage,
+  setRemoveHeroImage,
   sourceError,
 }: {
   form: UseFormReturn<CreateReviewItemValues>;
@@ -31,6 +34,8 @@ export function MaterialStep({
   setSourceMode: (mode: "file" | "link") => void;
   heroImage: File | null;
   setHeroImage: (file: File | null) => void;
+  removeHeroImage: boolean;
+  setRemoveHeroImage: (remove: boolean) => void;
   /** Shown under the source picker when a document or link is still missing. */
   sourceError?: string;
 }) {
@@ -143,28 +148,18 @@ export function MaterialStep({
       {sourceError && !isRecordedLecture && <p className="text-sm font-medium text-destructive">{sourceError}</p>}
 
       <AdvancedOptions summary="Hero image" defaultOpen={Boolean(existingItem?.heroImageUrl)}>
-        <div className="flex flex-col gap-2">
-          <label htmlFor="review-hero-image" className="text-sm font-medium">
-            Hero image (optional)
-          </label>
-          {existingItem?.heroImageUrl && !heroImage && (
-            // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Library's same rationale
-            <img src={existingItem.heroImageUrl} alt="Current hero image" className="h-32 w-full max-w-xs rounded-md object-cover" />
-          )}
-          <input
-            id="review-hero-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => setHeroImage(e.target.files?.[0] ?? null)}
-            className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground"
-          />
-          {existingItem?.heroImageUrl && (
-            <p className="text-xs text-muted-foreground">Choose a new file to replace the current image.</p>
-          )}
+        <HeroImageField
+          id="review-hero-image"
+          currentUrl={existingItem?.heroImageUrl}
+          file={heroImage}
+          onFileChange={setHeroImage}
+          removed={removeHeroImage}
+          onRemovedChange={setRemoveHeroImage}
+        >
           {isRecordedLecture && (
             <p className="text-xs text-muted-foreground">Leave blank to use the video&apos;s YouTube thumbnail (default).</p>
           )}
-        </div>
+        </HeroImageField>
       </AdvancedOptions>
 
       {isCaseStudy && (

@@ -62,6 +62,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   const file = fileField instanceof File && fileField.size > 0 ? fileField : null;
   const heroImageField = formData.get("heroImage");
   const heroImage = heroImageField instanceof File && heroImageField.size > 0 ? heroImageField : null;
+  const removeHeroImage = formData.get("removeHeroImage") === "true";
 
   // updateKnowledgeItemSchema (used for mode: "submit") has no
   // licenseConsented/visibility/invitedUserIds fields, so Zod strips them
@@ -82,7 +83,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     const item = await updateKnowledgeItem(
       params.id,
       user,
-      { ...parsed.data, ...draftTransitionFields, file, heroImage },
+      { ...parsed.data, ...draftTransitionFields, file, heroImage, removeHeroImage },
       mode,
     );
     await enqueueKnowledgeItemIndexSync(item.id);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { HeroImageField } from "@/components/shared/hero-image-field";
 import { useRouter } from "next/navigation";
 import { useFieldArray, useForm, type UseFormReturn } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
@@ -58,6 +59,8 @@ export type SurveyFormInitialValues = {
   durationDays: number | null;
   /** MinIO-proxied URL (already resolved via getSurveyHeroImageUrl), not the raw object key. */
   heroImageDisplayUrl?: string | null;
+  /** The cover is the built-in default (nothing to remove, only to replace). */
+  heroImageIsDefault?: boolean;
 };
 
 /**
@@ -146,6 +149,8 @@ export function SurveyForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [heroImage, setHeroImage] = useState<File | null>(null);
+  // The admin reset a custom cover (the survey's own, or a template's) back to the default.
+  const [removeHeroImage, setRemoveHeroImage] = useState(false);
 
   const form = useForm<CreateSurveyValues>({
     resolver: zodResolver(createSurveySchema),
@@ -191,6 +196,7 @@ export function SurveyForm({
       const formData = new FormData();
       formData.append("payload", JSON.stringify({ ...values, action }));
       if (heroImage) formData.append("heroImage", heroImage);
+      else if (removeHeroImage) formData.append("removeHeroImage", "true");
       if (mode === "create" && templateSourceId) formData.append("fromId", templateSourceId);
 
       const res = await fetch(mode === "create" ? "/api/admin/surveys" : `/api/admin/surveys/${surveyId}`, {
@@ -248,30 +254,21 @@ export function SurveyForm({
           )}
         />
 
-        <div className="flex flex-col gap-2">
-          <label htmlFor="survey-hero-image" className="text-sm font-medium">
-            Cover image (optional)
-          </label>
-          {initialValues?.heroImageDisplayUrl && !heroImage && (
-            // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
-            <img
-              src={initialValues.heroImageDisplayUrl}
-              alt="Current cover image"
-              className="h-32 w-full max-w-xs rounded-md object-cover"
-            />
-          )}
-          <input
-            id="survey-hero-image"
-            type="file"
-            accept="image/jpeg,image/png,image/webp"
-            onChange={(e) => setHeroImage(e.target.files?.[0] ?? null)}
-            className="text-sm text-muted-foreground file:mr-3 file:rounded-md file:border-0 file:bg-secondary file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-secondary-foreground"
-          />
-          {initialValues?.heroImageDisplayUrl && (
-            <p className="text-xs text-muted-foreground">Choose a new file to replace it.</p>
-          )}
-          <p className="text-xs text-muted-foreground">Shown on the invite email, the feed, and the response page.</p>
-        </div>
+        <HeroImageField
+          id="survey-hero-image"
+          label="Cover image (optional)"
+          currentUrl={initialValues?.heroImageIsDefault ? null : initialValues?.heroImageDisplayUrl}
+          file={heroImage}
+          onFileChange={setHeroImage}
+          removed={removeHeroImage}
+          onRemovedChange={setRemoveHeroImage}
+          removeLabel="Use default image"
+          removedNote="The default cover image will be used."
+        >
+          <p className="text-xs text-muted-foreground">
+            Shown on the invite email, the feed, and the response page. Leave blank to use the default cover.
+          </p>
+        </HeroImageField>
 
         <div className="flex flex-col gap-4">
           <span className="text-sm font-medium">Questions</span>

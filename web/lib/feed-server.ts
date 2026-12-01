@@ -20,7 +20,7 @@ import {
   getKnowledgeItemHeroImageUrl,
 } from "@/lib/storage";
 import { ARTICLE_BUNDLE_ID_PREFIX, withFeedRef, type FeedGallerySlide, type FeedItem, type FeedItemType, type FeedCursor } from "@/lib/feed";
-import { allForumPostImageUrls, FORUM_POST_IMAGE_URL_PREFIX, libraryBodyImageUrls, MAX_FEED_CAROUSEL_IMAGES, stripPastedImageTokens } from "@/lib/pasted-images";
+import { allForumPostImageUrls, EXTERNAL_IMAGE_EXTENSIONS, FORUM_POST_IMAGE_URL_PREFIX, libraryBodyImageUrls, MAX_FEED_CAROUSEL_IMAGES, stripPastedImageTokens } from "@/lib/pasted-images";
 import { extractSnippet, textContainsMatch } from "@/lib/text-highlight";
 import { firstYoutubeUrlInText, youtubeEmbedUrl, youtubeThumbnailUrl } from "@/lib/youtube";
 import {
@@ -200,6 +200,11 @@ function feedEventWindow(event: {
   };
 }
 
+/** A feed row's identity for the cursor's `seen` list (ids are only unique per type). */
+function feedRowKey(item: Pick<FeedItem, "type" | "id">): string {
+  return `${item.type}:${item.id}`;
+}
+
 export async function getFeedPage(params: {
   cursor: FeedCursor | null;
   pageSize?: number;
@@ -268,7 +273,25 @@ export async function getFeedPage(params: {
   countsByType?: Partial<Record<FeedItemType, number>>;
 }> {
   const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE;
+  // Every domain fetches one row past the page so the merged list can tell
+  // there's more (`hasMore` below). With exactly `pageSize` per domain, a
+  // single-type filter (e.g. the "From the Web" pill) came back with exactly
+  // pageSize rows and looked finished, so it never offered a next page.
+  // Plus the rows already shown at the cursor's instant (see seenAtCursor),
+  // which come back again and are dropped after merging.
+  const fetchSize = pageSize + 1 + (params.cursor?.seen?.length ?? 0);
   const before = params.cursor ? new Date(params.cursor.ts) : null;
+  // Rows already shown at exactly the cursor's timestamp. Many rows can share
+  // one instant (a bulk "From the Web" release gives every article the same
+  // approvedAt), so "strictly older than the last row" skipped the rest of a
+  // tie whenever a page ended inside one. With a `seen` list, every domain
+  // fetches up to AND including that instant, and the rows already shown are
+  // filtered out after merging. A cursor without one (issued before this
+  // change) keeps the old strictly-older behavior.
+  const seenAtCursor = new Set(params.cursor?.seen ?? []);
+  const inclusive = seenAtCursor.size > 0;
+  const beforeRange = before ? (inclusive ? { lte: before } : { lt: before }) : undefined;
+  const isBefore = (date: Date) => !before || (inclusive ? date <= before : date < before);
   const authorIds = params.authorIds;
   const wants = (type: FeedItem["type"]) =>
     (!params.types || params.types.includes(type)) &&
@@ -353,7 +376,7 @@ export async function getFeedPage(params: {
     // from the feed entirely — every other events-server.ts read path
     // already gates on this same `not: null`, an invariant this where
     // clause had been missing.
-    publishedAt: before ? { not: null, lt: before } : { not: null },
+    publishedAt: before ? { not: null, ...beforeRange } : { not: null },
     ...(eventHitIds ? { id: { in: eventHitIds } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ hostId: { in: authorIds } }, { forumThread: { posts: { some: { authorId: { in: authorIds } } } } }] }] }
@@ -397,7 +420,7 @@ export async function getFeedPage(params: {
     // always set once status is published/flagged (the only statuses this
     // where clause ever matches), so there's no need for a createdAt
     // fallback here.
-    ...(before ? { publishedAt: { lt: before } } : {}),
+    ...(before ? { publishedAt: beforeRange } : {}),
     ...(libraryHitIds ? { id: { in: libraryHitIds } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ contributorId: { in: authorIds } }, { forumThread: { posts: { some: { authorId: { in: authorIds } } } } }] }] }
@@ -458,7 +481,7 @@ export async function getFeedPage(params: {
     // surface as a separate row (see the forumThreads.flatMap branch below).
     // Search mode keeps lastActivityAt so a hit still lands on the post that
     // matched, via the single bumped row.
-    ...(before ? (query ? { lastActivityAt: { lt: before } } : { createdAt: { lt: before } }) : {}),
+    ...(before ? (query ? { lastActivityAt: beforeRange } : { createdAt: beforeRange }) : {}),
     ...(forumHitIds ? { id: { in: forumHitIds } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] }
@@ -489,13 +512,13 @@ export async function getFeedPage(params: {
   const eventWhereWithoutCursor = { ...eventWhere, publishedAt: { not: null } };
   const eventReplyWhere = {
     ...eventWhereWithoutCursor,
-    ...(before ? { lastActivityAt: { lt: before } } : {}),
+    ...(before ? { lastActivityAt: beforeRange } : {}),
   } as typeof eventWhere;
   const eventRescheduledWhere = {
     ...eventWhereWithoutCursor,
     // Only an upcoming event is moved up to its reschedule time (see the events.flatMap branch).
     startsAt: { gt: new Date() },
-    rescheduledAt: before ? { not: null, lt: before } : { not: null },
+    rescheduledAt: before ? { not: null, ...beforeRange } : { not: null },
   } as typeof eventWhere;
 
   // libraryWhere minus its publishedAt cursor, re-keyed to lastActivityAt —
@@ -504,7 +527,7 @@ export async function getFeedPage(params: {
   const { publishedAt: _publishedAtCursor, ...libraryWhereWithoutCursor } = libraryWhere as typeof libraryWhere & { publishedAt?: unknown };
   const libraryReplyWhere = {
     ...libraryWhereWithoutCursor,
-    ...(before ? { lastActivityAt: { lt: before } } : {}),
+    ...(before ? { lastActivityAt: beforeRange } : {}),
   } as typeof libraryWhere;
 
   // forumWhere minus its createdAt cursor, re-keyed to lastActivityAt — the
@@ -513,7 +536,7 @@ export async function getFeedPage(params: {
   const { createdAt: _createdAtCursor, ...forumWhereWithoutCursor } = forumWhere as typeof forumWhere & { createdAt?: unknown };
   const forumReplyWhere = {
     ...forumWhereWithoutCursor,
-    ...(before ? { lastActivityAt: { lt: before } } : {}),
+    ...(before ? { lastActivityAt: beforeRange } : {}),
   } as typeof forumWhere;
   const announcementWhere = {
     sentAt: { not: null },
@@ -523,7 +546,7 @@ export async function getFeedPage(params: {
     // out of the welcomed member's own feed. The explicit `null` branch keeps
     // every other Announcement (a bare `not` would drop NULL rows in SQL).
     ...(viewerId ? { OR: [{ welcomeSubjectId: null }, { welcomeSubjectId: { not: viewerId } }] } : {}),
-    ...(before ? { sentAt: { lt: before } } : {}),
+    ...(before ? { sentAt: beforeRange } : {}),
     ...(announcementHitIds ? { id: { in: announcementHitIds } } : {}),
   };
   const surveyWhere = {
@@ -534,7 +557,7 @@ export async function getFeedPage(params: {
     // header search could find a closed survey too.
     status: query ? { in: [SurveyStatus.open, SurveyStatus.closed] } : SurveyStatus.open,
     audienceMembers: true,
-    ...(before ? { openedAt: { lt: before } } : {}),
+    ...(before ? { openedAt: beforeRange } : {}),
     ...(surveyHitIds ? { id: { in: surveyHitIds } } : {}),
   };
   const reviewWhere = {
@@ -543,7 +566,7 @@ export async function getFeedPage(params: {
     // rather than createdAt, so an item whose audience was just
     // opened/closed resurfaces near the top — same convention as forumWhere
     // keying off its own lastActivityAt.
-    ...(before ? { lastActivityAt: { lt: before } } : {}),
+    ...(before ? { lastActivityAt: beforeRange } : {}),
     ...(reviewHitIds ? { id: { in: reviewHitIds } } : {}),
     ...(authorIds ? { submitterId: { in: authorIds } } : {}),
     // Same suspended-author exclusion as eventWhere above.
@@ -630,7 +653,7 @@ export async function getFeedPage(params: {
         livekitRoomName: true,
       },
       orderBy,
-      take: pageSize,
+      take: fetchSize,
     });
 
   const fetchLibraryItems = (
@@ -666,7 +689,7 @@ export async function getFeedPage(params: {
         communities: { select: { community: { select: { name: true } } } },
       },
       orderBy,
-      take: pageSize,
+      take: fetchSize,
     });
 
     const fetchForumThreads = (
@@ -724,7 +747,7 @@ export async function getFeedPage(params: {
         knowledgeItem: KNOWLEDGE_ITEM_THREAD_ACCESS_SELECT,
       },
       orderBy,
-      take: pageSize,
+      take: fetchSize,
     }).then((threads) => threads.filter((thread) => isThreadVisible(thread, viewerId ?? undefined, isPrivileged, forumMember)));
 
   const itemsPromise = Promise.all([
@@ -778,7 +801,7 @@ export async function getFeedPage(params: {
       where: announcementWhere,
       select: { id: true, title: true, body: true, heroImageUrl: true, sentAt: true, welcomeTier: true, digestPeriodEnd: true, digestContent: true },
       orderBy: { sentAt: "desc" },
-      take: pageSize,
+      take: fetchSize,
     }),
     // Only surveys currently accepting responses (status: open) and sent to
     // the member audience — a scheduled-but-not-yet-open or closed survey
@@ -790,7 +813,7 @@ export async function getFeedPage(params: {
       where: surveyWhere,
       select: { id: true, title: true, description: true, heroImageUrl: true, openedAt: true },
       orderBy: { openedAt: "desc" },
-      take: pageSize,
+      take: fetchSize,
     }),
     // Peer Review & Feedback items — open-call (seekingReviewers) items are
     // public to every member, same as before. Invite-only items now follow
@@ -825,7 +848,7 @@ export async function getFeedPage(params: {
         comments: { select: { body: true }, take: query ? SEARCH_POST_SCAN_LIMIT : 0 },
       },
       orderBy: { lastActivityAt: "desc" },
-      take: pageSize,
+      take: fetchSize,
     }),
     // Inbox (private 1:1 messages + meeting requests) — deliberately NOT
     // Meilisearch-backed, unlike every other domain above: this is private
@@ -886,12 +909,12 @@ export async function getFeedPage(params: {
       ? { AND: [{ OR: [{ communities: { none: {} } }, { communities: { some: { communityId: { in: params.communityIds } } } }] }] }
       : {}),
   };
-  const articleOwnWhere = { ...articleWhere, approvedAt: before ? { not: null, lt: before } : { not: null } };
-  const articleReplyWhere = { ...articleWhere, ...(before ? { lastActivityAt: { lt: before } } : {}) };
+  const articleOwnWhere = { ...articleWhere, approvedAt: before ? { not: null, ...beforeRange } : { not: null } };
+  const articleReplyWhere = { ...articleWhere, ...(before ? { lastActivityAt: beforeRange } : {}) };
   const fetchArticles = (
     where: typeof articleOwnWhere | typeof articleReplyWhere,
     orderBy: { approvedAt: "desc" } | { lastActivityAt: "desc" },
-    take = pageSize,
+    take = fetchSize,
   ) =>
     db.externalArticle.findMany({
       where,
@@ -972,7 +995,12 @@ export async function getFeedPage(params: {
       where: {
         threadId: { in: forumThreads.map((thread) => thread.id) },
         removed: false,
-        body: { contains: FORUM_POST_IMAGE_URL_PREFIX },
+        // Pasted images, or (coarse SQL pre-filter; allForumPostImageUrls
+        // does the exact check) a linked external image.
+        OR: [
+          { body: { contains: FORUM_POST_IMAGE_URL_PREFIX } },
+          ...EXTERNAL_IMAGE_EXTENSIONS.map((ext) => ({ body: { contains: ext, mode: "insensitive" as const } })),
+        ],
       },
       select: { threadId: true, body: true },
       orderBy: { createdAt: "asc" },
@@ -1036,8 +1064,8 @@ export async function getFeedPage(params: {
   const inboxItems: FeedItem[] = !query || !wants("inbox")
     ? []
     : matchedInboxRaw
-        .filter((item) => !before || new Date(item.lastActivityAt) < before)
-        .slice(0, pageSize)
+        .filter((item) => isBefore(new Date(item.lastActivityAt)))
+        .slice(0, fetchSize)
         .map((item): FeedItem => {
           const base = {
             type: "inbox" as const,
@@ -1099,7 +1127,7 @@ export async function getFeedPage(params: {
   const bundleSource = bundleArticles ? articles.slice(0, ARTICLE_BUNDLE_SIZE) : [];
   const newestArticle = bundleSource[0];
   const articleBundleRows: FeedItem[] =
-    newestArticle && (!before || (newestArticle.approvedAt as Date) < before)
+    newestArticle && (isBefore(newestArticle.approvedAt as Date))
       ? [
           {
             type: "article",
@@ -1202,7 +1230,7 @@ export async function getFeedPage(params: {
       // fetched via another query (see events above) may have one row
       // already shown on an earlier page.
       const eventRows: FeedItem[] =
-        (!authorIds || followedAuthorSet.has(event.hostId)) && (!before || ownRowTime < before)
+        (!authorIds || followedAuthorSet.has(event.hostId)) && (isBefore(ownRowTime))
           ? [ownRow]
           : [];
       const followedReply = authorIds && event.forumThread ? followedPostByThread.get(event.forumThread.id) : undefined;
@@ -1211,7 +1239,7 @@ export async function getFeedPage(params: {
         : authorIds
           ? (followedReply?.isReply ? followedReply.post : null)
           : latestDiscussionReply(event.forumThread, event.lastActivityAt, event.createdAt);
-      if (!reply || (before && event.lastActivityAt >= before)) return eventRows;
+      if (!reply || (!isBefore(event.lastActivityAt))) return eventRows;
 
       // The latest reply, as its own row (id: reply.id, not event.id)
       // rather than overwriting ownRow above — same fix as the library
@@ -1312,7 +1340,7 @@ export async function getFeedPage(params: {
       // fetched via the other query (see libraryItems above) may have one
       // row already shown on an earlier page.
       const libraryRows =
-        (!authorIds || followedAuthorSet.has(item.contributorId)) && (!before || (item.publishedAt ?? item.createdAt) < before)
+        (!authorIds || followedAuthorSet.has(item.contributorId)) && (isBefore(item.publishedAt ?? item.createdAt))
           ? [ownRow]
           : [];
       const followedReply = authorIds && item.forumThread ? followedPostByThread.get(item.forumThread.id) : undefined;
@@ -1321,7 +1349,7 @@ export async function getFeedPage(params: {
         : authorIds
           ? (followedReply?.isReply ? followedReply.post : null)
           : latestDiscussionReply(item.forumThread, item.lastActivityAt, item.publishedAt ?? item.createdAt);
-      if (!reply || (before && item.lastActivityAt >= before)) return libraryRows;
+      if (!reply || (!isBefore(item.lastActivityAt))) return libraryRows;
 
       // The latest reply, as its OWN row (id: reply.id, not item.id) rather
       // than overwriting ownRow above — confirmed with user: a reply
@@ -1440,7 +1468,7 @@ export async function getFeedPage(params: {
       // Each row only inside its own timestamp's cursor window — a thread
       // fetched via the other query (see forumThreads above) may have one
       // row already shown on an earlier page.
-      const ownRow = (!authorIds || followedAuthorSet.has(thread.authorId)) && (!before || thread.createdAt < before)
+      const ownRow = (!authorIds || followedAuthorSet.has(thread.authorId)) && (isBefore(thread.createdAt))
         ? [buildRow(thread.id, opening ? { ...opening, author: thread.author } : undefined, false, thread.createdAt)]
         : [];
       // The thread's own row carries every image pasted anywhere in the
@@ -1455,7 +1483,7 @@ export async function getFeedPage(params: {
         : thread._count.posts >= 2 && thread.lastActivityAt.getTime() > thread.createdAt.getTime()
           ? (latestPost ?? null)
           : null;
-      const replyInWindow = !before || thread.lastActivityAt < before;
+      const replyInWindow = isBefore(thread.lastActivityAt);
       return reply && replyInWindow ? [...ownRow, buildRow(reply.id, reply, true, thread.lastActivityAt)] : ownRow;
     }),
     ...announcements.map((announcement): FeedItem => {
@@ -1463,6 +1491,10 @@ export async function getFeedPage(params: {
       // headline numbers rather than the body's opening sentence; searching
       // still shows the matched snippet of the body.
       const digestSummary = digestContentOf(announcement.digestContent)?.summary;
+      const heroImageUrl = getAnnouncementHeroImageUrl(announcement.heroImageUrl);
+      // No hero image → a linked image in the body stands in, shown at its
+      // natural size like a Library body image rather than cropped as a banner.
+      const bodyImageUrl = heroImageUrl ? undefined : allForumPostImageUrls(announcement.body, 1)[0];
       return {
       type: "announcement",
       id: announcement.id,
@@ -1472,14 +1504,15 @@ export async function getFeedPage(params: {
       excerpt:
         digestSummary && !query
           ? digestSummary
-          : excerptOf(announcement.body.replace(/\[([^\]]+)\]\(https?:\/\/[^\s()]+\)/g, "$1")),
+          : excerptOf(stripPastedImageTokens(announcement.body).replace(/\[([^\]]+)\]\(https?:\/\/[^\s()]+\)/g, "$1")),
       href: query
         ? `/whats-new/announcements/${announcement.id}?q=${encodeURIComponent(query)}`
         : `/whats-new/announcements/${announcement.id}`,
       // sentAt is never null here — the where clause above excludes drafts.
       timestamp: (announcement.sentAt as Date).toISOString(),
       author: BOARD_SENDER,
-      imageUrl: getAnnouncementHeroImageUrl(announcement.heroImageUrl),
+      imageUrl: heroImageUrl ?? bodyImageUrl ?? null,
+      ...(bodyImageUrl ? { imageIsBodyImage: true } : {}),
       titleTier: announcement.welcomeTier,
       };
     }),
@@ -1572,11 +1605,11 @@ export async function getFeedPage(params: {
         forumReplyCount: thread ? thread._count.posts - 1 : undefined,
         communities: communityNamesOf(article.communities),
       };
-      const rows = !bundleArticles && (!before || approvedAt < before) ? [ownRow] : [];
+      const rows = !bundleArticles && (isBefore(approvedAt)) ? [ownRow] : [];
       // The latest discussion reply, as its own row — same one-row-per-item
       // convention as the libraryItems branch's replyRow. Never in search mode.
       const reply = query ? null : latestDiscussionReply(thread, article.lastActivityAt, approvedAt);
-      if (!reply || !threadHref || (before && article.lastActivityAt >= before)) return rows;
+      if (!reply || !threadHref || (!isBefore(article.lastActivityAt))) return rows;
       return [
         ...rows,
         {
@@ -1594,12 +1627,26 @@ export async function getFeedPage(params: {
       ];
     }),
     ...inboxItems,
-  ].sort((a, b) => b.timestamp.localeCompare(a.timestamp));
+  ]
+    .sort((a, b) => b.timestamp.localeCompare(a.timestamp))
+    .filter((item) => !(item.timestamp === params.cursor?.ts && seenAtCursor.has(feedRowKey(item))));
 
   const hasMore = merged.length > pageSize;
   const items = merged.slice(0, pageSize);
   const last = items[items.length - 1];
-  const nextCursor = hasMore && last ? { ts: last.timestamp, id: last.id } : null;
+  // Every row shown so far at the last row's instant, carried forward when a
+  // tie spans several pages.
+  const nextCursor: FeedCursor | null =
+    hasMore && last
+      ? {
+          ts: last.timestamp,
+          id: last.id,
+          seen: [
+            ...(last.timestamp === params.cursor?.ts ? Array.from(seenAtCursor) : []),
+            ...items.filter((item) => item.timestamp === last.timestamp).map(feedRowKey),
+          ],
+        }
+      : null;
 
   // Total match count for the page title ("N search results for ...") —
   // summed from countsPromise's accurate, permission-filtered per-domain

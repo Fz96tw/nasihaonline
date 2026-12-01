@@ -114,19 +114,27 @@ export async function createSurvey(
  * `templateHeroImageUrl` fallback to resolve) — when omitted, `heroImageUrl`
  * is left out of the update data entirely (Prisma treats an `undefined`
  * field as "not provided," not "set to null"), so the survey's existing
- * cover image carries over untouched. Passing a new file replaces it.
+ * cover image carries over untouched. Passing a new file replaces it;
+ * `removeHeroImage` resets it to the default cover.
  */
 export async function updateDraftSurvey(
   surveyId: string,
   input: SurveyComposeInput,
-  hero: { heroImage: File | null },
+  hero: { heroImage: File | null; removeHeroImage?: boolean },
 ): Promise<{ id: string }> {
   const existing = await db.survey.findUnique({ where: { id: surveyId }, select: { status: true } });
   if (!existing) throw new SurveyError(404, "Survey not found.");
   if (existing.status !== SurveyStatus.draft) throw new SurveyError(409, "Only draft surveys can be edited.");
 
   const scheduledStartAt = parseScheduledStartAt(input.scheduledStartAt);
-  const heroImageUrl = hero.heroImage ? await uploadSurveyHeroImage(hero.heroImage) : undefined;
+  // removeHeroImage drops back to the default cover (a survey always has one).
+  // The old object isn't deleted: "use as template" sends share keys between
+  // surveys, same as every other survey cover replacement.
+  const heroImageUrl = hero.heroImage
+    ? await uploadSurveyHeroImage(hero.heroImage)
+    : hero.removeHeroImage
+      ? DEFAULT_SURVEY_HERO_KEY
+      : undefined;
 
   await db.$transaction([
     db.surveyQuestion.deleteMany({ where: { surveyId } }),

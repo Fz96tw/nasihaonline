@@ -2,7 +2,7 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getSurveyDetail } from "@/lib/surveys-server";
-import { getSurveyHeroImageUrl } from "@/lib/storage";
+import { DEFAULT_SURVEY_HERO_KEY, getSurveyHeroImageUrl } from "@/lib/storage";
 import { SurveyForm, type SurveyFormInitialValues } from "@/components/admin/survey-form";
 
 export default async function NewSurveyPage({ searchParams }: { searchParams: { fromId?: string } }) {
@@ -35,6 +35,7 @@ export default async function NewSurveyPage({ searchParams }: { searchParams: { 
         scheduledStartAt: null,
         durationDays: template.durationDays,
         heroImageDisplayUrl: getSurveyHeroImageUrl(template.heroImageUrl),
+          heroImageIsDefault: template.heroImageUrl === DEFAULT_SURVEY_HERO_KEY,
       };
     }
   }

@@ -101,6 +101,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
   const heroImageField = formData.get("heroImage");
   const heroImage = heroImageField instanceof File && heroImageField.size > 0 ? heroImageField : null;
+  const removeHeroImage = formData.get("removeHeroImage") === "true";
 
   const messageField = formData.get("meetingOrganizerMessage");
   const meetingOrganizerMessage =
@@ -110,7 +111,7 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     messageImageField instanceof File && messageImageField.size > 0 ? messageImageField : null;
 
   try {
-    const input = { ...parsed.data, heroImage, meetingOrganizerMessage, meetingOrganizerMessageImage };
+    const input = { ...parsed.data, heroImage, removeHeroImage, meetingOrganizerMessage, meetingOrganizerMessageImage };
     // `schema` (and so `parsed.data`/`input`) is one of three shapes picked
     // at runtime by `action` — TS can't correlate that with which branch
     // below actually runs, but draftEventSchema/createEventSchema (the

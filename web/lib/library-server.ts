@@ -8,7 +8,6 @@ import {
   deleteKnowledgeDocument,
   uploadKnowledgeItemHeroImage,
   getKnowledgeItemHeroImageUrl,
-  deleteKnowledgeItemHeroImage,
   getProfileAvatarUrl,
   UploadValidationError,
 } from "@/lib/storage";
@@ -34,6 +33,7 @@ import { createNotification } from "@/lib/notifications-server";
 import { recordAdminAction } from "@/lib/audit-server";
 import { countPastedImageReferences, linkPastedImages, MAX_PASTED_IMAGES_PER_BODY } from "@/lib/pasted-images-server";
 import { LIBRARY_FORUM_SLUG } from "@/lib/forums";
+import { deleteKnowledgeHeroImageIfUnreferenced } from "@/lib/knowledge-hero-image-server";
 import { sendLibraryInviteEmail, sendLibraryLifecycleEmail } from "@/lib/email";
 import {
   excerptFromHtml,
@@ -569,6 +569,8 @@ export async function updateKnowledgeItem(
     showTitleOverlay: boolean;
     file: File | null;
     heroImage: File | null;
+    /** Clear the existing hero image (ignored when a new heroImage is uploaded, which replaces it anyway). */
+    removeHeroImage?: boolean;
     /** licenseConsented only matters while the row is still `status: draft`; visibility/invitedUserIds also drive a post-submission visibility change — see doc comment above. */
     licenseConsented?: boolean;
     visibility?: KnowledgeVisibility;
@@ -708,8 +710,8 @@ export async function updateKnowledgeItem(
   // Same "upload the replacement, then delete the old object afterward"
   // shape as updateEvent's heroImageUrl handling — a new upload replaces
   // whatever's there; no new file provided keeps the existing one as-is
-  // (there's no separate "remove image" action, same as Event's hero image).
-  let heroImageUrl = item.heroImageUrl;
+  // unless removeHeroImage asks to clear it.
+  let heroImageUrl = input.removeHeroImage ? null : item.heroImageUrl;
   if (input.heroImage) {
     try {
       heroImageUrl = await uploadKnowledgeItemHeroImage(input.heroImage);
@@ -808,8 +810,8 @@ export async function updateKnowledgeItem(
     return result;
   });
 
-  if (input.heroImage && item.heroImageUrl) {
-    await deleteKnowledgeItemHeroImage(item.heroImageUrl);
+  if ((input.heroImage || input.removeHeroImage) && item.heroImageUrl) {
+    await deleteKnowledgeHeroImageIfUnreferenced(item.heroImageUrl);
   }
 
   if (dropsExistingAttachment) {
@@ -910,7 +912,7 @@ export async function deleteKnowledgeItem(itemId: string, actingUser: UserModel)
   for (const attachment of item.attachments) {
     await deleteKnowledgeDocument(attachment.objectKey);
   }
-  await deleteKnowledgeItemHeroImage(item.heroImageUrl);
+  await deleteKnowledgeHeroImageIfUnreferenced(item.heroImageUrl);
 }
 
 /**

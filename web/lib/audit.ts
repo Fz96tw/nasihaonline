@@ -20,6 +20,14 @@ export const ADMIN_ACTION_LABELS: Record<string, string> = {
   "profile.updated": "Updated a member's profile",
   "profile.avatar_updated": "Updated a member's profile photo",
   "profile.avatar_removed": "Removed a member's profile photo",
+  // NASIHA MCP Server (docs/mcp-design.md §7.3) — logged by the member
+  // themselves, not an admin: first use of an AI app, and Settings changes.
+  "mcp.client_connected": "Connected an AI assistant (first use)",
+  "mcp.client_revoked": "Disconnected an AI assistant",
+  "mcp.client_restored": "Allowed a disconnected AI assistant again",
+  "mcp.admin_read": "Read admin data through an AI assistant",
+  "mcp.enabled": "Turned on AI assistant (MCP) access",
+  "mcp.disabled": "Turned off AI assistant (MCP) access",
 };
 
 export function formatAdminAction(action: string): string {

@@ -7,7 +7,6 @@ import {
   getReviewDocumentUrl,
   uploadKnowledgeItemHeroImage,
   getKnowledgeItemHeroImageUrl,
-  deleteKnowledgeItemHeroImage,
   getProfileAvatarUrl,
   UploadValidationError,
 } from "@/lib/storage";
@@ -27,6 +26,7 @@ import {
 } from "@/lib/generated/prisma/enums";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { DIRECTORY_TIERS } from "@/lib/members";
+import { deleteKnowledgeHeroImageIfUnreferenced } from "@/lib/knowledge-hero-image-server";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { createNotification } from "@/lib/notifications-server";
 import { ensureCommunityMembership } from "@/lib/profile-server";
@@ -336,6 +336,8 @@ export async function updateReviewItem(
     volunteerNote: string | null;
     file: File | null;
     heroImage: File | null;
+    /** Clear the existing hero image (ignored when a new heroImage is uploaded, which replaces it anyway). */
+    removeHeroImage?: boolean;
   },
 ): Promise<{ id: string }> {
   const item = await db.reviewItem.findUnique({
@@ -386,8 +388,8 @@ export async function updateReviewItem(
   // Same "upload the replacement, then delete the old object afterward"
   // shape as updateKnowledgeItem's heroImageUrl handling — a new upload
   // replaces whatever's there; no new file provided keeps the existing one
-  // as-is (there's no separate "remove image" action).
-  let heroImageUrl = item.heroImageUrl;
+  // as-is unless removeHeroImage asks to clear it.
+  let heroImageUrl = input.removeHeroImage ? null : item.heroImageUrl;
   if (input.heroImage) {
     try {
       heroImageUrl = await uploadKnowledgeItemHeroImage(input.heroImage);
@@ -429,8 +431,9 @@ export async function updateReviewItem(
     });
   });
 
-  if (input.heroImage && item.heroImageUrl) {
-    await deleteKnowledgeItemHeroImage(item.heroImageUrl);
+  // The published library copy may share this key — see deleteKnowledgeHeroImageIfUnreferenced.
+  if ((input.heroImage || input.removeHeroImage) && item.heroImageUrl) {
+    await deleteKnowledgeHeroImageIfUnreferenced(item.heroImageUrl);
   }
 
   if (dropsExistingAttachment) {

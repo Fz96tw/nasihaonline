@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { heroImageSummary } from "@/components/shared/hero-image-field";
 import type { UseFormReturn } from "react-hook-form";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -80,6 +81,7 @@ export function ReviewStep({
   issuesByStep,
   statuses,
   heroImage,
+  removeHeroImage,
   meetingOrganizerMessage,
   onEdit,
 }: {
@@ -91,6 +93,7 @@ export function ReviewStep({
   issuesByStep: Issues;
   statuses: EventStepStatuses;
   heroImage: File | null;
+  removeHeroImage: boolean;
   meetingOrganizerMessage: string;
   onEdit: (id: EventFieldStepId) => void;
 }) {
@@ -152,7 +155,7 @@ export function ReviewStep({
         <Row label="Type">{values.type ? EVENT_TYPE_LABELS[values.type] : NOT_SET}</Row>
         <Row label="Description">{values.description?.trim() || NOT_SET}</Row>
         <Row label="Hero image">
-          {heroImage ? heroImage.name : existingEvent?.heroImageUrl ? "Current image kept" : "None"}
+          {heroImageSummary(heroImage, Boolean(existingEvent?.heroImageUrl), removeHeroImage)}
         </Row>
       </Section>
 

@@ -79,3 +79,27 @@ export function formatGuestReferral(memberName: string | null | undefined, event
   const by = `Referred by ${memberName ?? "a member"}`;
   return eventTitle ? `${by} (event: ${eventTitle})` : by;
 }
+
+export type ApplicantAccountActivity = { lastActiveAt: Date | null; createdAt: Date };
+
+/**
+ * Account activity for approved applicants, keyed by lowercased email.
+ * Applications aren't FK-linked to a User — the account is created on the
+ * applicant's first Clerk sign-in and matched by email (see
+ * upsertUserFromClerkData) — so this joins the same way. An email missing
+ * from the map means the applicant never signed up. lastActiveAt is the
+ * throttled "last seen" stamp (lib/last-active.ts).
+ */
+export async function getApplicantAccountActivity(
+  emails: string[],
+): Promise<Map<string, ApplicantAccountActivity>> {
+  const unique = Array.from(new Set(emails));
+  if (unique.length === 0) return new Map();
+  const users = await db.user.findMany({
+    where: { email: { in: unique, mode: "insensitive" } },
+    select: { email: true, lastActiveAt: true, createdAt: true },
+  });
+  return new Map(
+    users.map((u) => [u.email.toLowerCase(), { lastActiveAt: u.lastActiveAt, createdAt: u.createdAt }]),
+  );
+}

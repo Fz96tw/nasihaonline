@@ -25,6 +25,60 @@ Both `/sign-in` and `/accept-invite` redirect an already-authenticated visitor s
 
 Every protected route/page does its own server-side check via `requireUser()`/`requireRole()` in `lib/auth.ts` (Clerk session + local role), not just the middleware gate — see the comment in `middleware.ts` for why.
 
+## NASIHA MCP server: Clerk Dashboard setup
+
+Members connect their own AI assistants (Claude, ChatGPT, …) to `/mcp`; Clerk is the OAuth
+authorization server. Design: [`docs/mcp-design.md`](../docs/mcp-design.md). These steps are
+done once per Clerk instance (development and production) **in the Clerk Dashboard** —
+nothing here can be done from code:
+
+Do this in whichever Clerk instance the site's `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`
+points at (as of Nov 2026 both nasihaforyou.org and test.nasihaforyou.org use the
+**development** instance `usable-lemur-93`; settings are per instance, so one setup
+covers both sites). Everything is on the
+**OAuth applications** page, **Settings** tab (labels as of Clerk's docs, Nov 2026):
+
+1. **Client onboarding → Publish CIMD support**: on (the registration method MCP spec
+   2026-07-28 prefers).
+2. **Client onboarding → Publish DCR support**: leave **off**. Clerk marks Dynamic
+   Client Registration deprecated for security reasons (any app could register itself
+   under any name), and both Claude and ChatGPT connect via CIMD instead (verified on
+   the test site, 2026-11-29). Only turn it on temporarily if a client that doesn't
+   support CIMD fails with "Authorization with the MCP server failed" — or register
+   that client manually (see fallback below).
+   **Client admission:** "Any compatible CIMD client".
+3. **Client onboarding → Default scopes for dynamic clients**: `profile` (only appears
+   once step 1 or 2 is on). Save.
+4. **Access token format → JWT access tokens**. Save. `/mcp` verifies tokens locally and
+   requires `aud` = `MCP_RESOURCE_URL`; opaque tokens are rejected.
+5. **Register the MCP server so tokens carry `aud`:** **Agents → MCP servers → Add MCP
+   server** (or **Get started**), **MCP URL** = the full endpoint
+   (`https://nasihaforyou.org/mcp`; add `https://test.nasihaforyou.org/mcp` too for the
+   test site — both share this Clerk instance), **Add server**. Then on **OAuth
+   applications → Settings**, make sure **Include Audience** is on. Without this, Clerk
+   issues tokens with no `aud` and `/mcp` refuses every call ("Invalid access token
+   claim: aud" in the app log). Clients connected before this must disconnect and
+   reconnect.
+6. Leave the **consent screen** on (it is by default) so members see and approve what
+   they're connecting.
+7. Leave public sign-up **disabled** — the OAuth flow then only ever signs in existing
+   members, and `/mcp` additionally refuses any Clerk user without an active NASIHA
+   member record (no account is ever created through it).
+
+**Fallback for clients without CIMD:** create a regular (non-dynamic) OAuth client in
+the same Dashboard page, add the client's callback URL as a redirect URI, and paste its
+Client ID (and secret, for confidential clients) into the AI client's "advanced
+settings" when adding the connector.
+
+**Env (optional):** `MCP_RESOURCE_URL` (default `$NEXT_PUBLIC_APP_URL/mcp`),
+`MCP_OAUTH_ISSUER` (default derived from `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`),
+`MCP_OAUTH_JWKS_URL` (default `$MCP_OAUTH_ISSUER/.well-known/jwks.json`), `MCP_ENABLED`
+(per-instance route switch, default on). The site-wide switch is
+`SiteSettings.mcpEnabled` (default **off**).
+
+**Verify** after setup: `curl -s https://nasihaforyou.org/.well-known/oauth-authorization-server | jq .client_id_metadata_document_supported`
+must print `true` (and `registration_endpoint` should be `null`, since DCR is off).
+
 ## Payments (Stripe) setup
 
 `/donate` (§4.14) uses [Stripe Checkout](https://dashboard.stripe.com) for one-time and recurring donations. Checkout-session creation (`POST /api/donations`) never touches the database — a `Donation` row is only ever created by the webhook once Stripe confirms the payment actually succeeded.

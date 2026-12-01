@@ -44,9 +44,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
   const heroImageField = formData.get("heroImage");
   const heroImage = heroImageField instanceof File && heroImageField.size > 0 ? heroImageField : null;
+  const removeHeroImage = formData.get("removeHeroImage") === "true";
 
   try {
-    const survey = await updateDraftSurvey(params.id, parsed.data, { heroImage });
+    const survey = await updateDraftSurvey(params.id, parsed.data, { heroImage, removeHeroImage });
     return NextResponse.json({ id: survey.id });
   } catch (error) {
     if (error instanceof UploadValidationError) {

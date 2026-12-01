@@ -42,9 +42,10 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const file = fileField instanceof File && fileField.size > 0 ? fileField : null;
   const heroImageField = formData.get("heroImage");
   const heroImage = heroImageField instanceof File && heroImageField.size > 0 ? heroImageField : null;
+  const removeHeroImage = formData.get("removeHeroImage") === "true";
 
   try {
-    const item = await updateReviewItem(id, user, { ...parsed.data, file, heroImage });
+    const item = await updateReviewItem(id, user, { ...parsed.data, file, heroImage, removeHeroImage });
     await enqueueReviewItemIndexSync(item.id);
     return NextResponse.json(item);
   } catch (error) {

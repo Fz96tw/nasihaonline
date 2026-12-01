@@ -117,6 +117,8 @@ export function SubmitEventForm({
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [heroImage, setHeroImage] = useState<File | null>(null);
+  // Edit only: the host clicked "Remove image" on the event's current hero image.
+  const [removeHeroImage, setRemoveHeroImage] = useState(false);
   // "Notify everyone about the new link?" prompt (edit mode only) — set
   // right after a successful save whose meetingUrl differs from what the
   // event had before, holding the saved event's id so the dialog's actions
@@ -249,15 +251,17 @@ export function SubmitEventForm({
   // that stays on this page. leavingRef is set once a save succeeds and the
   // page is about to navigate away, so that navigation isn't second-guessed.
   // In-app link clicks aren't covered — the browser only exposes beforeunload.
-  const savedRef = useRef<{ message: string; hero: File | null; waitingRoomImage: File | null }>({
+  const savedRef = useRef<{ message: string; hero: File | null; removeHero: boolean; waitingRoomImage: File | null }>({
     message: existingEvent?.meetingOrganizerMessage ?? "",
     hero: null,
+    removeHero: false,
     waitingRoomImage: null,
   });
   const leavingRef = useRef(false);
   const hasUnsavedChanges =
     form.formState.isDirty ||
     heroImage !== savedRef.current.hero ||
+    removeHeroImage !== savedRef.current.removeHero ||
     meetingOrganizerMessageImage !== savedRef.current.waitingRoomImage ||
     meetingOrganizerMessage.trim() !== savedRef.current.message.trim();
   useEffect(() => {
@@ -428,6 +432,7 @@ export function SubmitEventForm({
       values.categoryIds.forEach((categoryId) => formData.append("categoryIds", categoryId));
       if (values.recurrence) formData.append("recurrence", JSON.stringify(values.recurrence));
       if (heroImage) formData.append("heroImage", heroImage);
+      else if (removeHeroImage) formData.append("removeHeroImage", "true");
       if (meetingOrganizerMessage.trim()) formData.append("meetingOrganizerMessage", meetingOrganizerMessage.trim());
       if (meetingOrganizerMessageImage) formData.append("meetingOrganizerMessageImage", meetingOrganizerMessageImage);
 
@@ -457,7 +462,12 @@ export function SubmitEventForm({
       }
       if (action === "draft" && existingEvent) {
         // Stays on this page, so what was just saved becomes the new "unchanged" baseline.
-        savedRef.current = { message: meetingOrganizerMessage, hero: heroImage, waitingRoomImage: meetingOrganizerMessageImage };
+        savedRef.current = {
+          message: meetingOrganizerMessage,
+          hero: heroImage,
+          removeHero: removeHeroImage,
+          waitingRoomImage: meetingOrganizerMessageImage,
+        };
         form.reset(form.getValues());
       } else {
         leavingRef.current = true;
@@ -563,7 +573,14 @@ export function SubmitEventForm({
           onSelect={handleStepSelect}
         >
           <WizardPanel id="basics">
-            <BasicsStep form={form} existingEvent={existingEvent} heroImage={heroImage} setHeroImage={setHeroImage} />
+            <BasicsStep
+              form={form}
+              existingEvent={existingEvent}
+              heroImage={heroImage}
+              setHeroImage={setHeroImage}
+              removeHeroImage={removeHeroImage}
+              setRemoveHeroImage={setRemoveHeroImage}
+            />
           </WizardPanel>
 
           <WizardPanel id="when">
@@ -609,6 +626,7 @@ export function SubmitEventForm({
               issuesByStep={issuesByStep}
               statuses={stepStatuses}
               heroImage={heroImage}
+              removeHeroImage={removeHeroImage}
               meetingOrganizerMessage={meetingOrganizerMessage}
               onEdit={(id) => handleStepSelect(id, "map")}
             />

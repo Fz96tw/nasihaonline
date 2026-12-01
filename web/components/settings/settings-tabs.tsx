@@ -10,6 +10,7 @@ export function SettingsTabs({
   unacknowledgedConductCount,
   passwordContent,
   privacyContent,
+  appsContent,
   conductContent,
 }: {
   defaultTab: string;
@@ -17,11 +18,13 @@ export function SettingsTabs({
   unacknowledgedConductCount: number;
   passwordContent: ReactNode;
   privacyContent: ReactNode;
+  appsContent: ReactNode;
   conductContent: ReactNode | null;
 }) {
   return (
     <Tabs defaultValue={defaultTab}>
-      <TabsList>
+      {/* Wraps onto a second row on narrow phones now that there are 3–4 tabs. */}
+      <TabsList className="h-auto flex-wrap justify-start">
         <TabsTrigger value="password">Change Password</TabsTrigger>
         <TabsTrigger value="privacy" className="gap-1.5">
           Privacy Control
@@ -31,6 +34,7 @@ export function SettingsTabs({
             </Badge>
           )}
         </TabsTrigger>
+        <TabsTrigger value="apps">AI Apps</TabsTrigger>
         {conductContent && (
           <TabsTrigger value="conduct" className="gap-1.5">
             Conduct
@@ -45,6 +49,7 @@ export function SettingsTabs({
 
       <TabsContent value="password">{passwordContent}</TabsContent>
       <TabsContent value="privacy">{privacyContent}</TabsContent>
+      <TabsContent value="apps">{appsContent}</TabsContent>
       {conductContent && <TabsContent value="conduct">{conductContent}</TabsContent>}
     </Tabs>
   );

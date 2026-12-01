@@ -130,6 +130,8 @@ model User {
   privacyDataRequests        PrivacyDataRequest[]     @relation("PrivacyRequestUser")
   privacyDataRequestsHandled PrivacyDataRequest[]     @relation("PrivacyRequestHandledBy")
   adminActionLogs            AdminActionLog[]         @relation("AdminActionLogActor")
+  mcpClientGrants            McpClientGrant[]
+  mcpCallLogs                McpCallLog[]
   notificationPreferences    NotificationPreference[]
   announcementsAuthored      Announcement[]           @relation("AnnouncementAuthor")
   welcomeAnnouncements       Announcement[]           @relation("AnnouncementWelcomeSubject")
@@ -391,6 +393,10 @@ model SiteSettings {
   // worker (3–90). The fetch also ignores feed entries older than this
   // window (capped at 30 days) so a deleted article isn't fetched again.
   curatedArticlesPendingRetentionDays Int         @default(30)
+  // NASIHA MCP Server (docs/mcp-design.md §5.4) — site-wide kill switch for
+  // members' AI-assistant connections. Off = every /mcp call is refused at
+  // once (OAuth grants stay in place). Ships off; turned on at launch.
+  mcpEnabled                       Boolean        @default(false)
   updatedAt                        DateTime       @updatedAt
 
   @@map("site_settings")
@@ -3272,4 +3278,58 @@ model ExternalArticleView {
 
   @@unique([articleId, userId])
   @@map("external_article_views")
+}
+
+// ===== NASIHA MCP Server (docs/mcp-design.md) =====
+
+// One row per (member, OAuth client) that has called /mcp — the app-side
+// record behind Settings → Connected AI apps. Clerk's Backend API exposes no
+// per-user consent list/revoke, so revocation is enforced here: a row with
+// revokedAt set makes /mcp refuse that client's tokens for that member on its
+// very next call, even though the Clerk-issued token itself stays valid until
+// it expires. First use and revocation are written to AdminActionLog.
+model McpClientGrant {
+  id          String    @id @default(cuid())
+  userId      String
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // OAuth client_id from the access token (a Clerk DCR/CIMD client).
+  clientId    String
+  // Best-effort display name (MCP clientInfo.name), may be null.
+  clientName  String?
+  firstUsedAt DateTime  @default(now())
+  lastUsedAt  DateTime  @default(now())
+  revokedAt   DateTime?
+
+  @@unique([userId, clientId])
+  @@index([userId])
+  @@map("mcp_client_grants")
+}
+
+enum McpCallOutcome {
+  ok
+  denied
+  invalid
+  rate_limited
+  needs_confirmation
+  error
+}
+
+// One row per MCP tool call (docs/mcp-design.md §7.3) — who, which client,
+// which tool, how it went. Deliberately no argument values or content
+// bodies; only the entity a call targeted, if any. Pruned after 90 days.
+model McpCallLog {
+  id         String         @id @default(cuid())
+  userId     String
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  clientId   String
+  tool       String
+  outcome    McpCallOutcome
+  targetType String?
+  targetId   String?
+  durationMs Int
+  createdAt  DateTime       @default(now())
+
+  @@index([userId, createdAt])
+  @@index([createdAt])
+  @@map("mcp_call_logs")
 }

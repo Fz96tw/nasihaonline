@@ -1,6 +1,7 @@
 "use client";
 
 import type { ReactNode } from "react";
+import { heroImageSummary } from "@/components/shared/hero-image-field";
 import type { UseFormReturn } from "react-hook-form";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -78,6 +79,7 @@ export function ReviewStep({
   file,
   sourceMode,
   heroImage,
+  removeHeroImage,
   onEdit,
 }: {
   form: UseFormReturn<CreateReviewItemValues>;
@@ -91,6 +93,7 @@ export function ReviewStep({
   file: File | null;
   sourceMode: "file" | "link";
   heroImage: File | null;
+  removeHeroImage: boolean;
   onEdit: (id: ReviewFieldStepId) => void;
 }) {
   const values = form.watch();
@@ -170,7 +173,7 @@ export function ReviewStep({
           {values.contentType ? source : NOT_SET}
         </Row>
         <Row label="Hero image">
-          {heroImage ? heroImage.name : existingItem?.heroImageUrl ? "Current image kept" : "None"}
+          {heroImageSummary(heroImage, Boolean(existingItem?.heroImageUrl), removeHeroImage)}
         </Row>
         {isCaseStudy && (
           <Row label="De-identified">{values.deidentificationConfirmed ? "Confirmed" : NOT_SET}</Row>

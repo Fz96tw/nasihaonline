@@ -34,6 +34,13 @@ function getSearchIndexQueue(): Queue<SearchIndexSyncJob> {
   return globalForSearchIndexQueue.searchIndexQueue;
 }
 
+/** Closes the lazily created queue connection, if any — for scripts/tests that must exit cleanly. */
+export async function closeSearchIndexQueue(): Promise<void> {
+  const queue = globalForSearchIndexQueue.searchIndexQueue;
+  globalForSearchIndexQueue.searchIndexQueue = undefined;
+  await queue?.close();
+}
+
 /**
  * Called from every Profile write path (PATCH/avatar upload/avatar delete,
  * §4.3) so the Meilisearch index (§7.2) never drifts from Postgres. The
