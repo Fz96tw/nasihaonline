@@ -2,10 +2,17 @@ import Link from "next/link";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { buildApplicationFilterWhere, formatGuestReferral, STATUS_LABELS, STATUS_BADGE_VARIANT } from "@/lib/applications";
+import {
+  buildApplicationFilterWhere,
+  formatGuestReferral,
+  getApplicantAccountActivity,
+  STATUS_LABELS,
+  STATUS_BADGE_VARIANT,
+} from "@/lib/applications";
 import { ApplicationStatus } from "@/lib/generated/prisma/enums";
 import { HOW_HEARD_LABELS } from "@/lib/validation/application";
 import { LocalDateTime } from "@/components/local-date-time";
+import { ApplicantLastLogin } from "@/components/admin/applicant-last-login";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
 import { Button } from "@/components/ui/button";
@@ -48,6 +55,10 @@ export default async function AdminApplicationsPage({
     orderBy: { createdAt: "desc" },
     include: { referredBy: { select: { name: true } }, referredViaEvent: { select: { title: true } } },
   });
+  const accountActivity = await getApplicantAccountActivity(
+    applications.filter((a) => a.status === ApplicationStatus.approved).map((a) => a.email),
+  );
+
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-5xl flex-col gap-6 p-8">
@@ -107,12 +118,15 @@ export default async function AdminApplicationsPage({
               <TableHead>Status</TableHead>
               <TableHead>How heard</TableHead>
               <TableHead>Submitted</TableHead>
+              <TableHead title="Approved applicants only: when the member was last seen signed in to the site">
+                Last login
+              </TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {applications.length === 0 && (
               <TableRow>
-                <TableCell colSpan={5} className="text-center text-muted-foreground">
+                <TableCell colSpan={6} className="text-center text-muted-foreground">
                   No applications match these filters.
                 </TableCell>
               </TableRow>
@@ -155,6 +169,16 @@ export default async function AdminApplicationsPage({
                 </TableCell>
                 <TableCell className="text-muted-foreground">
                   <LocalDateTime iso={application.createdAt.toISOString()} dateOnly />
+                </TableCell>
+                <TableCell className="text-xs text-muted-foreground">
+                  {application.status === ApplicationStatus.approved ? (
+                    <ApplicantLastLogin
+                      activity={accountActivity.get(application.email.toLowerCase())}
+                      dateOnly
+                    />
+                  ) : (
+                    "—"
+                  )}
                 </TableCell>
               </TableRow>
             ))}

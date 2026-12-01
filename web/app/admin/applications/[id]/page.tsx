@@ -2,7 +2,12 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
-import { formatGuestReferral, STATUS_LABELS, STATUS_BADGE_VARIANT } from "@/lib/applications";
+import {
+  formatGuestReferral,
+  getApplicantAccountActivity,
+  STATUS_LABELS,
+  STATUS_BADGE_VARIANT,
+} from "@/lib/applications";
 import { TIER_LABELS } from "@/lib/validation/application-review";
 import { HOW_HEARD_LABELS } from "@/lib/validation/application";
 import { getProfileLinkLabel } from "@/lib/profile-link";
@@ -11,6 +16,7 @@ import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { AdminApplicationReviewForm } from "@/components/admin-application-review-form";
 import { AdminResendInviteButton } from "@/components/admin-resend-invite-button";
+import { ApplicantLastLogin } from "@/components/admin/applicant-last-login";
 
 const PENDING_STATUSES = new Set(["submitted", "under_review"]);
 
@@ -45,6 +51,10 @@ export default async function AdminApplicationDetailPage({
     include: { referredBy: { select: { name: true } }, referredViaEvent: { select: { title: true } } },
   });
   if (!application) notFound();
+  const accountActivity =
+    application.status === "approved"
+      ? (await getApplicantAccountActivity([application.email])).get(application.email.toLowerCase())
+      : undefined;
 
   const isPending = PENDING_STATUSES.has(application.status);
 
@@ -150,6 +160,9 @@ export default async function AdminApplicationDetailPage({
               label="Reviewed at"
               value={application.reviewedAt ? <LocalDateTime iso={application.reviewedAt.toISOString()} /> : null}
             />
+            {application.status === "approved" && (
+              <Field label="Last login" value={<ApplicantLastLogin activity={accountActivity} />} />
+            )}
             <div className="sm:col-span-2">
               <Field
                 label={`Admin note${application.adminNoteVisibleToApplicant ? " (visible to applicant)" : ""}`}
