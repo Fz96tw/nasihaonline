@@ -1,5 +1,31 @@
 /** @type {import('next').NextConfig} */
 const nextConfig = {
+  // Don't advertise the framework in an X-Powered-By header.
+  poweredByHeader: false,
+  async headers() {
+    return [
+      {
+        source: "/:path*",
+        headers: [
+          { key: "X-Content-Type-Options", value: "nosniff" },
+          // Only stops *other* sites framing NASIHA; our outbound YouTube
+          // iframes are unaffected.
+          { key: "X-Frame-Options", value: "SAMEORIGIN" },
+          // Same-origin requests keep the full Referer, which middleware.ts's
+          // isInternalNavigation relies on.
+          { key: "Referrer-Policy", value: "strict-origin-when-cross-origin" },
+          // Nasiha Conference (LiveKit) needs camera, mic and screen capture on
+          // our own origin — never set these to (). Autoplay, fullscreen and
+          // picture-in-picture are left at browser defaults on purpose so
+          // YouTube embeds and meeting PiP keep working.
+          {
+            key: "Permissions-Policy",
+            value: "camera=(self), microphone=(self), display-capture=(self), geolocation=()",
+          },
+        ],
+      },
+    ];
+  },
   async redirects() {
     // "My people" is a pane of the Member Directory now; keep old bookmarks working.
     return [{ source: "/members/my-people", destination: "/members?pane=my-people", permanent: true }];
