@@ -23,7 +23,11 @@ async function main() {
   const sessions = await db.meetingPresence.findMany({
     where: { occurrenceDate: { lt: new Date() } },
     distinct: ["eventId", "occurrenceDate"],
-    select: { eventId: true, occurrenceDate: true, event: { select: { title: true, hostId: true } } },
+    select: {
+      eventId: true,
+      occurrenceDate: true,
+      event: { select: { title: true, hostId: true, visibility: true, _count: { select: { invitees: true } } } },
+    },
     orderBy: { occurrenceDate: "asc" },
   });
 
@@ -37,6 +41,11 @@ async function main() {
       continue;
     }
 
+    // Same 1:1 exclusion autoCreditMeetingAttendance applies.
+    if (session.event.visibility === "invited" && session.event._count.invitees <= 1) {
+      console.log(`${label}: skipped — one-invitee restricted event (1:1)`);
+      continue;
+    }
     const { minutesByUser } = await getPresenceMinutes(session.eventId, session.occurrenceDate);
     const recorded = new Set(
       (

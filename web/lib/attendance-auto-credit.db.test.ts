@@ -33,6 +33,7 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
   let coHost: User;
   let eventId: string;
   let futureEventId: string;
+  let oneOnOneId: string;
   const roomName = "test-autocredit-room";
   const startsAt = new Date(Date.now() - 90 * MIN);
 
@@ -120,6 +121,20 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     });
     futureEventId = future.id;
     await presence(stayer.id, "early-test", -30, -10, futureEventId, futureStart);
+
+    const oneOnOne = await db.event.create({
+      data: {
+        title: "Auto-credit test interview prep",
+        type: "group_meeting",
+        visibility: "invited",
+        hostId: host.id,
+        startsAt,
+        livekitRoomName: `${roomName}-1on1`,
+        invitees: { create: { userId: stayer.id } },
+      },
+    });
+    oneOnOneId = oneOnOne.id;
+    await presence(stayer.id, "1on1", 0, 40, oneOnOneId);
   });
 
   it("credits everyone with 5+ minutes when the room finishes — not the host, not a 3-minute drop-in", async () => {
@@ -148,6 +163,11 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
   it("never credits a session that hasn't started yet (an early test join)", async () => {
     assert.equal(await attendance.autoCreditFinishedRoom(`${roomName}-future`), 0);
     assert.equal(await db.attendance.count({ where: { eventId: futureEventId } }), 0);
+  });
+
+  it("never auto-credits a one-invitee restricted event (a 1:1 in practice)", async () => {
+    assert.equal(await attendance.autoCreditFinishedRoom(`${roomName}-1on1`), 0);
+    assert.equal(await db.attendance.count({ where: { eventId: oneOnOneId } }), 0);
   });
 
   it("lets the host remove a credit, keeps it removed across later room closes, and restore it", async () => {

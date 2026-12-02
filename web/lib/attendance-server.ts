@@ -549,9 +549,16 @@ export async function autoCreditMeetingAttendance(eventId: string, occurrenceDat
 
   const event = await db.event.findUnique({
     where: { id: eventId },
-    select: { id: true, title: true, hostId: true, livekitRoomName: true, cancelledAt: true },
+    select: { id: true, title: true, hostId: true, livekitRoomName: true, cancelledAt: true, visibility: true },
   });
   if (!event?.livekitRoomName || event.cancelledAt) return 0;
+  // A restricted event with a single invitee is a 1:1 in practice, and 1:1s
+  // follow different Knowledge Hours rules (expert earns, requester spends —
+  // see meeting-requests-server.ts), so it's never auto-credited as group
+  // attendance; the host's manual checklist still applies.
+  if (event.visibility === EventVisibility.invited && (await db.eventInvitee.count({ where: { eventId } })) <= 1) {
+    return 0;
+  }
 
   const presence = await getPresenceMinutes(eventId, occurrenceDate);
   const eligibleIds = Array.from(presence.minutesByUser.entries())
