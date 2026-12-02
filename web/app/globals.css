@@ -65,3 +65,28 @@
     @apply font-heading;
   }
 }
+
+/*
+ * What's New "This week" strip ⇄ pill morph (components/feed/this-week-events-strip.tsx).
+ * The strip and its collapsed pill share view-transition-name: this-week; the
+ * feed below is named whats-new-feed so it slides into the freed space
+ * rather than jumping. Only runs where the page called
+ * document.startViewTransition (never under prefers-reduced-motion).
+ */
+::view-transition-group(this-week),
+::view-transition-group(whats-new-feed) {
+  animation-duration: 300ms;
+  animation-timing-function: cubic-bezier(0.2, 0, 0, 1);
+}
+::view-transition-image-pair(this-week) {
+  overflow: clip;
+  border-radius: 10px;
+}
+/* Keep both snapshots at their own size and anchored top-left, clipped by the
+   morphing box, so the strip reads as folding into the pill (no stretched text). */
+::view-transition-old(this-week),
+::view-transition-new(this-week) {
+  inline-size: auto;
+  block-size: auto;
+  animation-duration: 200ms;
+}

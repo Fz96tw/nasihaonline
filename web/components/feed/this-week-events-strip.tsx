@@ -1,7 +1,8 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useRef, useState } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { WeekStripEvent } from "@/lib/events";
 import { useHasMounted } from "@/lib/use-has-mounted";
@@ -11,6 +12,13 @@ import { cn } from "@/lib/utils";
 // same assumption as the feed's date badge (FeedEventDateBadge).
 const ASSUMED_DURATION_MS = 60 * 60_000;
 
+/**
+ * Shared by the strip and the pill, only one of which is ever in the DOM, so
+ * a view transition morphs one into the other. Sizing/timing for the morph
+ * lives in globals.css (::view-transition-*(this-week)).
+ */
+const VIEW_TRANSITION_NAME = "this-week";
+
 /** Start of the viewer's local week (Monday 00:00), offset by `weeks`. */
 function localMonday(now: Date, weeks = 0): Date {
   const daysSinceMonday = (now.getDay() + 6) % 7;
@@ -19,6 +27,132 @@ function localMonday(now: Date, weeks = 0): Date {
 
 function isSameLocalDay(a: Date, b: Date): boolean {
   return a.getFullYear() === b.getFullYear() && a.getMonth() === b.getMonth() && a.getDate() === b.getDate();
+}
+
+/**
+ * Runs a state update inside a view transition when the browser supports one
+ * and the viewer hasn't asked for reduced motion; otherwise applies it
+ * straight away — same end state either way. flushSync so React commits the
+ * DOM change inside the transition's update callback, which is what the
+ * browser snapshots as the "after" state.
+ */
+function withViewTransition(update: () => void) {
+  const reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  if (reduceMotion || typeof document.startViewTransition !== "function") {
+    update();
+    return;
+  }
+  document.startViewTransition(() => flushSync(update));
+}
+
+type WeekStripState = {
+  /** This week's events in the viewer's own zone — empty until mount. */
+  weekEvents: WeekStripEvent[];
+  hasMounted: boolean;
+  now: Date;
+  dismissed: boolean;
+  dismiss: () => void;
+  restore: () => void;
+};
+
+const WeekStripContext = createContext<WeekStripState | null>(null);
+
+/**
+ * What's New's "This week" strip state, shared by the strip under the filter
+ * pills (ThisWeekEventsStrip) and the pill it collapses into at the end of
+ * the pill row (ThisWeekPill).
+ *
+ * The × sets a cookie that expires at the viewer's next local Monday 00:00;
+ * the page reads it to pass `initialDismissed`, so after a reload the pill is
+ * server-rendered in the strip's place — no flash, no replayed animation.
+ * Tapping the pill deletes the cookie and brings the strip back. Both
+ * directions morph via a view transition (withViewTransition above).
+ *
+ * Which events fall in "this week", and their live/over state, depend on the
+ * viewer's timezone and clock, so they're only computed after mount.
+ */
+export function WeekStripProvider({
+  events,
+  cookieName,
+  initialDismissed,
+  children,
+}: {
+  events: WeekStripEvent[];
+  cookieName: string;
+  initialDismissed: boolean;
+  children: ReactNode;
+}) {
+  const hasMounted = useHasMounted();
+  const [now, setNow] = useState(() => new Date());
+  const [dismissed, setDismissed] = useState(initialDismissed);
+
+  useEffect(() => {
+    const timer = setInterval(() => setNow(new Date()), 60_000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const weekStart = localMonday(now);
+  const weekEnd = localMonday(now, 1);
+  const weekEvents = hasMounted
+    ? events.filter((event) => {
+        const start = new Date(event.startsAt);
+        return start >= weekStart && start < weekEnd;
+      })
+    : [];
+
+  const dismiss = () => {
+    document.cookie = `${cookieName}=1; path=/; expires=${weekEnd.toUTCString()}; samesite=lax`;
+    withViewTransition(() => setDismissed(true));
+  };
+  const restore = () => {
+    document.cookie = `${cookieName}=; path=/; max-age=0; samesite=lax`;
+    withViewTransition(() => setDismissed(false));
+  };
+
+  return (
+    <WeekStripContext.Provider value={{ weekEvents, hasMounted, now, dismissed, dismiss, restore }}>
+      {children}
+    </WeekStripContext.Provider>
+  );
+}
+
+function useWeekStrip(): WeekStripState | null {
+  return useContext(WeekStripContext);
+}
+
+/**
+ * The collapsed strip: a filter-row-style pill ("This week · N") shown while
+ * the strip is dismissed. Before mount the count isn't known yet (it depends
+ * on the viewer's week), so the pill renders without it; it's hidden once
+ * mounted if nothing falls in this week.
+ */
+export function ThisWeekPill() {
+  const state = useWeekStrip();
+  const buttonRef = useRef<HTMLButtonElement>(null);
+  const wasDismissed = useRef(state?.dismissed ?? false);
+
+  // Keyboard users who pressed × land on the pill that replaced the strip.
+  useEffect(() => {
+    if (state?.dismissed && !wasDismissed.current) buttonRef.current?.focus();
+    wasDismissed.current = state?.dismissed ?? false;
+  }, [state?.dismissed]);
+
+  if (!state || !state.dismissed) return null;
+  if (state.hasMounted && state.weekEvents.length === 0) return null;
+  return (
+    <button
+      ref={buttonRef}
+      type="button"
+      onClick={state.restore}
+      title="Show this week's events"
+      style={{ viewTransitionName: VIEW_TRANSITION_NAME }}
+      className="flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/5 px-3 py-1 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+    >
+      <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
+      This week
+      {state.hasMounted && <span aria-label={`${state.weekEvents.length} events`}>· {state.weekEvents.length}</span>}
+    </button>
+  );
 }
 
 /**
@@ -32,25 +166,16 @@ function isSameLocalDay(a: Date, b: Date): boolean {
  * row starts at the first event that isn't over yet, so earlier days' done
  * events sit off to the left instead of taking the first slots.
  *
- * The × hides it until next Monday via a cookie that expires then (local
- * time); the page skips rendering the strip while that cookie exists, so a
- * dismissed strip never flashes on load.
- *
- * Which events fall in "this week", and their live/over state, depend on the
- * viewer's timezone and clock, so the chips only fill in after mount; the
- * frame renders at its final height first so the feed doesn't shift down.
+ * Before mount the frame renders at its final height with no chips, so the
+ * feed doesn't shift down when they fill in.
  */
-export function ThisWeekEventsStrip({ events, cookieName }: { events: WeekStripEvent[]; cookieName: string }) {
-  const hasMounted = useHasMounted();
-  const [now, setNow] = useState(() => new Date());
-  const [dismissed, setDismissed] = useState(false);
+export function ThisWeekEventsStrip() {
+  const state = useWeekStrip();
+  const hasMounted = state?.hasMounted ?? false;
   const rowRef = useRef<HTMLUListElement>(null);
+  const sectionRef = useRef<HTMLElement>(null);
+  const wasDismissed = useRef(state?.dismissed ?? false);
   const [canScroll, setCanScroll] = useState({ left: false, right: false });
-
-  useEffect(() => {
-    const timer = setInterval(() => setNow(new Date()), 60_000);
-    return () => clearInterval(timer);
-  }, []);
 
   const updateCanScroll = useCallback(() => {
     const row = rowRef.current;
@@ -58,10 +183,12 @@ export function ThisWeekEventsStrip({ events, cookieName }: { events: WeekStripE
     setCanScroll({ left: row.scrollLeft > 1, right: row.scrollLeft + row.clientWidth < row.scrollWidth - 1 });
   }, []);
 
-  // Once the chips exist, jump (no animation) to the first one not yet over.
+  // Once the chips exist, jump (no animation) to the first one not yet over —
+  // on first load and again each time the strip is restored from the pill.
+  const visible = !!state && !state.dismissed;
   useEffect(() => {
     const row = rowRef.current;
-    if (!hasMounted || !row) return;
+    if (!hasMounted || !visible || !row) return;
     const first = row.querySelector<HTMLElement>("[data-upcoming]");
     // Leaves the scroll-padding gap so the previous (done) chip peeks
     // out under the left fade, hinting there's more that way.
@@ -69,27 +196,26 @@ export function ThisWeekEventsStrip({ events, cookieName }: { events: WeekStripE
     updateCanScroll();
     window.addEventListener("resize", updateCanScroll);
     return () => window.removeEventListener("resize", updateCanScroll);
-  }, [hasMounted, updateCanScroll]);
+  }, [hasMounted, visible, updateCanScroll]);
 
-  if (dismissed) return null;
+  // Restored from the pill: move focus to the strip it brought back.
+  useEffect(() => {
+    if (visible && wasDismissed.current) sectionRef.current?.focus();
+    wasDismissed.current = !visible;
+  }, [visible]);
 
-  const weekStart = localMonday(now);
-  const weekEnd = localMonday(now, 1);
-  const weekEvents = hasMounted
-    ? events.filter((event) => {
-        const start = new Date(event.startsAt);
-        return start >= weekStart && start < weekEnd;
-      })
-    : [];
+  if (!state || state.dismissed) return null;
+  const { weekEvents, now, dismiss } = state;
   if (hasMounted && weekEvents.length === 0) return null;
 
-  const dismiss = () => {
-    document.cookie = `${cookieName}=1; path=/; expires=${weekEnd.toUTCString()}; samesite=lax`;
-    setDismissed(true);
-  };
-
   return (
-    <section aria-label="This week's events" className="rounded-[10px] border bg-card px-3 py-2.5 shadow-sm">
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-label="This week's events"
+      style={{ viewTransitionName: VIEW_TRANSITION_NAME }}
+      className="rounded-[10px] border bg-card px-3 py-2.5 shadow-sm outline-none"
+    >
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -102,8 +228,8 @@ export function ThisWeekEventsStrip({ events, cookieName }: { events: WeekStripE
           <button
             type="button"
             onClick={dismiss}
-            aria-label="Hide this week's events until next week"
-            title="Hide until next week"
+            aria-label="Collapse this week's events into the filter row"
+            title="Collapse"
             className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <X className="h-3.5 w-3.5" aria-hidden="true" />

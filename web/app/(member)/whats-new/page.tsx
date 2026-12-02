@@ -9,7 +9,7 @@ import { FEED_TYPES, FEED_TYPE_LABELS, isFeedItemType } from "@/lib/feed";
 import { FeedList } from "@/components/feed/feed-list";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
-import { ThisWeekEventsStrip } from "@/components/feed/this-week-events-strip";
+import { ThisWeekEventsStrip, ThisWeekPill, WeekStripProvider } from "@/components/feed/this-week-events-strip";
 import { getWeekStripEvents } from "@/lib/events-server";
 import { getFollowingFeedAuthorIds } from "@/lib/member-follows-server";
 import { MyCommunitiesCheckbox } from "@/components/shared/my-communities-checkbox";
@@ -28,8 +28,9 @@ export const metadata: Metadata = {
 // library/page.tsx's LIBRARY_SORT_COOKIE / calendar/page.tsx's
 // COMMUNITY_FILTER_COOKIE.
 const MY_COMMUNITIES_COOKIE = "whats_new_my_communities";
-// Set by ThisWeekEventsStrip's × to expire at the viewer's next local Monday
-// 00:00 — while it exists the strip isn't rendered at all.
+// Set by the "This week" strip's × to expire at the viewer's next local
+// Monday 00:00 — while it exists the strip renders collapsed, as a pill at
+// the end of the filter row.
 const WEEK_STRIP_DISMISSED_COOKIE = "whats_new_week_strip_dismissed";
 
 /** /whats-new — the post-sign-in landing page: a merged, newest-first feed across Events/Blog/Library/Forums/Announcements. */
@@ -68,9 +69,10 @@ export default async function WhatsNewPage({
   // hide it rather than leave a checkbox that can't change anything.
   const joinedAllCommunities =
     profile.followsAllCommunities || (communities.length > 0 && profile.communities.length >= communities.length);
-  // The "This week" events strip belongs to the plain browse view only — not
-  // a search, a single-type filter, or after the member hid it for the week.
-  const showWeekStrip = !q && !activeType && !cookies().get(WEEK_STRIP_DISMISSED_COOKIE);
+  // The "This week" events strip (or its collapsed pill) belongs to the plain
+  // browse view only — not a search or a single-type filter.
+  const showWeekStrip = !q && !activeType;
+  const weekStripDismissed = cookies().get(WEEK_STRIP_DISMISSED_COOKIE)?.value === "1";
   const [{ items, nextCursor, hasMore, totalCount, countsByType }, weekStripEvents] = await Promise.all([
     getFeedPage({
       cursor: null,
@@ -150,7 +152,7 @@ export default async function WhatsNewPage({
     <MyCommunitiesCheckbox checked={myCommunities} href={myCommunitiesHref} cookieName={MY_COMMUNITIES_COOKIE} />
   ) : null;
 
-  const allPane = (
+  const allPaneContent = (
     <>
       {/* data-no-swipe: the pill row scrolls sideways on phones, so a touch that starts here never begins a pane swipe. */}
       <div data-no-swipe className="flex flex-wrap gap-2">
@@ -162,13 +164,13 @@ export default async function WhatsNewPage({
             {FEED_TYPE_LABELS[type]}
           </Link>
         ))}
+        <ThisWeekPill />
       </div>
 
-      {weekStripEvents.length > 0 && (
-        <ThisWeekEventsStrip events={weekStripEvents} cookieName={WEEK_STRIP_DISMISSED_COOKIE} />
-      )}
+      <ThisWeekEventsStrip />
 
-      <div className="rounded-[10px] border">
+      {/* Named so it slides with the strip's collapse/expand view transition instead of jumping. */}
+      <div className="rounded-[10px] border" style={{ viewTransitionName: "whats-new-feed" }}>
         <FeedList
           key={`${activeType ?? "all"}-${q ?? ""}-${myCommunities}`}
           initialItems={items}
@@ -183,6 +185,20 @@ export default async function WhatsNewPage({
       </div>
     </>
   );
+  // The provider renders no element of its own, so the pane's children stay
+  // direct flex items of whatever lays them out.
+  const allPane =
+    weekStripEvents.length > 0 ? (
+      <WeekStripProvider
+        events={weekStripEvents}
+        cookieName={WEEK_STRIP_DISMISSED_COOKIE}
+        initialDismissed={weekStripDismissed}
+      >
+        {allPaneContent}
+      </WeekStripProvider>
+    ) : (
+      allPaneContent
+    );
 
   return (
     <main className="mx-auto flex max-w-[720px] flex-col gap-6 px-[2px] py-8 sm:px-8">
