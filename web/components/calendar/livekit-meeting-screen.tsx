@@ -1185,9 +1185,9 @@ export function LiveKitMeetingScreen({
   );
   const ownHand = raisedHands.find((hand) => hand.isLocal) ?? null;
   const ownHandRaised = ownHand !== null;
-  // Once you've had your say, your hand comes down by itself — with an Undo in case it was just an aside.
+  // Once you have the floor (a few seconds of speaking), your hand comes down by itself — with an Undo in case it was just an aside.
   useAutoLowerHand(raiseHandEnabled ? room : null, ownHand?.raisedAt ?? null, (raisedAt) => {
-    pushToast("Your hand was lowered", {
+    pushToast("You're speaking, so your hand was lowered", {
       label: "Undo",
       onClick: () => {
         const current = roomRef.current;

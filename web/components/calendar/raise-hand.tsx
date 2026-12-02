@@ -135,8 +135,8 @@ export async function restoreOwnHand(room: Room, raisedAt: number) {
 const AUTO_LOWER_CHECK_MS = 500;
 
 /**
- * Lowers the viewer's own hand once they've had their turn — spoken for a few
- * seconds and then muted or gone quiet (rules in lib/raise-hand-auto-lower.ts).
+ * Lowers the viewer's own hand once they have the floor — spoken for a few
+ * seconds since raising it (rule in lib/raise-hand-auto-lower.ts).
  * Watches only the local participant and clears only its own attributes, so it
  * needs no server call. `raisedAt` is the viewer's current hand (null when
  * down); each new raise, including an Undo, starts a fresh speech count.
@@ -159,7 +159,7 @@ export function useAutoLowerHand(room: Room | null, raisedAt: number | null, onL
 
     function check() {
       if (done || !room) return;
-      if (!tracker.shouldLower(Date.now(), !participant.isMicrophoneEnabled)) return;
+      if (!tracker.shouldLower(Date.now())) return;
       done = true;
       setOwnHand(room, false)
         .then(() => onLoweredRef.current(raisedAt as number))
@@ -170,13 +170,11 @@ export function useAutoLowerHand(room: Room | null, raisedAt: number | null, onL
     }
 
     participant.on(ParticipantEvent.IsSpeakingChanged, onSpeaking);
-    participant.on(ParticipantEvent.TrackMuted, check);
     const interval = window.setInterval(check, AUTO_LOWER_CHECK_MS);
     return () => {
       done = true;
       window.clearInterval(interval);
       participant.off(ParticipantEvent.IsSpeakingChanged, onSpeaking);
-      participant.off(ParticipantEvent.TrackMuted, check);
     };
   }, [room, raisedAt]);
 }
