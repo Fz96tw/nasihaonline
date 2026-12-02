@@ -72,6 +72,7 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
 
     const testUsers = { clerkUserId: { startsWith: "test_autocredit_" } };
     await db.event.deleteMany({ where: { title: { startsWith: "Auto-credit test" } } });
+    await db.rSVP.deleteMany({ where: { user: testUsers } });
     await db.notification.deleteMany({ where: { recipient: testUsers } });
     await db.contributionLedger.deleteMany({ where: { user: testUsers } });
     await db.contributionEvent.deleteMany({ where: { actor: testUsers } });
@@ -187,6 +188,21 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     assert.equal(await confirmedHours(stayer.id), 0.5);
     checklist = await attendance.getEventAttendanceChecklist(eventId, startsAt, host);
     assert.equal(checklist.find((row) => row.userId === stayer.id)?.status, "credited");
+  });
+
+  it("'People you met here' lists who was actually in the meeting, not who RSVP'd", async () => {
+    const events = await import("@/lib/events-server");
+    const noShow = await member("noshow", "Nora NoShow");
+    await db.rSVP.create({ data: { eventId, userId: noShow.id, status: "going" } });
+    const session = { seriesId: eventId, hostId: host.id, startsAt, livekitRoomName: roomName };
+
+    const met = await events.getPeopleYouMetAtEvent(session, stayer);
+    assert.deepEqual(
+      met?.map((m) => m.name).sort(),
+      ["Cody CoHost", "Dee DropIn", "Hana Host", "Rae Rejoiner"],
+    );
+    // An RSVP without joining doesn't make you a participant.
+    assert.equal(await events.getPeopleYouMetAtEvent(session, noShow), null);
   });
 
   it("only the host, a co-host or an admin can remove — and a co-host never their own", async () => {

@@ -1,4 +1,5 @@
 import "server-only";
+import { getPresenceMinutes } from "@/lib/meeting-presence-server";
 import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { INBOX_TIERS, type DirectoryMember } from "@/lib/members";
@@ -5319,36 +5320,49 @@ export async function resetEventMeeting(eventId: string, actingUser: UserModel):
 
 /**
  * "People you met here" (Contextual Message entry points): the other members
- * who took part in a *past* event — everyone who RSVP'd going or was checked
- * in as an attendee, plus the host — so the viewer can say hello after the
- * fact. LiveKit join data isn't stored, so RSVP/attendance is the only
- * participation record there is.
+ * who took part in a *past* session, so the viewer can say hello after the
+ * fact. On a Nasiha Conference session with meeting data, that's everyone who
+ * was actually in the meeting (lib/meeting-presence-server.ts) plus the host —
+ * an RSVP'd no-show never appears, and someone who joined without RSVPing
+ * does. Otherwise (a Meet/in-person event, or a session from before presence
+ * tracking) it falls back to everyone who RSVP'd going or was checked in as an
+ * attendee, plus the host.
  *
- * Returns null (render nothing) unless the event is over and the viewer was
- * themselves part of it (host, going RSVP, or checked-in) and is Inbox-eligible
- * — a non-participant learns nothing about who attended. Every candidate goes
- * through the Directory visibility gate (listInDirectory, tier, suspended), so
- * members who hid themselves never appear, and the viewer is excluded.
+ * Returns null (render nothing) unless the session is over and the viewer was
+ * themselves part of it (host, or by the same participation rule) and is
+ * Inbox-eligible — a non-participant learns nothing about who attended. Every
+ * candidate goes through the Directory visibility gate (listInDirectory, tier,
+ * suspended), so members who hid themselves never appear, and the viewer is
+ * excluded.
  */
 export async function getPeopleYouMetAtEvent(
-  event: { seriesId: string; hostId: string; startsAt: Date | string },
+  event: { seriesId: string; hostId: string; startsAt: Date | string; livekitRoomName?: string | null },
   viewer: { id: string; tier: UserModel["tier"] },
 ): Promise<DirectoryMember[] | null> {
-  if (new Date(event.startsAt) >= new Date()) return null;
+  const occurrenceDate = new Date(event.startsAt);
+  if (occurrenceDate >= new Date()) return null;
   if (!viewer.tier || !INBOX_TIERS.includes(viewer.tier)) return null;
 
-  const [rsvps, attendances] = await Promise.all([
-    db.rSVP.findMany({
-      where: { eventId: event.seriesId, status: RSVPStatus.going },
-      select: { userId: true },
-    }),
-    db.attendance.findMany({
-      where: { eventId: event.seriesId, role: AttendanceRole.attendee },
-      select: { userId: true },
-    }),
-  ]);
+  const presence = event.livekitRoomName ? await getPresenceMinutes(event.seriesId, occurrenceDate) : null;
 
-  const participants = new Set<string>([event.hostId, ...rsvps.map((r) => r.userId), ...attendances.map((a) => a.userId)]);
+  let participantIds: string[];
+  if (presence?.tracked) {
+    participantIds = Array.from(presence.minutesByUser.keys());
+  } else {
+    const [rsvps, attendances] = await Promise.all([
+      db.rSVP.findMany({
+        where: { eventId: event.seriesId, status: RSVPStatus.going },
+        select: { userId: true },
+      }),
+      db.attendance.findMany({
+        where: { eventId: event.seriesId, role: AttendanceRole.attendee },
+        select: { userId: true },
+      }),
+    ]);
+    participantIds = [...rsvps.map((r) => r.userId), ...attendances.map((a) => a.userId)];
+  }
+
+  const participants = new Set<string>([event.hostId, ...participantIds]);
   if (!participants.has(viewer.id)) return null;
 
   participants.delete(viewer.id);
