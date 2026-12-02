@@ -26,16 +26,19 @@ export function PeopleYouMet({ members }: { members: DirectoryMember[] }) {
       <p className="mb-4 text-sm text-muted-foreground">
         Others who took part in this event — a good moment to say hello.
       </p>
-      <ul className="grid gap-3 sm:grid-cols-2">
+      <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
         {shown.map((member) => {
           const name = member.name ?? "NASIHA Member";
           const subtitle = [member.titleSpecialty, memberLocation(member)].filter(Boolean).join(" · ");
           return (
-            <li key={member.id} className="flex items-center justify-between gap-3 rounded-[10px] border p-3">
+            <li
+              key={member.id}
+              className="flex min-w-0 flex-wrap items-center justify-between gap-x-3 gap-y-2 rounded-[10px] border p-3"
+            >
               <Link
                 href={`/members/${member.id}`}
                 aria-label={`View ${name}'s profile`}
-                className="flex min-w-0 items-center gap-2.5"
+                className="flex min-w-0 flex-1 basis-40 items-center gap-2.5"
               >
                 <Avatar name={name} src={member.avatarUrl} size="sm" />
                 <div className="min-w-0">
