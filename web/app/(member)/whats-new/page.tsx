@@ -9,6 +9,8 @@ import { FEED_TYPES, FEED_TYPE_LABELS, isFeedItemType } from "@/lib/feed";
 import { FeedList } from "@/components/feed/feed-list";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
+import { ThisWeekEventsStrip } from "@/components/feed/this-week-events-strip";
+import { getWeekStripEvents } from "@/lib/events-server";
 import { getFollowingFeedAuthorIds } from "@/lib/member-follows-server";
 import { MyCommunitiesCheckbox } from "@/components/shared/my-communities-checkbox";
 import { cn } from "@/lib/utils";
@@ -26,6 +28,9 @@ export const metadata: Metadata = {
 // library/page.tsx's LIBRARY_SORT_COOKIE / calendar/page.tsx's
 // COMMUNITY_FILTER_COOKIE.
 const MY_COMMUNITIES_COOKIE = "whats_new_my_communities";
+// Set by ThisWeekEventsStrip's × to expire at the viewer's next local Monday
+// 00:00 — while it exists the strip isn't rendered at all.
+const WEEK_STRIP_DISMISSED_COOKIE = "whats_new_week_strip_dismissed";
 
 /** /whats-new — the post-sign-in landing page: a merged, newest-first feed across Events/Blog/Library/Forums/Announcements. */
 export default async function WhatsNewPage({
@@ -63,14 +68,20 @@ export default async function WhatsNewPage({
   // hide it rather than leave a checkbox that can't change anything.
   const joinedAllCommunities =
     profile.followsAllCommunities || (communities.length > 0 && profile.communities.length >= communities.length);
-  const { items, nextCursor, hasMore, totalCount, countsByType } = await getFeedPage({
-    cursor: null,
-    types: activeType ? [activeType] : undefined,
-    viewerId: user.id,
-    viewerRole: user.role,
-    q,
-    communityIds,
-  });
+  // The "This week" events strip belongs to the plain browse view only — not
+  // a search, a single-type filter, or after the member hid it for the week.
+  const showWeekStrip = !q && !activeType && !cookies().get(WEEK_STRIP_DISMISSED_COOKIE);
+  const [{ items, nextCursor, hasMore, totalCount, countsByType }, weekStripEvents] = await Promise.all([
+    getFeedPage({
+      cursor: null,
+      types: activeType ? [activeType] : undefined,
+      viewerId: user.id,
+      viewerRole: user.role,
+      q,
+      communityIds,
+    }),
+    showWeekStrip ? getWeekStripEvents(user.id, communityIds) : Promise.resolve([]),
+  ]);
 
   const filterLinkClasses = (isActive: boolean) =>
     cn(
@@ -152,6 +163,10 @@ export default async function WhatsNewPage({
           </Link>
         ))}
       </div>
+
+      {weekStripEvents.length > 0 && (
+        <ThisWeekEventsStrip events={weekStripEvents} cookieName={WEEK_STRIP_DISMISSED_COOKIE} />
+      )}
 
       <div className="rounded-[10px] border">
         <FeedList

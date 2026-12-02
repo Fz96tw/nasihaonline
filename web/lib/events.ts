@@ -325,3 +325,20 @@ export function isEventInProgress(
   const endedAt = event.meetingEndedAt ? Date.parse(event.meetingEndedAt) : null;
   return !(endedAt !== null && endedAt >= start);
 }
+
+/**
+ * One occurrence in What's New's "This week" strip (ThisWeekEventsStrip).
+ * The server returns every visible occurrence within a few days either side
+ * of now; the client trims to its own local Monday–Sunday week, since the
+ * week boundaries depend on the viewer's timezone.
+ */
+export type WeekStripEvent = {
+  /** Occurrence id (series id, or series id + occurrence start for a recurring event) — unique per chip. */
+  id: string;
+  title: string;
+  startsAt: string;
+  endsAt: string | null;
+  /** A LiveKit meeting for this occurrence was already closed — it counts as over even if its scheduled end hasn't passed. */
+  meetingEnded: boolean;
+  href: string;
+};

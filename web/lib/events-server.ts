@@ -37,6 +37,7 @@ import type {
   MemberEvent,
   MemberHostedEvent,
   PublicEvent,
+  WeekStripEvent,
 } from "@/lib/events";
 import { EVENTS_FORUM_SLUG } from "@/lib/forums";
 import { DIRECTORY_TIERS } from "@/lib/members";
@@ -567,6 +568,88 @@ export async function getEventsForViewer(
       seriesId: event.id,
       isRecurring: event.isRecurring,
       recurrenceSummary: event.recurrence ? describeRecurrence(toRecurrenceInput(event.recurrence)) : null,
+    }));
+}
+
+/** How far either side of now What's New's "This week" strip fetches — wider than a week so any viewer timezone's Monday–Sunday is covered; the client trims to the exact week. */
+const WEEK_STRIP_WINDOW_MS = 8 * 24 * 60 * 60_000;
+
+/**
+ * What's New's "This week" strip: every published, non-cancelled event
+ * occurrence this member can see within WEEK_STRIP_WINDOW_MS of now, earliest
+ * first, including ones already over (the strip shows them as done). Same
+ * visibility rule as getEventsForViewer — a community event the member's
+ * communities allow, or one they host, co-host, are invited to, or RSVP'd
+ * going to — plus the feed's "Show only my communities" narrowing via
+ * `communityIds` (an RSVP'd-going event always stays, same as /events).
+ */
+export async function getWeekStripEvents(userId: string, communityIds?: string[]): Promise<WeekStripEvent[]> {
+  const now = new Date();
+  const rangeStart = new Date(now.getTime() - WEEK_STRIP_WINDOW_MS);
+  const rangeEnd = new Date(now.getTime() + WEEK_STRIP_WINDOW_MS);
+  const member = await getMemberCommunityContext(userId);
+  const events = await db.event.findMany({
+    where: {
+      cancelledAt: null,
+      publishedAt: { not: null },
+      host: { suspended: false },
+      AND: [
+        {
+          OR: [
+            { visibility: EventVisibility.community, ...communityVisibilityWhere(member) },
+            { hostId: userId },
+            { coHosts: { some: { userId } } },
+            { invitees: { some: { userId } } },
+            { rsvps: { some: { userId, status: RSVPStatus.going } } },
+          ],
+        },
+        ...(communityIds?.length
+          ? [
+              {
+                OR: [
+                  { communities: { some: { communityId: { in: communityIds } } } },
+                  { rsvps: { some: { userId, status: RSVPStatus.going } } },
+                ],
+              },
+            ]
+          : []),
+        {
+          OR: [
+            { startsAt: { gte: rangeStart, lte: rangeEnd } },
+            {
+              recurrence: { isNot: null },
+              startsAt: { lte: rangeEnd },
+              OR: [{ recurrence: { until: null } }, { recurrence: { until: { gte: rangeStart } } }],
+            },
+          ],
+        },
+      ],
+    },
+    select: {
+      id: true,
+      title: true,
+      startsAt: true,
+      endsAt: true,
+      meetingEndedAt: true,
+      recurrence: { select: RECURRENCE_SELECT },
+    },
+    orderBy: { startsAt: "asc" },
+    take: 200,
+  });
+
+  return events
+    .flatMap((event) => expandEventForListing(event, rangeStart, rangeEnd))
+    .filter((event) => event.occurrenceStart >= rangeStart && event.occurrenceStart <= rangeEnd)
+    .sort((a, b) => a.occurrenceStart.getTime() - b.occurrenceStart.getTime())
+    .map((event) => ({
+      id: event.occurrenceId,
+      title: event.title,
+      startsAt: event.occurrenceStart.toISOString(),
+      endsAt: event.occurrenceEnd?.toISOString() ?? null,
+      meetingEnded: meetingEndedForOccurrence(event.meetingEndedAt, event.occurrenceStart.getTime()),
+      href: event.isRecurring
+        ? `/calendar/${event.id}?occurrence=${encodeURIComponent(event.occurrenceStart.toISOString())}`
+        : `/calendar/${event.id}`,
     }));
 }
 
