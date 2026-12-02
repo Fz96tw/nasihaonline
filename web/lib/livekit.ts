@@ -3,6 +3,7 @@ import { AccessToken, RoomServiceClient, WebhookReceiver } from "livekit-server-
 import { db } from "@/lib/db";
 import { Role } from "@/lib/generated/prisma/enums";
 import { sendMeetingIntegrationAlertEmail } from "@/lib/email";
+import { HAND_RAISED_ATTR, HAND_RAISED_AT_ATTR, raisedHandIdentities } from "@/lib/raised-hands";
 
 const LIVEKIT_URL = process.env.LIVEKIT_URL;
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY;
@@ -236,12 +237,38 @@ export async function lowerParticipantHand(roomName: string, identity: string): 
   const roomService = getRoomServiceClient();
   if (!roomService) return false;
   try {
-    await roomService.updateParticipant(roomName, identity, { attributes: { handRaised: "", handRaisedAt: "" } });
+    await roomService.updateParticipant(roomName, identity, { attributes: { [HAND_RAISED_ATTR]: "", [HAND_RAISED_AT_ATTR]: "" } });
     return true;
   } catch (error) {
     console.error("[livekit] Failed to lower participant hand", error);
     return false;
   }
+}
+
+/**
+ * Host/co-host "Lower all": clears every raised hand in the room, the host's
+ * own included, the same way lowerParticipantHand clears one. Returns how
+ * many hands came down and how many updates failed, or null when LiveKit is
+ * unreachable (no client configured, or the participant list couldn't be read).
+ */
+export async function lowerAllHands(roomName: string): Promise<{ lowered: number; failed: number } | null> {
+  const roomService = getRoomServiceClient();
+  if (!roomService) return null;
+  let identities: string[];
+  try {
+    identities = raisedHandIdentities(await roomService.listParticipants(roomName));
+  } catch (error) {
+    console.error("[livekit] Failed to list participants for lower-all-hands", error);
+    return null;
+  }
+  const results = await Promise.allSettled(
+    identities.map((identity) =>
+      roomService.updateParticipant(roomName, identity, { attributes: { [HAND_RAISED_ATTR]: "", [HAND_RAISED_AT_ATTR]: "" } }),
+    ),
+  );
+  const failed = results.filter((result) => result.status === "rejected");
+  if (failed.length > 0) console.error("[livekit] Failed to lower some hands", failed.map((result) => (result as PromiseRejectedResult).reason));
+  return { lowered: results.length - failed.length, failed: failed.length };
 }
 
 /** Reads back the room's current metadata — used by the stop route to find which egress is active, and by clients' initial state, without trusting client input. */

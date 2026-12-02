@@ -1534,6 +1534,8 @@ export function LiveKitMeetingScreen({
           hands={raisedHands}
           announcement={handAnnouncement}
           lowerHandEndpoint={lowerHandEndpoint}
+          // Sibling route of lower-hand: /api/events/:id/meeting/lower-all-hands.
+          lowerAllHandsEndpoint={lowerHandEndpoint.replace(/\/lower-hand$/, "/lower-all-hands")}
           onError={pushToast}
         />
       )}

@@ -6,6 +6,7 @@ import { ParticipantEvent, RoomEvent, Track, type Participant, type Room } from 
 import { ParticipantTile, useMaybeTrackRefContext, useParticipantAttribute } from "@livekit/components-react";
 import { getCsrfToken } from "@/lib/csrf-client";
 import { createAutoLowerTracker } from "@/lib/raise-hand-auto-lower";
+import { HAND_RAISED_ATTR, HAND_RAISED_AT_ATTR } from "@/lib/raised-hands";
 import { AWAY_ATTR } from "@/components/calendar/meeting-presence";
 import { BAR_LABEL_CLASS, LK_BUTTON_ACTIVE_CLASS, LK_BUTTON_CLASS, LK_PANEL_CLASS } from "@/components/calendar/livekit-control-styles";
 
@@ -17,10 +18,9 @@ import { BAR_LABEL_CLASS, LK_BUTTON_ACTIVE_CLASS, LK_BUTTON_CLASS, LK_PANEL_CLAS
  * drops them when the participant disconnects. Needs the token's
  * `canUpdateOwnMetadata` grant (lib/livekit.ts mintLiveKitToken). Lowering
  * *someone else's* hand can't happen client-side, so the host/co-host button
- * goes through POST .../lower-hand.
+ * goes through POST .../lower-hand (one person) or .../lower-all-hands.
  */
-export const HAND_RAISED_ATTR = "handRaised";
-export const HAND_RAISED_AT_ATTR = "handRaisedAt";
+export { HAND_RAISED_ATTR, HAND_RAISED_AT_ATTR };
 
 /** Ignore a toggle this soon after the last one — stops a held key or a double-click from spamming everyone's toasts/chime. */
 const TOGGLE_DEBOUNCE_MS = 600;
@@ -259,16 +259,40 @@ export function RaisedHandsQueue({
   hands,
   announcement,
   lowerHandEndpoint,
+  lowerAllHandsEndpoint,
   onError,
 }: {
   room: Room | null;
   hands: RaisedHand[];
   announcement: string;
   lowerHandEndpoint: string;
+  /** POST endpoint that clears every raised hand at once (host/co-host only, enforced server-side). */
+  lowerAllHandsEndpoint: string;
   onError: (message: string) => void;
 }) {
   const [open, setOpen] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [loweringAll, setLoweringAll] = useState(false);
+
+  async function lowerAll() {
+    setLoweringAll(true);
+    try {
+      const csrfToken = await getCsrfToken();
+      const res = await fetch(lowerAllHandsEndpoint, { method: "POST", headers: { "x-csrf-token": csrfToken } });
+      if (!res.ok) {
+        const payload = await res.json().catch(() => null);
+        onError(typeof payload?.error === "string" ? payload.error : "Couldn't lower everyone's hands. Try again.");
+        return;
+      }
+      setOpen(false);
+      // The list empties via ParticipantAttributesChanged, same as everyone else's view.
+    } catch (error) {
+      console.error("[raise-hand] Failed to lower all hands", error);
+      onError("Couldn't lower everyone's hands. Try again.");
+    } finally {
+      setLoweringAll(false);
+    }
+  }
 
   async function lower(hand: RaisedHand) {
     setPending(hand.identity);
@@ -309,7 +333,17 @@ export function RaisedHandsQueue({
           <div className="pointer-events-auto relative">
             {open && (
               <div className={`absolute bottom-full left-1/2 mb-2 max-h-72 w-64 -translate-x-1/2 overflow-y-auto rounded-lg border p-2 shadow-lg ${LK_PANEL_CLASS}`}>
-                <p className="px-2 pb-1 text-xs font-medium uppercase tracking-wide text-white/50">Raised hands</p>
+                <div className="flex items-center justify-between gap-2 px-2 pb-1">
+                  <p className="text-xs font-medium uppercase tracking-wide text-white/50">Raised hands</p>
+                  <button
+                    type="button"
+                    onClick={lowerAll}
+                    disabled={loweringAll}
+                    className="shrink-0 text-xs font-medium text-yellow-400 hover:text-yellow-300 disabled:opacity-50"
+                  >
+                    Lower all
+                  </button>
+                </div>
                 <ol className="space-y-1">
                   {hands.map((hand) => (
                     <li key={hand.identity} className="flex items-center justify-between gap-2 rounded-sm px-2 py-1 text-sm">
