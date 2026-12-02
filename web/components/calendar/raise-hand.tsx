@@ -2,9 +2,10 @@
 
 import { useEffect, useRef, useState } from "react";
 import { Hand } from "lucide-react";
-import { RoomEvent, Track, type Participant, type Room } from "livekit-client";
+import { ParticipantEvent, RoomEvent, Track, type Participant, type Room } from "livekit-client";
 import { ParticipantTile, useMaybeTrackRefContext, useParticipantAttribute } from "@livekit/components-react";
 import { getCsrfToken } from "@/lib/csrf-client";
+import { createAutoLowerTracker } from "@/lib/raise-hand-auto-lower";
 import { AWAY_ATTR } from "@/components/calendar/meeting-presence";
 import { BAR_LABEL_CLASS, LK_BUTTON_ACTIVE_CLASS, LK_BUTTON_CLASS, LK_PANEL_CLASS } from "@/components/calendar/livekit-control-styles";
 
@@ -116,13 +117,68 @@ export function playHandChime() {
   }
 }
 
-async function setOwnHand(room: Room, raised: boolean) {
+/** `raisedAt` keeps an earlier queue position (Undo after an auto-lower); omitted, the hand joins the back of the queue. */
+async function setOwnHand(room: Room, raised: boolean, raisedAt?: number) {
   await room.localParticipant.setAttributes(
     raised
-      ? { [HAND_RAISED_ATTR]: "1", [HAND_RAISED_AT_ATTR]: String(Date.now()) }
+      ? { [HAND_RAISED_ATTR]: "1", [HAND_RAISED_AT_ATTR]: String(raisedAt ?? Date.now()) }
       : // An empty string deletes the attribute.
         { [HAND_RAISED_ATTR]: "", [HAND_RAISED_AT_ATTR]: "" },
   );
+}
+
+/** Puts the viewer's own hand back up at its original queue position — the Undo on an auto-lower toast. */
+export async function restoreOwnHand(room: Room, raisedAt: number) {
+  await setOwnHand(room, true, raisedAt);
+}
+
+const AUTO_LOWER_CHECK_MS = 500;
+
+/**
+ * Lowers the viewer's own hand once they've had their turn — spoken for a few
+ * seconds and then muted or gone quiet (rules in lib/raise-hand-auto-lower.ts).
+ * Watches only the local participant and clears only its own attributes, so it
+ * needs no server call. `raisedAt` is the viewer's current hand (null when
+ * down); each new raise, including an Undo, starts a fresh speech count.
+ * `onLowered` gets the raisedAt that was cleared so the caller can offer Undo.
+ */
+export function useAutoLowerHand(room: Room | null, raisedAt: number | null, onLowered: (raisedAt: number) => void) {
+  const onLoweredRef = useRef(onLowered);
+  onLoweredRef.current = onLowered;
+
+  useEffect(() => {
+    if (!room || raisedAt === null) return;
+    const participant = room.localParticipant;
+    const tracker = createAutoLowerTracker();
+    tracker.setSpeaking(participant.isSpeaking, Date.now());
+    let done = false;
+
+    function onSpeaking(speaking: boolean) {
+      tracker.setSpeaking(speaking, Date.now());
+    }
+
+    function check() {
+      if (done || !room) return;
+      if (!tracker.shouldLower(Date.now(), !participant.isMicrophoneEnabled)) return;
+      done = true;
+      setOwnHand(room, false)
+        .then(() => onLoweredRef.current(raisedAt as number))
+        .catch((error) => {
+          // Leave the hand up; the participant or host can still lower it by hand.
+          console.error("[raise-hand] Auto-lower failed", error);
+        });
+    }
+
+    participant.on(ParticipantEvent.IsSpeakingChanged, onSpeaking);
+    participant.on(ParticipantEvent.TrackMuted, check);
+    const interval = window.setInterval(check, AUTO_LOWER_CHECK_MS);
+    return () => {
+      done = true;
+      window.clearInterval(interval);
+      participant.off(ParticipantEvent.IsSpeakingChanged, onSpeaking);
+      participant.off(ParticipantEvent.TrackMuted, check);
+    };
+  }, [room, raisedAt]);
 }
 
 /** Raise/Lower toggle for the viewer's own hand — every participant, member or guest. Alt+H does the same from anywhere on the page. */

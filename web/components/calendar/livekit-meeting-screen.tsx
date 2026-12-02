@@ -15,7 +15,14 @@ import { OverlayGuestControl } from "@/components/calendar/overlay-guest-control
 import { BAR_CLEARANCE_VAR, ShareStage } from "@/components/calendar/share-stage";
 import { BackgroundControl } from "@/components/calendar/background-control";
 import { ReactionsControl, ReactionsOverlay, useReactions } from "@/components/calendar/reactions";
-import { RaiseHandControl, RaisedHandsQueue, playHandChime, useRaisedHands } from "@/components/calendar/raise-hand";
+import {
+  RaiseHandControl,
+  RaisedHandsQueue,
+  playHandChime,
+  restoreOwnHand,
+  useAutoLowerHand,
+  useRaisedHands,
+} from "@/components/calendar/raise-hand";
 import { AWAY_ATTR, useAwayPresence, useScreenWakeLock } from "@/components/calendar/meeting-presence";
 import { MeetingPipControl, MeetingPipTip } from "@/components/calendar/meeting-pip";
 
@@ -164,8 +171,11 @@ function DisclaimerReminderFlash({ isQuickRecording }: { isQuickRecording: boole
 }
 
 const TOAST_DURATION_MS = 5_000;
+/** A toast with a button (the auto-lowered hand's Undo) stays long enough to read and reach. */
+const ACTION_TOAST_DURATION_MS = 8_000;
 
-type Toast = { id: string; message: string };
+type ToastAction = { label: string; onClick: () => void };
+type Toast = { id: string; message: string; action?: ToastAction };
 
 type ParticipantSummary = {
   identity: string;
@@ -1000,14 +1010,32 @@ function RejoinOverlay({ failed, onRetry, onLeave }: { failed: boolean; onRetry:
 }
 
 /** The visible toast stack — a sibling of <LiveKitRoom>, not nested inside it (see ParticipantActivityListener). */
-function ParticipantActivityToasts({ toasts }: { toasts: Toast[] }) {
+function ParticipantActivityToasts({ toasts, onDismiss }: { toasts: Toast[]; onDismiss: (id: string) => void }) {
   if (toasts.length === 0) return null;
 
   return (
     <div className="pointer-events-none absolute inset-0 z-50 flex flex-col items-center justify-center gap-2">
       {toasts.map((toast) => (
-        <div key={toast.id} className="rounded-md bg-foreground/90 px-3 py-2 text-sm text-background shadow-lg">
-          {toast.message}
+        <div
+          key={toast.id}
+          role={toast.action ? "status" : undefined}
+          className={`flex items-center gap-3 rounded-md bg-foreground/90 px-3 py-2 text-sm text-background shadow-lg ${
+            toast.action ? "pointer-events-auto" : ""
+          }`}
+        >
+          <span>{toast.message}</span>
+          {toast.action && (
+            <button
+              type="button"
+              onClick={() => {
+                onDismiss(toast.id);
+                toast.action?.onClick();
+              }}
+              className="font-semibold text-yellow-400 underline-offset-2 hover:underline"
+            >
+              {toast.action.label}
+            </button>
+          )}
         </div>
       ))}
     </div>
@@ -1155,7 +1183,22 @@ export function LiveKitMeetingScreen({
         }
       : undefined,
   );
-  const ownHandRaised = raisedHands.some((hand) => hand.isLocal);
+  const ownHand = raisedHands.find((hand) => hand.isLocal) ?? null;
+  const ownHandRaised = ownHand !== null;
+  // Once you've had your say, your hand comes down by itself — with an Undo in case it was just an aside.
+  useAutoLowerHand(raiseHandEnabled ? room : null, ownHand?.raisedAt ?? null, (raisedAt) => {
+    pushToast("Your hand was lowered", {
+      label: "Undo",
+      onClick: () => {
+        const current = roomRef.current;
+        if (!current) return;
+        restoreOwnHand(current, raisedAt).catch((error) => {
+          console.error("[raise-hand] Undo failed", error);
+          pushToast("Couldn't raise your hand again. Try again.");
+        });
+      },
+    });
+  });
   // Same Events-only gate as raise hand.
   const reactions = useReactions(room, raiseHandEnabled);
 
@@ -1371,10 +1414,14 @@ export function LiveKitMeetingScreen({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [rejoin, tokenEndpoint]);
 
-  function pushToast(message: string) {
+  function dismissToast(id: string) {
+    setToasts((prev) => prev.filter((toast) => toast.id !== id));
+  }
+
+  function pushToast(message: string, action?: ToastAction) {
     const id = crypto.randomUUID();
-    setToasts((prev) => [...prev, { id, message }]);
-    setTimeout(() => setToasts((prev) => prev.filter((toast) => toast.id !== id)), TOAST_DURATION_MS);
+    setToasts((prev) => [...prev, { id, message, action }]);
+    setTimeout(() => dismissToast(id), action ? ACTION_TOAST_DURATION_MS : TOAST_DURATION_MS);
   }
 
   /**
@@ -1432,7 +1479,7 @@ export function LiveKitMeetingScreen({
     <div className="fixed inset-x-0 top-0 z-[60] h-dvh bg-background">
       <MeetingBanner title={title} organizerName={organizerName} />
       <DisclaimerReminderFlash isQuickRecording={isQuickRecording} />
-      <ParticipantActivityToasts toasts={toasts} />
+      <ParticipantActivityToasts toasts={toasts} onDismiss={dismissToast} />
       {rejoin !== "idle" && (
         <RejoinOverlay
           failed={rejoin === "failed"}
