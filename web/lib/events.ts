@@ -190,19 +190,27 @@ export const ROSTER_STATUS_VARIANT: Record<EventRosterMember["status"], "neutral
 // (Objective 04) — every invited member, flagged with whether their
 // attendee-role Attendance row (and confirmed Knowledge Hours earn)
 // already exists.
-/** A member must have been in a Nasiha Conference meeting this long before the host can confirm their attendance credit. */
+/**
+ * A member must have been in a Nasiha Conference meeting this long to earn
+ * attendance credit — credited automatically when the meeting room closes
+ * (autoCreditMeetingAttendance), or by the host for a restricted event
+ * without meeting data.
+ */
 export const MIN_ATTENDANCE_MINUTES = 5;
+
+/** "credited": attendance recorded and Knowledge Hours posted; "removed": credited, then taken back by the host (kept as a record so the auto-credit never re-adds it); "none": not recorded. */
+export type AttendanceCreditStatus = "credited" | "removed" | "none";
 
 export type AttendanceChecklistMember = {
   userId: string;
   name: string | null;
   avatarUrl: string | null;
-  recorded: boolean;
+  status: AttendanceCreditStatus;
   /** Minutes in the Nasiha Conference meeting for this session; null when there's no meeting data (not a LiveKit event, or a session from before tracking). */
   minutesAttended: number | null;
   /** Whether the host may confirm this member's attendance credit (5+ minutes when there's meeting data; otherwise a restricted event's invitee). */
   eligible: boolean;
-  /** The viewer's own row, for a non-admin viewer (a co-host who attended) — nobody but an admin confirms their own credit. */
+  /** The viewer's own row, for a non-admin viewer (a co-host who attended) — nobody but an admin confirms or removes their own credit. */
   isSelf: boolean;
 };
 

@@ -5,15 +5,15 @@ import { CheckCircle2, Clock } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
 import { getCsrfToken } from "@/lib/csrf-client";
-import { MIN_ATTENDANCE_MINUTES, type AttendanceChecklistMember } from "@/lib/events";
+import { MIN_ATTENDANCE_MINUTES, type AttendanceChecklistMember, type AttendanceCreditStatus } from "@/lib/events";
 
 /**
  * Host/admin-facing post-event attendance checklist for a restricted or
  * Nasiha Conference event (Audience-Restricted Group Events, Objective 04;
- * meeting minutes from getEventAttendanceChecklist) — marking a member
- * attended immediately posts their confirmed Knowledge Hours earn, same
- * one-way "can't be undone from here" shape as AdminEventAttendanceQueue's
- * host row.
+ * meeting minutes from getEventAttendanceChecklist). On a Nasiha Conference
+ * session everyone with enough minutes is credited automatically when the
+ * meeting ends, so the host's job here is the exceptions: remove a credit
+ * (or restore it), or credit someone the automatic pass didn't.
  */
 export function AttendanceChecklist({
   eventId,
@@ -29,13 +29,13 @@ export function AttendanceChecklist({
   const [pendingId, setPendingId] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  async function markAttended(userId: string) {
+  async function setCredit(userId: string, credit: boolean) {
     setPendingId(userId);
     setError(null);
     try {
       const csrfToken = await getCsrfToken();
       const res = await fetch(`/api/events/${eventId}/attendance/attendees`, {
-        method: "POST",
+        method: credit ? "POST" : "DELETE",
         headers: { "Content-Type": "application/json", "x-csrf-token": csrfToken },
         body: JSON.stringify({ userId, occurrenceDate }),
       });
@@ -43,7 +43,8 @@ export function AttendanceChecklist({
         const payload = await res.json().catch(() => null);
         throw new Error(typeof payload?.error === "string" ? payload.error : "Something went wrong.");
       }
-      setMembers((current) => current.map((m) => (m.userId === userId ? { ...m, recorded: true } : m)));
+      const status: AttendanceCreditStatus = credit ? "credited" : "removed";
+      setMembers((current) => current.map((m) => (m.userId === userId ? { ...m, status } : m)));
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong.");
     } finally {
@@ -52,14 +53,15 @@ export function AttendanceChecklist({
   }
 
   if (members.length === 0) return null;
+  const hasMeetingData = members.some((m) => m.minutesAttended !== null);
 
   return (
     <div className="flex flex-col gap-2 border-t pt-6">
-      <h2 className="text-sm font-semibold">Record attendance</h2>
+      <h2 className="text-sm font-semibold">Attendance</h2>
       <p className="text-xs text-muted-foreground">
-        Marking a member attended posts their Knowledge Hours right away — this can&apos;t be undone.
-        {members.some((m) => m.minutesAttended !== null) &&
-          ` Members need at least ${MIN_ATTENDANCE_MINUTES} minutes in the meeting to qualify.`}
+        {hasMeetingData
+          ? `Members who were in the meeting for at least ${MIN_ATTENDANCE_MINUTES} minutes earn their Knowledge Hours automatically when it ends. Remove a credit here if someone shouldn't have it.`
+          : "Marking a member attended posts their Knowledge Hours right away."}
       </p>
       <ul className="flex flex-col divide-y">
         {members.map((member) => (
@@ -74,26 +76,45 @@ export function AttendanceChecklist({
                 </span>
               )}
             </div>
-            {member.recorded ? (
-              <span className="flex items-center gap-1 text-xs text-success">
-                <CheckCircle2 className="h-3.5 w-3.5" />
-                Attended
+            {member.isSelf ? (
+              <span className="flex-shrink-0 text-xs text-muted-foreground">
+                {member.status === "credited" ? "Credited" : "You — the host confirms"}
               </span>
-            ) : member.isSelf ? (
-              <span className="flex-shrink-0 text-xs text-muted-foreground">You — the host confirms</span>
+            ) : member.status === "credited" ? (
+              <div className="flex flex-shrink-0 items-center gap-2">
+                <span className="flex items-center gap-1 text-xs text-success">
+                  <CheckCircle2 className="h-3.5 w-3.5" />
+                  Credited
+                </span>
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  disabled={pendingId === member.userId}
+                  onClick={() => setCredit(member.userId, false)}
+                >
+                  {pendingId === member.userId ? "Removing…" : "Remove"}
+                </Button>
+              </div>
             ) : !member.eligible ? (
               <span className="flex-shrink-0 text-xs text-muted-foreground">
                 {member.minutesAttended !== null ? `Under ${MIN_ATTENDANCE_MINUTES} min` : "Not eligible"}
               </span>
             ) : (
-              <Button
-                size="sm"
-                variant="outline"
-                disabled={pendingId === member.userId}
-                onClick={() => markAttended(member.userId)}
-              >
-                {pendingId === member.userId ? "Recording…" : "Mark attended"}
-              </Button>
+              <div className="flex flex-shrink-0 items-center gap-2">
+                {member.status === "removed" && <span className="text-xs text-muted-foreground">Removed</span>}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  disabled={pendingId === member.userId}
+                  onClick={() => setCredit(member.userId, true)}
+                >
+                  {pendingId === member.userId
+                    ? "Saving…"
+                    : member.status === "removed"
+                      ? "Restore"
+                      : "Mark attended"}
+                </Button>
+              </div>
             )}
           </li>
         ))}

@@ -13,7 +13,14 @@ import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { createNotification } from "@/lib/notifications-server";
 import { formatHours } from "@/lib/contributions";
 import { getProfileAvatarUrl } from "@/lib/storage";
-import { MIN_ATTENDANCE_MINUTES, type AttendanceChecklistMember, type PastEventForAttendance } from "@/lib/events";
+import {
+  MIN_ATTENDANCE_MINUTES,
+  type AttendanceChecklistMember,
+  type AttendanceCreditStatus,
+  type PastEventForAttendance,
+} from "@/lib/events";
+import { recordAdminAction } from "@/lib/audit-server";
+import type { Prisma } from "@/lib/generated/prisma/client";
 import { expandOccurrences, type RecurrenceInput } from "@/lib/recurrence";
 import { getPresenceMinutes } from "@/lib/meeting-presence-server";
 
@@ -196,16 +203,17 @@ export async function recordHostAttendance(
  * The host-facing post-event attendance checklist (Audience-Restricted Group
  * Events, Objective 04, extended to every Nasiha Conference event):
  * - a Nasiha Conference (LiveKit) event lists every member who joined the
- *   meeting, with the minutes they were in it (lib/meeting-presence-server.ts);
- *   only those with at least MIN_ATTENDANCE_MINUTES can be confirmed;
+ *   meeting, with the minutes they were in it (lib/meeting-presence-server.ts).
+ *   Everyone with at least MIN_ATTENDANCE_MINUTES is credited automatically
+ *   when the room closes (autoCreditMeetingAttendance); the checklist lets the
+ *   host remove a credit, restore it, or credit someone the auto-pass missed;
  * - a restricted event also lists every invitee, joined or not. Where there's
  *   no meeting data for the session (a Meet/in-person event, or a LiveKit
  *   session from before tracking existed) the host's word is all there is,
- *   so an invitee stays confirmable as before.
+ *   so an invitee stays confirmable by hand.
  * The host is never listed — their own hours go through the admin queue.
- * The host, a co-host or an admin may confirm (recordAttendeeAttendance);
- * a co-host's own row is flagged isSelf, since only an admin confirms
- * their own credit.
+ * The host, a co-host or an admin may act on a row; a co-host's own row is
+ * flagged isSelf, since only an admin acts on their own credit.
  * Caller enforces the access gate (same "caller enforces" convention as
  * getEventAttendees/getEventRoster) — the page only renders this for a past
  * event the viewer can edit.
@@ -229,7 +237,7 @@ export async function getEventAttendanceChecklist(
       : Promise.resolve([]),
     db.attendance.findMany({
       where: { eventId, role: AttendanceRole.attendee, occurrenceDate },
-      select: { userId: true },
+      select: { userId: true, contributionEvent: { select: { ledgerEntries: { select: { status: true } } } } },
     }),
     isLiveKit ? getPresenceMinutes(eventId, occurrenceDate) : Promise.resolve(null),
   ]);
@@ -237,7 +245,9 @@ export async function getEventAttendanceChecklist(
   const tracked = presence?.tracked ?? false;
   const minutesByUser = presence?.minutesByUser ?? new Map<string, number>();
   const invitedIds = new Set(invitees.map((invitee) => invitee.userId));
-  const recordedIds = new Set(recorded.map((row) => row.userId));
+  const statusByUser = new Map<string, AttendanceCreditStatus>(
+    recorded.map((row) => [row.userId, creditStatusOf(row.contributionEvent?.ledgerEntries ?? [])]),
+  );
 
   // Joined members first (longest stay first), then invitees who never joined.
   const joinedIds = Array.from(minutesByUser.keys()).sort((a, b) => minutesByUser.get(b)! - minutesByUser.get(a)!);
@@ -261,7 +271,7 @@ export async function getEventAttendanceChecklist(
         userId,
         name: user.name,
         avatarUrl: getProfileAvatarUrl(user.profile?.avatarUrl ?? null),
-        recorded: recordedIds.has(userId),
+        status: statusByUser.get(userId) ?? "none",
         minutesAttended,
         eligible: minutesAttended !== null ? minutesAttended >= MIN_ATTENDANCE_MINUTES : invitedIds.has(userId),
         isSelf: userId === viewer.id && viewer.role !== Role.admin,
@@ -270,15 +280,108 @@ export async function getEventAttendanceChecklist(
   });
 }
 
+/** An attendee Attendance row is "removed" once its earn was taken back (ledger rejected), else "credited". */
+function creditStatusOf(ledgerEntries: Array<{ status: LedgerStatus }>): AttendanceCreditStatus {
+  return ledgerEntries.some((entry) => entry.status === LedgerStatus.rejected) ? "removed" : "credited";
+}
+
+const REMOVED_REASON = "Attendance credit removed by the event's host.";
+
+type AttendeeCreditEvent = { id: string; title: string };
+type AttendeeCreditRule = { id: string; hours: Prisma.Decimal };
+
 /**
- * Records one member's attendee Attendance and auto-posts their confirmed
+ * The attendee Attendance + ContributionEvent + confirmed earn + "You
+ * earned…" notification, in the caller's transaction — shared by the host's
+ * manual confirmation and the automatic credit when a meeting room closes.
+ */
+async function postAttendeeCredit(
+  tx: Prisma.TransactionClient,
+  event: AttendeeCreditEvent,
+  rule: AttendeeCreditRule,
+  userId: string,
+  occurrenceDate: Date,
+): Promise<{ attendanceId: string; ledgerEntryId: string; hoursEarned: number }> {
+  const attendance = await tx.attendance.create({
+    data: { eventId: event.id, userId, role: AttendanceRole.attendee, occurrenceDate },
+  });
+
+  const contributionEvent = await tx.contributionEvent.create({
+    data: {
+      ruleId: rule.id,
+      actorId: userId,
+      note: `Attended: ${event.title}`,
+      source: ContributionSource.event_attendance,
+      attendanceId: attendance.id,
+    },
+  });
+
+  const ledgerEntry = await tx.contributionLedger.create({
+    data: {
+      userId,
+      eventId: contributionEvent.id,
+      type: LedgerTransactionType.earned,
+      status: LedgerStatus.confirmed,
+      hours: rule.hours,
+    },
+  });
+
+  await createNotification(
+    {
+      recipientId: userId,
+      type: NotificationType.contribution_awarded,
+      message: `You earned ${formatHours(rule.hours.toNumber())} Knowledge Hours for attending "${event.title}"`,
+      link: "/contributions",
+    },
+    tx,
+  );
+
+  return { attendanceId: attendance.id, ledgerEntryId: ledgerEntry.id, hoursEarned: rule.hours.toNumber() };
+}
+
+async function getAttendeeCreditRule(): Promise<AttendeeCreditRule | null> {
+  const rule = await db.contributionRule.findUnique({ where: { activityKey: ATTENDEE_EVENT_ACTIVITY_KEY } });
+  if (!rule || !rule.active || rule.type !== LedgerTransactionType.earned) return null;
+  return rule;
+}
+
+/**
+ * Host, co-host or admin, and never on your own row unless you're an admin —
+ * the gate for every host-side action on an attendee's credit.
+ */
+async function assertCanManageAttendeeCredit(
+  event: { id: string; hostId: string; livekitRoomName: string | null },
+  targetUserId: string,
+  actingUser: UserModel,
+): Promise<void> {
+  const isAdmin = actingUser.role === Role.admin;
+  const isHost = event.hostId === actingUser.id;
+  // Co-hosts exist only on Nasiha Conference events (EventCoHost).
+  const isCoHost =
+    !isAdmin &&
+    !isHost &&
+    Boolean(event.livekitRoomName) &&
+    (await db.eventCoHost.findUnique({
+      where: { eventId_userId: { eventId: event.id, userId: actingUser.id } },
+      select: { id: true },
+    })) !== null;
+  if (!isAdmin && !isHost && !isCoHost) {
+    throw new AttendanceError(403, "Only the event's host, a co-host or an admin can record attendance.");
+  }
+  if (!isAdmin && targetUserId === actingUser.id) {
+    throw new AttendanceError(403, "You can't change your own attendance credit — ask the host or an admin.");
+  }
+}
+
+/**
+ * Records one member's attendee Attendance and posts their confirmed
  * Knowledge Hours earn (Audience-Restricted Group Events, Objective 04,
  * extended to every Nasiha Conference event) — parallel to but distinct
  * from recordHostAttendance() above, which stays exactly as-is for the
- * host's own row. Single-action, same "recording is itself the
- * confirmation" shape as the host's own entry — the host, a co-host or an
- * admin is the one calling this, and only an admin may mark themselves, so
- * there's no self-report risk. Who qualifies mirrors getEventAttendanceChecklist: on a
+ * host's own row. On a Nasiha Conference session this is normally done
+ * automatically when the room closes (autoCreditMeetingAttendance); the host
+ * calls this to credit someone the auto-pass missed, or to restore a credit
+ * they removed. Who qualifies mirrors getEventAttendanceChecklist: on a
  * Nasiha Conference session with meeting data, at least
  * MIN_ATTENDANCE_MINUTES in the room; otherwise (no data) only a restricted
  * event's invitee.
@@ -301,23 +404,7 @@ export async function recordAttendeeAttendance(
     throw new AttendanceError(400, "Attendance credit is only tracked for Nasiha Conference and restricted events.");
   }
 
-  const isAdmin = actingUser.role === Role.admin;
-  const isHost = event.hostId === actingUser.id;
-  // Co-hosts exist only on Nasiha Conference events (EventCoHost).
-  const isCoHost =
-    !isAdmin &&
-    !isHost &&
-    isLiveKit &&
-    (await db.eventCoHost.findUnique({
-      where: { eventId_userId: { eventId, userId: actingUser.id } },
-      select: { id: true },
-    })) !== null;
-  if (!isAdmin && !isHost && !isCoHost) {
-    throw new AttendanceError(403, "Only the event's host, a co-host or an admin can record attendance.");
-  }
-  if (!isAdmin && targetUserId === actingUser.id) {
-    throw new AttendanceError(403, "You can't confirm your own attendance — ask the host or an admin.");
-  }
+  await assertCanManageAttendeeCredit(event, targetUserId, actingUser);
 
   if (occurrenceDate >= new Date()) {
     throw new AttendanceError(409, "Attendance can only be recorded after the event has happened.");
@@ -353,51 +440,177 @@ export async function recordAttendeeAttendance(
 
   const existing = await db.attendance.findUnique({
     where: { eventId_userId_occurrenceDate: { eventId, userId: targetUserId, occurrenceDate } },
+    select: {
+      id: true,
+      contributionEvent: { select: { ledgerEntries: { select: { id: true, status: true, hours: true } } } },
+    },
   });
   if (existing) {
-    throw new AttendanceError(409, "Attendance has already been recorded for this member.");
+    // A credit the host removed comes back by flipping its earn to confirmed
+    // again — the Attendance row was kept as the removal's record.
+    const removedEntry = existing.contributionEvent?.ledgerEntries.find((entry) => entry.status === LedgerStatus.rejected);
+    if (!removedEntry) {
+      throw new AttendanceError(409, "Attendance has already been recorded for this member.");
+    }
+    await db.contributionLedger.update({
+      where: { id: removedEntry.id },
+      data: { status: LedgerStatus.confirmed, reason: null, resolvedByUserId: actingUser.id, resolvedAt: new Date() },
+    });
+    return { attendanceId: existing.id, ledgerEntryId: removedEntry.id, hoursEarned: removedEntry.hours.toNumber() };
   }
 
-  const rule = await db.contributionRule.findUnique({ where: { activityKey: ATTENDEE_EVENT_ACTIVITY_KEY } });
-  if (!rule || !rule.active || rule.type !== LedgerTransactionType.earned) {
-    throw new AttendanceError(409, "The attendee earn rate isn't configured.");
-  }
+  const rule = await getAttendeeCreditRule();
+  if (!rule) throw new AttendanceError(409, "The attendee earn rate isn't configured.");
 
-  return db.$transaction(async (tx) => {
-    const attendance = await tx.attendance.create({
-      data: { eventId, userId: targetUserId, role: AttendanceRole.attendee, occurrenceDate },
-    });
+  return db.$transaction((tx) => postAttendeeCredit(tx, event, rule, targetUserId, occurrenceDate));
+}
 
-    const contributionEvent = await tx.contributionEvent.create({
-      data: {
-        ruleId: rule.id,
-        actorId: targetUserId,
-        note: `Attended: ${event.title}`,
-        source: ContributionSource.event_attendance,
-        attendanceId: attendance.id,
-      },
-    });
-
-    const ledgerEntry = await tx.contributionLedger.create({
-      data: {
-        userId: targetUserId,
-        eventId: contributionEvent.id,
-        type: LedgerTransactionType.earned,
-        status: LedgerStatus.confirmed,
-        hours: rule.hours,
-      },
-    });
-
-    await createNotification(
-      {
-        recipientId: targetUserId,
-        type: NotificationType.contribution_awarded,
-        message: `You earned ${formatHours(rule.hours.toNumber())} Knowledge Hours for attending "${event.title}"`,
-        link: "/contributions",
-      },
-      tx,
-    );
-
-    return { attendanceId: attendance.id, ledgerEntryId: ledgerEntry.id, hoursEarned: rule.hours.toNumber() };
+/**
+ * Takes back one member's attendee credit for a session: their earn becomes
+ * `rejected` (out of their balance, with the reason shown on their ledger)
+ * while the Attendance row stays, so the automatic credit on the next room
+ * close never re-adds it. recordAttendeeAttendance() restores it. No
+ * notification — the member was told they earned it; the ledger row's
+ * reason is the record of why it went.
+ */
+export async function removeAttendeeCredit(
+  eventId: string,
+  targetUserId: string,
+  occurrenceDate: Date,
+  actingUser: UserModel,
+): Promise<void> {
+  const event = await db.event.findUnique({
+    where: { id: eventId },
+    select: { id: true, title: true, hostId: true, livekitRoomName: true },
   });
+  if (!event) throw new AttendanceError(404, "Event not found.");
+
+  await assertCanManageAttendeeCredit(event, targetUserId, actingUser);
+
+  const attendance = await db.attendance.findUnique({
+    where: { eventId_userId_occurrenceDate: { eventId, userId: targetUserId, occurrenceDate } },
+    select: {
+      role: true,
+      user: { select: { name: true, email: true } },
+      contributionEvent: { select: { ledgerEntries: { select: { id: true, status: true, hours: true } } } },
+    },
+  });
+  if (!attendance || attendance.role !== AttendanceRole.attendee) {
+    throw new AttendanceError(404, "This member has no attendance credit for this session.");
+  }
+  const entry = attendance.contributionEvent?.ledgerEntries.find((row) => row.status === LedgerStatus.confirmed);
+  if (!entry) throw new AttendanceError(409, "This member's attendance credit was already removed.");
+
+  await db.$transaction(async (tx) => {
+    await tx.contributionLedger.update({
+      where: { id: entry.id },
+      data: {
+        status: LedgerStatus.rejected,
+        reason: REMOVED_REASON,
+        resolvedByUserId: actingUser.id,
+        resolvedAt: new Date(),
+      },
+    });
+    if (actingUser.role === Role.admin && actingUser.id !== event.hostId) {
+      await recordAdminAction(
+        {
+          actorId: actingUser.id,
+          action: "ledger.rejected",
+          entityType: "ContributionLedger",
+          entityId: entry.id,
+          metadata: {
+            targetUserId,
+            targetUserName: attendance.user.name ?? attendance.user.email,
+            hours: entry.hours.toNumber(),
+            activity: "Event attendance",
+            reason: REMOVED_REASON,
+            itemTitle: event.title,
+            itemHref: `/calendar/${event.id}`,
+          },
+        },
+        tx,
+      );
+    }
+  });
+}
+
+/**
+ * Credits every member who was in a Nasiha Conference session for at least
+ * MIN_ATTENDANCE_MINUTES — no host confirmation needed, since the meeting's
+ * own presence data is the ground truth (the host can still remove a credit
+ * from the checklist). Skips the host (their hours go through the admin
+ * queue), anyone already recorded for the session (credited, or credited and
+ * removed), and sessions that haven't started yet (an early test join).
+ * Idempotent: safe to run on every room_finished and from the backfill
+ * script. Returns how many members were credited.
+ */
+export async function autoCreditMeetingAttendance(eventId: string, occurrenceDate: Date): Promise<number> {
+  if (occurrenceDate >= new Date()) return 0;
+
+  const event = await db.event.findUnique({
+    where: { id: eventId },
+    select: { id: true, title: true, hostId: true, livekitRoomName: true, cancelledAt: true },
+  });
+  if (!event?.livekitRoomName || event.cancelledAt) return 0;
+
+  const presence = await getPresenceMinutes(eventId, occurrenceDate);
+  const eligibleIds = Array.from(presence.minutesByUser.entries())
+    .filter(([userId, minutes]) => userId !== event.hostId && minutes >= MIN_ATTENDANCE_MINUTES)
+    .map(([userId]) => userId);
+  if (eligibleIds.length === 0) return 0;
+
+  const alreadyRecorded = await db.attendance.findMany({
+    where: { eventId, occurrenceDate, userId: { in: eligibleIds } },
+    select: { userId: true },
+  });
+  const recordedIds = new Set(alreadyRecorded.map((row) => row.userId));
+  const toCredit = eligibleIds.filter((userId) => !recordedIds.has(userId));
+  if (toCredit.length === 0) return 0;
+
+  const rule = await getAttendeeCreditRule();
+  if (!rule) {
+    console.error(`[attendance] can't auto-credit event ${eventId}: the attendee earn rate isn't configured`);
+    return 0;
+  }
+
+  let credited = 0;
+  for (const userId of toCredit) {
+    try {
+      await db.$transaction((tx) => postAttendeeCredit(tx, event, rule, userId, occurrenceDate));
+      credited += 1;
+    } catch (error) {
+      // A concurrent pass (redelivered webhook, host clicking at the same
+      // moment) already recorded this member — the unique key held.
+      if (isUniqueViolation(error)) continue;
+      throw error;
+    }
+  }
+  return credited;
+}
+
+/**
+ * room_finished hook: auto-credits every recent session of the event that
+ * owns this room (a 1:1 meeting request's room is skipped). Bounded to
+ * sessions with a join in the last two days — the room that just closed
+ * can only have been holding a recent one.
+ */
+export async function autoCreditFinishedRoom(roomName: string): Promise<number> {
+  const event = await db.event.findFirst({ where: { livekitRoomName: roomName }, select: { id: true } });
+  if (!event) return 0;
+
+  const sessions = await db.meetingPresence.findMany({
+    where: { eventId: event.id, joinedAt: { gte: new Date(Date.now() - 2 * 24 * 60 * 60 * 1000) } },
+    distinct: ["occurrenceDate"],
+    select: { occurrenceDate: true },
+  });
+
+  let credited = 0;
+  for (const session of sessions) {
+    credited += await autoCreditMeetingAttendance(event.id, session.occurrenceDate);
+  }
+  return credited;
+}
+
+function isUniqueViolation(error: unknown): boolean {
+  return typeof error === "object" && error !== null && "code" in error && (error as { code?: string }).code === "P2002";
 }

@@ -2,6 +2,7 @@ import { EgressStatus, TrackSource } from "livekit-server-sdk";
 import { NextResponse, type NextRequest } from "next/server";
 import { resetMeetingOnRoomEmpty, verifyLiveKitWebhook } from "@/lib/livekit";
 import { syncRecordingLayout } from "@/lib/livekit-egress";
+import { autoCreditFinishedRoom } from "@/lib/attendance-server";
 import { closeOpenPresences, recordParticipantJoined, recordParticipantLeft } from "@/lib/meeting-presence-server";
 import {
   attachLiveKitEventRecordingSegment,
@@ -60,6 +61,16 @@ export async function POST(request: NextRequest) {
     await closeOpenPresences(event.room.name, eventAt).catch((error) => {
       console.error("[livekit] Failed to close open meeting presences", error);
     });
+    // Everyone who stayed 5+ minutes earns their attendance Knowledge Hours
+    // now — the host no longer has to confirm each one (they can still
+    // remove a credit from the event's attendance checklist).
+    await autoCreditFinishedRoom(event.room.name)
+      .then((credited) => {
+        if (credited > 0) console.log(`[livekit] auto-credited ${credited} attendee(s) for room ${event.room?.name}`);
+      })
+      .catch((error) => {
+        console.error("[livekit] Failed to auto-credit meeting attendance", error);
+      });
     await resetMeetingOnRoomEmpty(event.room.name);
     await finalizeEventChatTranscript(event.room.name).catch((error) => {
       console.error("[livekit] Failed to finalize chat transcript", error);
