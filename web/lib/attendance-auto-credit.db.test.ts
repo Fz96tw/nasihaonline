@@ -198,11 +198,29 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
 
     const met = await events.getPeopleYouMetAtEvent(session, stayer);
     assert.deepEqual(
-      met?.map((m) => m.name).sort(),
+      met?.members.map((m) => m.name).sort(),
       ["Cody CoHost", "Dee DropIn", "Hana Host", "Rae Rejoiner"],
     );
     // An RSVP without joining doesn't make you a participant.
     assert.equal(await events.getPeopleYouMetAtEvent(session, noShow), null);
+  });
+
+  it("'People you met here' also lists external guests who joined, with their email", async () => {
+    const events = await import("@/lib/events-server");
+    const joined = new Date(startsAt.getTime() + 5 * 60_000);
+    await db.eventRegistration.createMany({
+      data: [
+        { eventId, email: "gina@example.com", name: "Gina Guest", source: "invited", joinedAt: joined },
+        { eventId, email: "never@example.com", name: "Never Opened", source: "invited" },
+        { eventId, email: "gone@example.com", name: "Revoked Guest", source: "invited", joinedAt: joined, revokedAt: joined },
+      ],
+    });
+    const session = { seriesId: eventId, hostId: host.id, startsAt, livekitRoomName: roomName };
+    const met = await events.getPeopleYouMetAtEvent(session, stayer);
+    assert.deepEqual(
+      met?.guests.map(({ name, email }) => ({ name, email })),
+      [{ name: "Gina Guest", email: "gina@example.com" }],
+    );
   });
 
   it("only the host, a co-host or an admin can remove — and a co-host never their own", async () => {

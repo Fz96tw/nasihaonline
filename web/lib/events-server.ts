@@ -1,5 +1,5 @@
 import "server-only";
-import { getPresenceMinutes } from "@/lib/meeting-presence-server";
+import { getPresenceMinutes, occurrenceStartAt } from "@/lib/meeting-presence-server";
 import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { INBOX_TIERS, type DirectoryMember } from "@/lib/members";
@@ -5420,10 +5420,12 @@ export async function resetEventMeeting(eventId: string, actingUser: UserModel):
  * suspended), so members who hid themselves never appear, and the viewer is
  * excluded.
  */
+export type EventGuestMet = { id: string; name: string | null; email: string };
+
 export async function getPeopleYouMetAtEvent(
   event: { seriesId: string; hostId: string; startsAt: Date | string; livekitRoomName?: string | null },
   viewer: { id: string; tier: UserModel["tier"] },
-): Promise<DirectoryMember[] | null> {
+): Promise<{ members: DirectoryMember[]; guests: EventGuestMet[] } | null> {
   const occurrenceDate = new Date(event.startsAt);
   if (occurrenceDate >= new Date()) return null;
   if (!viewer.tier || !INBOX_TIERS.includes(viewer.tier)) return null;
@@ -5451,6 +5453,49 @@ export async function getPeopleYouMetAtEvent(
   if (!participants.has(viewer.id)) return null;
 
   participants.delete(viewer.id);
-  const members = await getDirectoryMembersByIds(Array.from(participants));
-  return Array.from(members.values()).sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+  const [members, guests] = await Promise.all([
+    getDirectoryMembersByIds(Array.from(participants)),
+    getEventGuestsMet(event.seriesId, occurrenceDate),
+  ]);
+  return {
+    members: Array.from(members.values()).sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")),
+    guests,
+  };
+}
+
+/**
+ * External (email) guests who came to this session, shown in full (name and
+ * email) to the other participants — a deliberate product decision: guests
+ * have no Directory profile or Inbox, so their email is the only way to
+ * follow up. A guest counts once they actually opened the meeting
+ * (joinedAt), weren't revoked, and — a link guest on a private event — were
+ * let in by the host. Guests aren't in LiveKit presence (anonymous
+ * identities) and joinedAt is only the *first* join, so on a recurring
+ * series a guest is attributed to the session that first join falls in.
+ */
+async function getEventGuestsMet(seriesId: string, occurrenceDate: Date): Promise<EventGuestMet[]> {
+  const [event, registrations] = await Promise.all([
+    db.event.findUnique({
+      where: { id: seriesId },
+      select: {
+        startsAt: true,
+        endsAt: true,
+        visibility: true,
+        recurrence: { select: { frequency: true, interval: true, byWeekday: true, until: true } },
+      },
+    }),
+    db.eventRegistration.findMany({
+      where: { eventId: seriesId, joinedAt: { not: null }, revokedAt: null },
+      select: { id: true, name: true, email: true, source: true, approvedAt: true, joinedAt: true },
+    }),
+  ]);
+  if (!event) return [];
+  return registrations
+    .filter(
+      (guest) =>
+        !(event.visibility === EventVisibility.invited && guest.source === EventRegistrationSource.link && !guest.approvedAt),
+    )
+    .filter((guest) => occurrenceStartAt(event, guest.joinedAt as Date).getTime() === occurrenceDate.getTime())
+    .map(({ id, name, email }) => ({ id, name, email }))
+    .sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
 }
