@@ -3,6 +3,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { memberLocation } from "@/lib/cities";
 import type { DirectoryMember } from "@/lib/members";
 import type { EventGuestMet } from "@/lib/events-server";
+import { GuestHelloButton } from "@/components/calendar/guest-hello-button";
 
 const MAX_SHOWN = 12;
 
@@ -16,10 +17,24 @@ const CARD_CLASS = "flex min-w-0 items-center gap-3 rounded-[10px] border p-3";
  * getPeopleYouMetAtEvent for who qualifies and the privacy gate), each
  * linking to their profile, then the external (email) guests who came, by
  * name only (no profile to link to, and their email stays private to the
- * host). Renders nothing when there's
+ * host), each with a "Say hello" that NASIHA emails on the member's behalf
+ * (GuestHelloButton). Renders nothing when there's
  * nobody to show.
  */
-export function PeopleYouMet({ members, guests }: { members: DirectoryMember[]; guests: EventGuestMet[] }) {
+export function PeopleYouMet({
+  members,
+  guests,
+  eventId,
+  occurrence,
+  viewerEmail,
+}: {
+  members: DirectoryMember[];
+  guests: EventGuestMet[];
+  eventId: string;
+  /** The session's start (ISO) — which occurrence a "Say hello" is about. */
+  occurrence: string;
+  viewerEmail: string;
+}) {
   if (members.length === 0 && guests.length === 0) return null;
 
   const shown = members.slice(0, MAX_SHOWN);
@@ -72,7 +87,15 @@ export function PeopleYouMet({ members, guests }: { members: DirectoryMember[]; 
             {guests.map((guest) => (
               <li key={guest.id} className={CARD_CLASS}>
                 <Avatar name={guest.name ?? "Guest"} size="sm" className="shrink-0" />
-                <div className="min-w-0 truncate text-sm font-semibold">{guest.name ?? "Guest"}</div>
+                <div className="min-w-0 flex-1 truncate text-sm font-semibold">{guest.name ?? "Guest"}</div>
+                <GuestHelloButton
+                  eventId={eventId}
+                  occurrence={occurrence}
+                  guestId={guest.id}
+                  guestName={guest.name ?? "this guest"}
+                  senderEmail={viewerEmail}
+                  initiallySent={guest.helloSent}
+                />
               </li>
             ))}
           </ul>

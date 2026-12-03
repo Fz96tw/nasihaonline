@@ -184,7 +184,15 @@ export default async function EventDetailPage({
         highlightQuery={q}
       />
 
-      {peopleYouMet && <PeopleYouMet members={peopleYouMet.members} guests={peopleYouMet.guests} />}
+      {peopleYouMet && (
+        <PeopleYouMet
+          members={peopleYouMet.members}
+          guests={peopleYouMet.guests}
+          eventId={event.seriesId}
+          occurrence={new Date(event.startsAt).toISOString()}
+          viewerEmail={user.email}
+        />
+      )}
 
       {!event.forumThreadId && (
         <div className="border-t pt-8">

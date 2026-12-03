@@ -87,6 +87,7 @@ model User {
   eventRsvps                      RSVP[]                       @relation("EventRsvp")
   eventAttendances                Attendance[]                 @relation("EventAttendance")
   meetingPresences                MeetingPresence[]            @relation("MeetingPresence")
+  guestHellosSent                 GuestHelloMessage[]
   eventInvitations                EventInvitee[]               @relation("EventInvitee")
   // Recording Access initiative — members the host has designated as
   // co-host, able to start/stop recording and manage further co-hosts.
@@ -1804,6 +1805,7 @@ model EventRegistration {
   revokedAt        DateTime?
   createdAt        DateTime                @default(now())
   meetingPresences GuestMeetingPresence[]
+  hellos           GuestHelloMessage[]
 
   @@unique([eventId, email])
   @@index([email])
@@ -1887,6 +1889,26 @@ model GuestMeetingPresence {
 
   @@index([eventId, occurrenceDate])
   @@map("guest_meeting_presences")
+}
+
+// "Say hello" from People you met here: a member emailing a guest they met
+// in a session (lib/guest-hello-server.ts). The email goes out from NASIHA
+// with Reply-To set to the member, so the guest's reply reaches them
+// directly. One per member per guest — a record of what was sent, and the
+// guard against repeat messages.
+model GuestHelloMessage {
+  id             String            @id @default(cuid())
+  senderId       String
+  sender         User              @relation(fields: [senderId], references: [id], onDelete: Cascade)
+  registrationId String
+  registration   EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  occurrenceDate DateTime
+  message        String
+  sentAt         DateTime          @default(now())
+
+  @@unique([senderId, registrationId])
+  @@index([registrationId])
+  @@map("guest_hello_messages")
 }
 
 // Phase 5 data model — Knowledge Library & Forums (PRD §4.9/§4.13). Blog

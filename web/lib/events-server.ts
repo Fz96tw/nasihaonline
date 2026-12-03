@@ -5420,7 +5420,8 @@ export async function resetEventMeeting(eventId: string, actingUser: UserModel):
  * suspended), so members who hid themselves never appear, and the viewer is
  * excluded.
  */
-export type EventGuestMet = { id: string; name: string | null };
+/** `helloSent`: the viewer already used "Say hello" on this guest (one per member per guest). */
+export type EventGuestMet = { id: string; name: string | null; helloSent: boolean };
 
 export async function getPeopleYouMetAtEvent(
   event: { seriesId: string; hostId: string; startsAt: Date | string; livekitRoomName?: string | null },
@@ -5455,7 +5456,7 @@ export async function getPeopleYouMetAtEvent(
   participants.delete(viewer.id);
   const [members, guests] = await Promise.all([
     getDirectoryMembersByIds(Array.from(participants)),
-    getEventGuestsMet(event.seriesId, occurrenceDate),
+    getEventGuestsMet(event.seriesId, occurrenceDate, viewer.id),
   ]);
   return {
     members: Array.from(members.values()).sort((a, b) => (a.name ?? "").localeCompare(b.name ?? "")),
@@ -5472,10 +5473,12 @@ export async function getPeopleYouMetAtEvent(
  * event, or a session before guest tracking existed, has none. A guest the
  * host later revoked is left out.
  */
-async function getEventGuestsMet(seriesId: string, occurrenceDate: Date): Promise<EventGuestMet[]> {
+async function getEventGuestsMet(seriesId: string, occurrenceDate: Date, viewerId: string): Promise<EventGuestMet[]> {
   const registrations = await db.eventRegistration.findMany({
     where: { eventId: seriesId, revokedAt: null, meetingPresences: { some: { occurrenceDate } } },
-    select: { id: true, name: true },
+    select: { id: true, name: true, hellos: { where: { senderId: viewerId }, select: { id: true } } },
   });
-  return registrations.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
+  return registrations
+    .map(({ id, name, hellos }) => ({ id, name, helloSent: hellos.length > 0 }))
+    .sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }

@@ -1270,3 +1270,65 @@ export async function sendMeetingIntegrationAlertEmail(
     console.error("[email] Failed to send meeting integration alert email", error);
   }
 }
+
+/**
+ * "Say hello" from People you met here (lib/guest-hello-server.ts): a member
+ * writing to a guest they met in a session. Sent from NASIHA with the member
+ * as `replyTo` (and BCC'd a copy), so the guest's reply goes straight to the
+ * member — the compose dialog tells the member their address will be
+ * visible to the guest this way. The guest's address is never shown to the
+ * member. `message` is the member's free text and is escaped.
+ */
+export async function sendGuestHelloEmail(params: {
+  to: string;
+  guestName: string | null;
+  senderName: string;
+  senderEmail: string;
+  eventTitle: string;
+  message: string;
+  /** The guest's /join?gi= link — null when they're already a member or applicant. */
+  joinInviteUrl: string | null;
+}): Promise<SendResult> {
+  const { to, guestName, senderName, senderEmail, eventTitle, message, joinInviteUrl } = params;
+  if (!resend) {
+    const error = "RESEND_API_KEY not set";
+    console.warn(`[email] ${error} — skipping guest hello email to ${to}`);
+    return { ok: false, error };
+  }
+
+  const greeting = guestName ? `Hi ${guestName},` : "Hi,";
+  const joinText = joinInviteUrl
+    ? `\n\nNASIHA is a member-driven community for sharing knowledge and peer feedback. If you'd like to join, you can apply here:\n${joinInviteUrl}`
+    : "";
+  const joinHtml = joinInviteUrl
+    ? `<p>NASIHA is a member-driven community for sharing knowledge and peer feedback. If you'd like to join, <a href="${joinInviteUrl}">apply here</a>.</p>`
+    : "";
+  const safeSender = escapeHtml(senderName);
+
+  try {
+    const { error } = await sendEmail({
+      from: FROM_EMAIL,
+      to,
+      bcc: senderEmail,
+      replyTo: senderEmail,
+      subject: `${senderName} said hello after "${eventTitle}"`,
+      text: `${greeting}\n\n${senderName} met you at "${eventTitle}", a NASIHA community event, and wrote:\n\n"${message}"\n\nJust reply to this email to answer ${senderName} directly.${joinText}\n\n— The NASIHA Team`,
+      html: `<div>
+        <p>${escapeHtml(greeting)}</p>
+        <p>${safeSender} met you at <strong>${escapeHtml(eventTitle)}</strong>, a NASIHA community event, and wrote:</p>
+        <blockquote style="margin:16px 0;padding:8px 16px;border-left:3px solid #d4d4d8;color:#3f3f46;white-space:pre-wrap">${escapeHtml(message)}</blockquote>
+        <p>Just reply to this email to answer ${safeSender} directly.</p>
+        ${joinHtml}
+        <p>— The NASIHA Team</p>
+      </div>`,
+    });
+    if (error) {
+      console.error("[email] Failed to send guest hello email", error);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (error) {
+    console.error("[email] Failed to send guest hello email", error);
+    return { ok: false, error: error instanceof Error ? error.message : String(error) };
+  }
+}

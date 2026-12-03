@@ -236,8 +236,37 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     const met = await events.getPeopleYouMetAtEvent(session, stayer);
     assert.deepEqual(
       met?.guests,
-      [{ id: gina.id, name: "Gina Guest" }],
+      [{ id: gina.id, name: "Gina Guest", helloSent: false }],
     );
+  });
+
+  it("'Say hello' only reaches a guest from a session the sender took part in, and rolls back a failed send", async () => {
+    const { sendGuestHello } = await import("@/lib/guest-hello-server");
+    const gina = await db.eventRegistration.findFirstOrThrow({ where: { eventId, email: "gina@example.com" } });
+    const pageOnly = await db.eventRegistration.findFirstOrThrow({ where: { eventId, email: "pageonly@example.com" } });
+    const noShow = await db.user.findFirstOrThrow({ where: { name: "Nora NoShow" } });
+    const hello = (sender: typeof stayer, registrationId: string) =>
+      sendGuestHello({ eventId, occurrenceStartsAt: startsAt, registrationId, message: "Great to meet you!", sender });
+
+    // A guest who never entered the room, or a sender who never did.
+    await assert.rejects(hello(stayer, pageOnly.id), { status: 403 });
+    await assert.rejects(hello(noShow, gina.id), { status: 403 });
+    // Eligible, and with no RESEND_API_KEY the send fails: the one-per-guest
+    // record is rolled back so the member can retry. Skipped when a key is
+    // configured — an eligible hello would really email someone.
+    if (!process.env.RESEND_API_KEY) {
+      await assert.rejects(hello(stayer, gina.id), { status: 502 });
+      assert.equal(await db.guestHelloMessage.count({ where: { registrationId: gina.id } }), 0);
+    }
+
+    // Once a hello is on record, a second one is refused and the list shows it as sent.
+    await db.guestHelloMessage.create({
+      data: { senderId: stayer.id, registrationId: gina.id, occurrenceDate: startsAt, message: "earlier" },
+    });
+    await assert.rejects(hello(stayer, gina.id), { status: 409 });
+    const events = await import("@/lib/events-server");
+    const met = await events.getPeopleYouMetAtEvent({ seriesId: eventId, hostId: host.id, startsAt, livekitRoomName: roomName }, stayer);
+    assert.equal(met?.guests.find((guest) => guest.id === gina.id)?.helloSent, true);
   });
 
   it("only the host, a co-host or an admin can remove — and a co-host never their own", async () => {
