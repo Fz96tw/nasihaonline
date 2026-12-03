@@ -361,20 +361,26 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
   const banner = event.imageUrl;
   const tooltipId = useId();
   const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const chipRef = useRef<HTMLAnchorElement>(null);
   const show = (target: HTMLElement) => setAnchor(target.getBoundingClientRect());
   const hide = () => setAnchor(null);
 
-  // The tooltip is pinned to where the chip was when it opened, so any scroll
-  // (the row's or the page's) closes it rather than leaving it adrift; Escape
-  // closes it too.
+  // The tooltip is pinned to where the chip was when it opened, so a scroll
+  // that moves the chip (the row's or the page's) closes it rather than
+  // leaving it adrift. Scrolls elsewhere — e.g. the auto-sliding "From the
+  // web" carousel — leave it open. Escape closes it too.
   useEffect(() => {
     if (!anchor) return;
     const close = () => setAnchor(null);
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (target === document || (target instanceof Node && target.contains(chipRef.current))) close();
+    };
     const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("scroll", close, true);
+    window.addEventListener("scroll", onScroll, true);
     window.addEventListener("keydown", onKey);
     return () => {
-      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("scroll", onScroll, true);
       window.removeEventListener("keydown", onKey);
     };
   }, [anchor]);
@@ -386,6 +392,7 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
       data-later={later ? "" : undefined}
     >
       <Link
+        ref={chipRef}
         href={event.href}
         aria-describedby={anchor ? tooltipId : undefined}
         onMouseEnter={(e) => show(e.currentTarget)}
