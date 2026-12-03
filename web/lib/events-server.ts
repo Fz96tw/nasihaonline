@@ -5420,7 +5420,7 @@ export async function resetEventMeeting(eventId: string, actingUser: UserModel):
  * suspended), so members who hid themselves never appear, and the viewer is
  * excluded.
  */
-export type EventGuestMet = { id: string; name: string | null; email: string };
+export type EventGuestMet = { id: string; name: string | null };
 
 export async function getPeopleYouMetAtEvent(
   event: { seriesId: string; hostId: string; startsAt: Date | string; livekitRoomName?: string | null },
@@ -5464,10 +5464,9 @@ export async function getPeopleYouMetAtEvent(
 }
 
 /**
- * External (email) guests who were actually in this session's meeting, shown
- * in full (name and email) to the other participants — a deliberate product
- * decision: guests have no Directory profile or Inbox, so their email is the
- * only way to follow up. Comes from LiveKit presence (GuestMeetingPresence),
+ * External (email) guests who were actually in this session's meeting, by
+ * name only — a guest's email was given to the host, not to the other
+ * attendees, so it's never selected here (it never reaches the page). Comes from LiveKit presence (GuestMeetingPresence),
  * not EventRegistration.joinedAt, which is set the moment a guest opens the
  * event page — often right after registering, days before. A Meet/in-person
  * event, or a session before guest tracking existed, has none. A guest the
@@ -5476,7 +5475,7 @@ export async function getPeopleYouMetAtEvent(
 async function getEventGuestsMet(seriesId: string, occurrenceDate: Date): Promise<EventGuestMet[]> {
   const registrations = await db.eventRegistration.findMany({
     where: { eventId: seriesId, revokedAt: null, meetingPresences: { some: { occurrenceDate } } },
-    select: { id: true, name: true, email: true },
+    select: { id: true, name: true },
   });
-  return registrations.sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
+  return registrations.sort((a, b) => (a.name ?? "").localeCompare(b.name ?? ""));
 }

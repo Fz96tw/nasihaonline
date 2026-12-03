@@ -14,8 +14,9 @@ const CARD_CLASS = "flex min-w-0 items-center gap-3 rounded-[10px] border p-3";
 /**
  * Post-event list of the other members who took part (see
  * getPeopleYouMetAtEvent for who qualifies and the privacy gate), each
- * linking to their profile, then the external (email) guests who came, with
- * their email — guests have no profile or Inbox. Renders nothing when there's
+ * linking to their profile, then the external (email) guests who came, by
+ * name only (no profile to link to, and their email stays private to the
+ * host). Renders nothing when there's
  * nobody to show.
  */
 export function PeopleYouMet({ members, guests }: { members: DirectoryMember[]; guests: EventGuestMet[] }) {
@@ -70,16 +71,8 @@ export function PeopleYouMet({ members, guests }: { members: DirectoryMember[]; 
           <ul className="grid grid-cols-1 gap-3 sm:grid-cols-2">
             {guests.map((guest) => (
               <li key={guest.id} className={CARD_CLASS}>
-                <Avatar name={guest.name ?? guest.email} size="sm" className="shrink-0" />
-                <div className="min-w-0">
-                  <div className="truncate text-sm font-semibold">{guest.name ?? "Guest"}</div>
-                  <a
-                    href={`mailto:${guest.email}`}
-                    className="block truncate text-xs text-primary hover:underline"
-                  >
-                    {guest.email}
-                  </a>
-                </div>
+                <Avatar name={guest.name ?? "Guest"} size="sm" className="shrink-0" />
+                <div className="min-w-0 truncate text-sm font-semibold">{guest.name ?? "Guest"}</div>
               </li>
             ))}
           </ul>

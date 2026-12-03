@@ -205,7 +205,7 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     assert.equal(await events.getPeopleYouMetAtEvent(session, noShow), null);
   });
 
-  it("'People you met here' lists only guests who were in the meeting, with their email", async () => {
+  it("'People you met here' lists only guests who were in the meeting, by name only", async () => {
     const events = await import("@/lib/events-server");
     const presence = await import("@/lib/meeting-presence-server");
     const { guestIdentity } = await import("@/lib/meeting-presence");
@@ -235,8 +235,8 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     const session = { seriesId: eventId, hostId: host.id, startsAt, livekitRoomName: roomName };
     const met = await events.getPeopleYouMetAtEvent(session, stayer);
     assert.deepEqual(
-      met?.guests.map(({ name, email }) => ({ name, email })),
-      [{ name: "Gina Guest", email: "gina@example.com" }],
+      met?.guests,
+      [{ id: gina.id, name: "Gina Guest" }],
     );
   });
 
