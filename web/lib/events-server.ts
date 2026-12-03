@@ -634,10 +634,13 @@ export async function getWeekStripEvents(userId: string, communityIds?: string[]
     select: {
       id: true,
       title: true,
+      subtitle: true,
       startsAt: true,
       endsAt: true,
       meetingEndedAt: true,
       heroImageUrl: true,
+      host: { select: { name: true } },
+      coHosts: { select: { user: { select: { name: true, suspended: true } } }, orderBy: { createdAt: "asc" } },
       recurrence: { select: RECURRENCE_SELECT },
     },
     orderBy: { startsAt: "asc" },
@@ -660,6 +663,11 @@ export async function getWeekStripEvents(userId: string, communityIds?: string[]
       id: event.occurrenceId,
       seriesId: event.id,
       title: event.title,
+      subtitle: event.subtitle,
+      hostName: event.host.name,
+      coHostNames: event.coHosts
+        .filter((coHost) => !coHost.user.suspended && coHost.user.name)
+        .map((coHost) => coHost.user.name as string),
       startsAt: event.occurrenceStart.toISOString(),
       endsAt: event.occurrenceEnd?.toISOString() ?? null,
       imageUrl: getEventHeroImageUrl(event.heroImageUrl),

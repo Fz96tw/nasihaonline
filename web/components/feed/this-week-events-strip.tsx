@@ -2,8 +2,8 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { flushSync } from "react-dom";
+import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
+import { createPortal, flushSync } from "react-dom";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { WeekStripEvent } from "@/lib/events";
 import { useHasMounted } from "@/lib/use-has-mounted";
@@ -359,6 +359,25 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
   const badgeLabel = later ? start.toLocaleDateString(undefined, { month: "short" }) : weekday;
   const time = start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const banner = event.imageUrl;
+  const tooltipId = useId();
+  const [anchor, setAnchor] = useState<DOMRect | null>(null);
+  const show = (target: HTMLElement) => setAnchor(target.getBoundingClientRect());
+  const hide = () => setAnchor(null);
+
+  // The tooltip is pinned to where the chip was when it opened, so any scroll
+  // (the row's or the page's) closes it rather than leaving it adrift; Escape
+  // closes it too.
+  useEffect(() => {
+    if (!anchor) return;
+    const close = () => setAnchor(null);
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
+    window.addEventListener("scroll", close, true);
+    window.addEventListener("keydown", onKey);
+    return () => {
+      window.removeEventListener("scroll", close, true);
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [anchor]);
 
   return (
     <li
@@ -368,6 +387,11 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
     >
       <Link
         href={event.href}
+        aria-describedby={anchor ? tooltipId : undefined}
+        onMouseEnter={(e) => show(e.currentTarget)}
+        onMouseLeave={hide}
+        onFocus={(e) => show(e.currentTarget)}
+        onBlur={hide}
         className={cn(
           "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 transition-colors",
           banner ? "border-transparent text-white" : "hover:bg-accent/50",
@@ -384,7 +408,7 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
               className={cn("object-cover transition-transform duration-300 group-hover:scale-105", over && "grayscale")}
             />
             <span
-              className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/65 to-black/35 transition-colors group-hover:from-black/75"
+              className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/5 transition-colors group-hover:from-black/55"
               aria-hidden="true"
             />
           </>
@@ -411,7 +435,12 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
           <span className="sr-only">
             {start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })},{" "}
           </span>
-          <span className={cn("flex items-center gap-1 text-xs", banner ? "text-white/85" : "text-muted-foreground")}>
+          <span
+            className={cn(
+              "flex items-center gap-1 text-xs",
+              banner ? "text-white/90 [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]" : "text-muted-foreground",
+            )}
+          >
             {over ? (
               <>
                 <Check className="h-3 w-3" aria-hidden="true" />
@@ -429,13 +458,63 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
             )}
           </span>
           <span
-            className={cn("block truncate text-sm font-medium", banner && "[text-shadow:0_1px_2px_rgba(0,0,0,0.6)]")}
-            title={event.title}
+            className={cn("block truncate text-sm font-medium", banner && "[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]")}
           >
             {event.title}
           </span>
         </span>
       </Link>
+      {anchor && createPortal(<ChipTooltip id={tooltipId} event={event} anchor={anchor} />, document.body)}
     </li>
+  );
+}
+
+const TOOLTIP_WIDTH = 280;
+const TOOLTIP_GAP = 6;
+/** Rough height used only to decide whether it fits below the chip. */
+const TOOLTIP_EST_HEIGHT = 150;
+
+/**
+ * A chip's hover/focus details: full date and time, title, subtitle, host and
+ * co-hosts. Portalled to <body> with fixed positioning because the row is an
+ * overflow-x scroller that would clip anything hanging below it. Opens below
+ * the chip, or above when there isn't room, clamped to the viewport's sides.
+ */
+function ChipTooltip({ id, event, anchor }: { id: string; event: WeekStripEvent; anchor: DOMRect }) {
+  const start = new Date(event.startsAt);
+  const when = `${start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · ${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
+  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - TOOLTIP_WIDTH - 8));
+  const below = anchor.bottom + TOOLTIP_GAP + TOOLTIP_EST_HEIGHT <= window.innerHeight;
+  const position = below
+    ? { top: anchor.bottom + TOOLTIP_GAP }
+    : { bottom: window.innerHeight - anchor.top + TOOLTIP_GAP };
+
+  return (
+    <div
+      id={id}
+      role="tooltip"
+      style={{ left, width: TOOLTIP_WIDTH, maxWidth: "calc(100vw - 16px)", ...position }}
+      className="pointer-events-none fixed z-50 rounded-md border bg-popover px-3 py-2 text-popover-foreground shadow-md motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95"
+    >
+      <p className="text-xs text-muted-foreground">{when}</p>
+      <p className="mt-0.5 text-sm font-semibold leading-snug">{event.title}</p>
+      {event.subtitle && <p className="text-xs leading-snug text-muted-foreground">{event.subtitle}</p>}
+      {(event.hostName || event.coHostNames.length > 0) && (
+        <dl className="mt-1.5 space-y-0.5 border-t pt-1.5 text-xs">
+          {event.hostName && (
+            <div className="flex gap-1">
+              <dt className="text-muted-foreground">Host:</dt>
+              <dd className="font-medium">{event.hostName}</dd>
+            </div>
+          )}
+          {event.coHostNames.length > 0 && (
+            <div className="flex gap-1">
+              <dt className="shrink-0 text-muted-foreground">{event.coHostNames.length > 1 ? "Co-hosts:" : "Co-host:"}</dt>
+              <dd className="font-medium">{event.coHostNames.join(", ")}</dd>
+            </div>
+          )}
+        </dl>
+      )}
+    </div>
   );
 }

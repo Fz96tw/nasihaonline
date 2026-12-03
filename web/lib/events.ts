@@ -339,6 +339,10 @@ export type WeekStripEvent = {
   /** The event (series) id — the strip's "Upcoming" tail keeps one occurrence per series. */
   seriesId: string;
   title: string;
+  /** Shown, with the host and co-hosts, in the chip's hover/focus tooltip. */
+  subtitle: string | null;
+  hostName: string | null;
+  coHostNames: string[];
   startsAt: string;
   endsAt: string | null;
   /** A LiveKit meeting for this occurrence was already closed — it counts as over even if its scheduled end hasn't passed. */
