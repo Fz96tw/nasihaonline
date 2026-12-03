@@ -571,22 +571,28 @@ export async function getEventsForViewer(
     }));
 }
 
-/** How far either side of now What's New's "This week" strip fetches — wider than a week so any viewer timezone's Monday–Sunday is covered; the client trims to the exact week. */
+/** How far either side of now What's New's events strip fetches every occurrence — wider than a week so any viewer timezone's Monday–Sunday is covered; the client trims to the exact week. */
 const WEEK_STRIP_WINDOW_MS = 8 * 24 * 60 * 60_000;
+/** How far ahead the strip's "Upcoming" tail (after this week) reaches. */
+const WEEK_STRIP_UPCOMING_MS = 60 * 24 * 60 * 60_000;
 
 /**
- * What's New's "This week" strip: every published, non-cancelled event
- * occurrence this member can see within WEEK_STRIP_WINDOW_MS of now, earliest
- * first, including ones already over (the strip shows them as done). Same
- * visibility rule as getEventsForViewer — a community event the member's
- * communities allow, or one they host, co-host, are invited to, or RSVP'd
- * going to — plus the feed's "Show only my communities" narrowing via
- * `communityIds` (an RSVP'd-going event always stays, same as /events).
+ * What's New's events strip: every published, non-cancelled event occurrence
+ * this member can see within WEEK_STRIP_WINDOW_MS of now, earliest first,
+ * including ones already over (the strip shows them as done) — then, out to
+ * WEEK_STRIP_UPCOMING_MS ahead, the strip's "Upcoming" tail, where a
+ * recurring series contributes only its next occurrence so a daily series
+ * can't flood it. Same visibility rule as getEventsForViewer — a community
+ * event the member's communities allow, or one they host, co-host, are
+ * invited to, or RSVP'd going to — plus the feed's "Show only my
+ * communities" narrowing via `communityIds` (an RSVP'd-going event always
+ * stays, same as /events).
  */
 export async function getWeekStripEvents(userId: string, communityIds?: string[]): Promise<WeekStripEvent[]> {
   const now = new Date();
   const rangeStart = new Date(now.getTime() - WEEK_STRIP_WINDOW_MS);
-  const rangeEnd = new Date(now.getTime() + WEEK_STRIP_WINDOW_MS);
+  const weekRangeEnd = new Date(now.getTime() + WEEK_STRIP_WINDOW_MS);
+  const rangeEnd = new Date(now.getTime() + WEEK_STRIP_UPCOMING_MS);
   const member = await getMemberCommunityContext(userId);
   const events = await db.event.findMany({
     where: {
@@ -638,12 +644,21 @@ export async function getWeekStripEvents(userId: string, communityIds?: string[]
     take: 200,
   });
 
+  const seenUpcomingSeries = new Set<string>();
   return events
     .flatMap((event) => expandEventForListing(event, rangeStart, rangeEnd))
     .filter((event) => event.occurrenceStart >= rangeStart && event.occurrenceStart <= rangeEnd)
     .sort((a, b) => a.occurrenceStart.getTime() - b.occurrenceStart.getTime())
+    .filter((event) => {
+      // Past the week window, one (the next) occurrence per series.
+      if (event.occurrenceStart <= weekRangeEnd) return true;
+      if (seenUpcomingSeries.has(event.id)) return false;
+      seenUpcomingSeries.add(event.id);
+      return true;
+    })
     .map((event) => ({
       id: event.occurrenceId,
+      seriesId: event.id,
       title: event.title,
       startsAt: event.occurrenceStart.toISOString(),
       endsAt: event.occurrenceEnd?.toISOString() ?? null,

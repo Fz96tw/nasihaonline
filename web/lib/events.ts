@@ -327,14 +327,17 @@ export function isEventInProgress(
 }
 
 /**
- * One occurrence in What's New's "This week" strip (ThisWeekEventsStrip).
- * The server returns every visible occurrence within a few days either side
- * of now; the client trims to its own local Monday–Sunday week, since the
+ * One occurrence in What's New's events strip (ThisWeekEventsStrip). The
+ * server returns every visible occurrence within a few days either side of
+ * now, plus the next occurrence of each series further ahead; the client
+ * trims to "this week onward" by its own local Monday–Sunday week, since the
  * week boundaries depend on the viewer's timezone.
  */
 export type WeekStripEvent = {
   /** Occurrence id (series id, or series id + occurrence start for a recurring event) — unique per chip. */
   id: string;
+  /** The event (series) id — the strip's "Upcoming" tail keeps one occurrence per series. */
+  seriesId: string;
   title: string;
   startsAt: string;
   endsAt: string | null;

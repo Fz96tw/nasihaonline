@@ -28,7 +28,7 @@ export const metadata: Metadata = {
 // library/page.tsx's LIBRARY_SORT_COOKIE / calendar/page.tsx's
 // COMMUNITY_FILTER_COOKIE.
 const MY_COMMUNITIES_COOKIE = "whats_new_my_communities";
-// Set by the "This week" strip's × to expire at the viewer's next local
+// Set by the "This week"/"Upcoming" events strip's × to expire at the viewer's next local
 // Monday 00:00 — while it exists the strip renders collapsed, as a pill at
 // the end of the filter row.
 const WEEK_STRIP_DISMISSED_COOKIE = "whats_new_week_strip_dismissed";
@@ -69,7 +69,7 @@ export default async function WhatsNewPage({
   // hide it rather than leave a checkbox that can't change anything.
   const joinedAllCommunities =
     profile.followsAllCommunities || (communities.length > 0 && profile.communities.length >= communities.length);
-  // The "This week" events strip (or its collapsed pill) belongs to the plain
+  // The "This week"/"Upcoming" events strip (or its collapsed pill) belongs to the plain
   // browse view and the Events filter only — not a search or any other
   // single-type filter.
   const showWeekStrip = !q && (!activeType || activeType === "event");

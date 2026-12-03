@@ -2,7 +2,7 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { WeekStripEvent } from "@/lib/events";
@@ -12,6 +12,9 @@ import { cn } from "@/lib/utils";
 // An event with no scheduled end counts as over this long after it starts —
 // same assumption as the feed's date badge (FeedEventDateBadge).
 const ASSUMED_DURATION_MS = 60 * 60_000;
+
+/** Most chips the "Upcoming" tail (events after this week) shows. */
+const MAX_LATER_EVENTS = 20;
 
 /**
  * Shared by the strip and the pill, only one of which is ever in the DOM, so
@@ -47,8 +50,12 @@ function withViewTransition(update: () => void) {
 }
 
 type WeekStripState = {
-  /** This week's events in the viewer's own zone — empty until mount. */
-  weekEvents: WeekStripEvent[];
+  /**
+   * This week's events (in the viewer's own zone), then upcoming ones after
+   * it — empty until mount. The first `weekCount` are this week's.
+   */
+  stripEvents: WeekStripEvent[];
+  weekCount: number;
   hasMounted: boolean;
   now: Date;
   dismissed: boolean;
@@ -59,7 +66,7 @@ type WeekStripState = {
 const WeekStripContext = createContext<WeekStripState | null>(null);
 
 /**
- * What's New's "This week" strip state, shared by the strip under the filter
+ * What's New's events strip ("This week" / "Upcoming") state, shared by the strip under the filter
  * pills (ThisWeekEventsStrip) and the pill it collapses into at the end of
  * the pill row (ThisWeekPill).
  *
@@ -102,12 +109,25 @@ export function WeekStripProvider({
 
   const weekStart = localMonday(now);
   const weekEnd = localMonday(now, 1);
-  const weekEvents = hasMounted
-    ? events.filter((event) => {
-        const start = new Date(event.startsAt);
-        return start >= weekStart && start < weekEnd;
-      })
-    : [];
+  const weekEvents: WeekStripEvent[] = [];
+  const laterEvents: WeekStripEvent[] = [];
+  if (hasMounted) {
+    // After this week, one (the next) occurrence per series, so a daily or
+    // weekly series doesn't crowd out everything else.
+    const laterSeries = new Set<string>();
+    for (const event of events) {
+      const start = new Date(event.startsAt);
+      if (start < weekStart) continue;
+      if (start < weekEnd) {
+        weekEvents.push(event);
+      } else if (laterEvents.length < MAX_LATER_EVENTS && !laterSeries.has(event.seriesId)) {
+        laterSeries.add(event.seriesId);
+        laterEvents.push(event);
+      }
+    }
+  }
+  const stripEvents = [...weekEvents, ...laterEvents];
+  const weekCount = weekEvents.length;
 
   const dismiss = () => {
     document.cookie = `${cookieName}=1; path=/; expires=${weekEnd.toUTCString()}; samesite=lax`;
@@ -119,7 +139,7 @@ export function WeekStripProvider({
   };
 
   return (
-    <WeekStripContext.Provider value={{ weekEvents, hasMounted, now, dismissed, dismiss, restore }}>
+    <WeekStripContext.Provider value={{ stripEvents, weekCount, hasMounted, now, dismissed, dismiss, restore }}>
       {children}
     </WeekStripContext.Provider>
   );
@@ -130,10 +150,11 @@ function useWeekStrip(): WeekStripState | null {
 }
 
 /**
- * The collapsed strip: a filter-row-style pill ("This week · N") shown while
- * the strip is dismissed. Before mount the count isn't known yet (it depends
- * on the viewer's week), so the pill renders without it; it's hidden once
- * mounted if nothing falls in this week.
+ * The collapsed strip: a filter-row-style pill ("This week · N", or
+ * "Upcoming · N" when nothing's left in this week) shown while the strip is
+ * dismissed. Before mount the count isn't known yet (it depends on the
+ * viewer's week), so the pill renders without it; it's hidden once mounted if
+ * the strip would have nothing to show.
  */
 export function ThisWeekPill() {
   const state = useWeekStrip();
@@ -147,29 +168,35 @@ export function ThisWeekPill() {
   }, [state?.dismissed]);
 
   if (!state || !state.dismissed) return null;
-  if (state.hasMounted && state.weekEvents.length === 0) return null;
+  if (state.hasMounted && state.stripEvents.length === 0) return null;
+  // Before mount, assume this week (the common case) — corrected on mount.
+  const onlyLater = state.hasMounted && state.weekCount === 0;
+  const count = onlyLater ? state.stripEvents.length : state.weekCount;
   return (
     <button
       ref={buttonRef}
       type="button"
       onClick={state.restore}
-      title="Show this week's events"
+      title={onlyLater ? "Show upcoming events" : "Show this week's events"}
       style={{ viewTransitionName: VIEW_TRANSITION_NAME }}
       className="flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/5 px-3 py-1 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
     >
       <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-      This week
-      {state.hasMounted && <span aria-label={`${state.weekEvents.length} events`}>· {state.weekEvents.length}</span>}
+      {onlyLater ? "Upcoming" : "This week"}
+      {state.hasMounted && <span aria-label={`${count} events`}>· {count}</span>}
     </button>
   );
 }
 
 /**
- * What's New's "This week" strip: this week's events (Monday–Sunday in the
+ * What's New's events strip: this week's events (Monday–Sunday in the
  * viewer's own timezone) as small chips, earliest first, so an event
- * published weeks ago is still findable the week it happens. Events already
- * over stay, muted with a check, so the strip covers what happened this week
- * too. Deliberately static — no auto-scroll: one row that scrolls sideways by
+ * published weeks ago is still findable the week it happens, then the
+ * upcoming events after this week in the same row, past a thin divider.
+ * The heading reads "This week" and switches to "Upcoming" once the row is
+ * scrolled into the later events (or when there's nothing this week). Events
+ * already over stay, muted with a check, so the strip covers what happened
+ * this week too. Deliberately static — no auto-scroll: one row that scrolls sideways by
  * swipe/trackpad (data-no-swipe keeps that from flipping the All/Following
  * panes), with arrow buttons on wider screens when it overflows. On load the
  * row starts at the first event that isn't over yet, so earlier days' done
@@ -185,11 +212,28 @@ export function ThisWeekEventsStrip() {
   const sectionRef = useRef<HTMLElement>(null);
   const wasDismissed = useRef(state?.dismissed ?? false);
   const [canScroll, setCanScroll] = useState({ left: false, right: false });
+  const [scrolledIntoLater, setScrolledIntoLater] = useState(false);
 
   const updateCanScroll = useCallback(() => {
     const row = rowRef.current;
     if (!row) return;
-    setCanScroll({ left: row.scrollLeft > 1, right: row.scrollLeft + row.clientWidth < row.scrollWidth - 1 });
+    const left = row.scrollLeft > 1;
+    const right = row.scrollLeft + row.clientWidth < row.scrollWidth - 1;
+    setCanScroll({ left, right });
+    // "Upcoming" once the first chip in view is a later one (past its
+    // midpoint), or — when the row is too short to scroll that far — once
+    // it's been scrolled all the way to the end with later chips in view.
+    const firstLater = row.querySelector<HTMLElement>("[data-later]");
+    if (!firstLater) {
+      setScrolledIntoLater(false);
+      return;
+    }
+    const laterStart = firstLater.offsetLeft - row.offsetLeft;
+    const viewStart = row.scrollLeft + parseFloat(getComputedStyle(row).scrollPaddingLeft || "0");
+    setScrolledIntoLater(
+      laterStart <= viewStart + firstLater.offsetWidth / 2 ||
+        (left && !right && laterStart < row.scrollLeft + row.clientWidth),
+    );
   }, []);
 
   // Once the chips exist, jump (no animation) to the first one not yet over —
@@ -214,21 +258,23 @@ export function ThisWeekEventsStrip() {
   }, [visible]);
 
   if (!state || state.dismissed) return null;
-  const { weekEvents, now, dismiss } = state;
-  if (hasMounted && weekEvents.length === 0) return null;
+  const { stripEvents, weekCount, now, dismiss } = state;
+  if (hasMounted && stripEvents.length === 0) return null;
+  const showingLater = hasMounted && (weekCount === 0 || scrolledIntoLater);
+  const heading = showingLater ? "Upcoming" : "This week";
 
   return (
     <section
       ref={sectionRef}
       tabIndex={-1}
-      aria-label="This week's events"
+      aria-label={showingLater ? "Upcoming events" : "This week's events"}
       style={{ viewTransitionName: VIEW_TRANSITION_NAME }}
       className="rounded-[10px] border bg-card px-3 py-2.5 shadow-sm outline-none"
     >
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
-          This week
+          {heading}
         </h2>
         <div className="flex items-center gap-1">
           <Link href="/calendar" className="rounded px-1.5 py-0.5 text-xs font-medium text-primary hover:underline">
@@ -237,7 +283,7 @@ export function ThisWeekEventsStrip() {
           <button
             type="button"
             onClick={dismiss}
-            aria-label="Collapse this week's events into the filter row"
+            aria-label="Collapse the events strip into the filter row"
             title="Collapse"
             className="rounded p-1 text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
@@ -252,8 +298,13 @@ export function ThisWeekEventsStrip() {
           onScroll={updateCanScroll}
           className="-mx-1 flex min-h-[52px] snap-x scroll-px-8 gap-2 overflow-x-auto px-1 sm:scroll-px-11 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
-          {weekEvents.map((event) => (
-            <WeekChip key={event.id} event={event} now={now} />
+          {stripEvents.map((event, index) => (
+            <Fragment key={event.id}>
+              {index === weekCount && index > 0 && (
+                <li className="my-1 w-px shrink-0 self-stretch bg-border" aria-hidden="true" />
+              )}
+              <WeekChip event={event} now={now} later={index >= weekCount} />
+            </Fragment>
           ))}
         </ul>
         {canScroll.left && <ScrollButton direction="left" onClick={() => scrollRow(rowRef.current, -1)} />}
@@ -280,7 +331,7 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
       <button
         type="button"
         onClick={onClick}
-        aria-label={direction === "left" ? "Earlier this week" : "Later this week"}
+        aria-label={direction === "left" ? "Earlier events" : "Later events"}
         className="pointer-events-auto hidden h-7 w-7 items-center justify-center rounded-full border bg-background shadow-sm transition-colors hover:bg-accent sm:flex"
       >
         <Icon className="h-4 w-4" aria-hidden="true" />
@@ -297,18 +348,24 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
  * way. The banner goes through next/image at chip width and loads lazily, so
  * a full-size upload is never sent for a 200px chip.
  */
-function WeekChip({ event, now }: { event: WeekStripEvent; now: Date }) {
+function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; later: boolean }) {
   const start = new Date(event.startsAt);
   const end = event.endsAt ? new Date(event.endsAt) : new Date(start.getTime() + ASSUMED_DURATION_MS);
   const over = event.meetingEnded || now >= end;
   const live = !over && now >= start;
   const today = isSameLocalDay(start, now);
   const weekday = start.toLocaleDateString(undefined, { weekday: "short" });
+  // After this week the weekday alone is ambiguous, so the badge shows the month.
+  const badgeLabel = later ? start.toLocaleDateString(undefined, { month: "short" }) : weekday;
   const time = start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const banner = event.imageUrl;
 
   return (
-    <li className="relative shrink-0 snap-start" data-upcoming={over ? undefined : ""}>
+    <li
+      className="relative shrink-0 snap-start"
+      data-upcoming={over ? undefined : ""}
+      data-later={later ? "" : undefined}
+    >
       <Link
         href={event.href}
         className={cn(
@@ -347,7 +404,7 @@ function WeekChip({ event, now }: { event: WeekStripEvent; now: Date }) {
           )}
           aria-hidden="true"
         >
-          <span className="text-[10px] font-semibold uppercase">{weekday}</span>
+          <span className="text-[10px] font-semibold uppercase">{badgeLabel}</span>
           <span className="text-base font-bold">{start.getDate()}</span>
         </span>
         <span className="relative min-w-0">

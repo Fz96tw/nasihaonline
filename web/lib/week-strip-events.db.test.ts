@@ -1,4 +1,4 @@
-// DB-backed integration test for What's New's "This week" strip query
+// DB-backed integration test for What's New's events strip query
 // (getWeekStripEvents). Run with
 //   REFLECTION_TEST_DATABASE_URL=postgresql://…/some_scratch_db npm run test:db
 // against a migrated, otherwise-disposable database (same variable and
@@ -94,7 +94,8 @@ describe("This week events strip (DB-backed)", { skip }, () => {
       startsAt: new Date(Date.now() - 2 * DAY),
       endsAt: new Date(Date.now() - 2 * DAY + HOUR),
     });
-    await event("too far ahead", { startsAt: new Date(Date.now() + 20 * DAY), endsAt: null });
+    await event("later this season", { startsAt: new Date(Date.now() + 20 * DAY), endsAt: null });
+    await event("too far ahead", { startsAt: new Date(Date.now() + 90 * DAY), endsAt: null });
     await event("draft", { publishedAt: null });
     await event("cancelled", { cancelledAt: new Date() });
     await event("by suspended host", { hostId: suspendedHost.id });
@@ -131,6 +132,12 @@ describe("This week events strip (DB-backed)", { skip }, () => {
     assert.ok(!(await titlesFor(viewer.id)).includes("too far ahead"));
   });
 
+  it("includes upcoming events after this week, up to the strip's horizon", async () => {
+    const titles = await titlesFor(viewer.id);
+    assert.ok(titles.includes("later this season"));
+    assert.ok(!titles.includes("too far ahead"));
+  });
+
   it("[AC:9870a852:ac_2] keeps events from earlier in the window that are already over", async () => {
     const titles = await titlesFor(viewer.id);
     assert.ok(titles.includes("earlier public, already over"));
@@ -154,8 +161,10 @@ describe("This week events strip (DB-backed)", { skip }, () => {
   it("[AC:9870a852:ac_4] expands a recurring series into each occurrence in the window", async () => {
     const strip = await events.getWeekStripEvents(viewer.id);
     const daily = strip.filter((e) => e.title === `${PREFIX} daily series`);
-    // ±8 days around now: 16 or 17 daily occurrences depending on time of day.
-    assert.ok(daily.length >= 16 && daily.length <= 17, `got ${daily.length}`);
+    // ±8 days around now: 16 or 17 daily occurrences depending on time of
+    // day, plus the one next occurrence past that window for the Upcoming tail.
+    assert.ok(daily.length >= 17 && daily.length <= 18, `got ${daily.length}`);
+    assert.ok(daily.every((e) => e.seriesId === daily[0].seriesId));
     assert.equal(new Set(daily.map((e) => e.id)).size, daily.length);
     assert.ok(daily.every((e) => e.href.includes("?occurrence=")));
   });
