@@ -2,10 +2,11 @@
 
 import Image from "next/image";
 import Link from "next/link";
-import { createContext, Fragment, useCallback, useContext, useEffect, useId, useRef, useState, type ReactNode } from "react";
-import { createPortal, flushSync } from "react-dom";
+import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
+import { flushSync } from "react-dom";
 import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { WeekStripEvent } from "@/lib/events";
+import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useHasMounted } from "@/lib/use-has-mounted";
 import { cn } from "@/lib/utils";
 
@@ -340,6 +341,9 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
   );
 }
 
+/** How long a hover-opened card waits before closing, so the mouse can cross the gap onto it. */
+const HOVER_CLOSE_DELAY_MS = 150;
+
 /**
  * One event in the strip. With a banner, the banner fills the chip behind a
  * dark gradient (white text, frosted date badge); finished events go
@@ -347,6 +351,13 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
  * banner actually marks an event that has its own artwork. Same size either
  * way. The banner goes through next/image at chip width and loads lazily, so
  * a full-size upload is never sent for a 200px chip.
+ *
+ * The chip doesn't navigate: tapping/clicking it opens a details card
+ * (ChipDetails) whose "Details →" link goes to the event page. With a mouse,
+ * hovering previews the same card, which stays open while the pointer moves
+ * onto it; a click pins it open until a click outside or Escape. The card is
+ * a Radix popover, portalled out of the row's overflow-x scroller and
+ * following the chip as the row scrolls (hidden once it scrolls out of view).
  */
 function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; later: boolean }) {
   const start = new Date(event.startsAt);
@@ -359,31 +370,41 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
   const badgeLabel = later ? start.toLocaleDateString(undefined, { month: "short" }) : weekday;
   const time = start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
   const banner = event.imageUrl;
-  const tooltipId = useId();
-  const [anchor, setAnchor] = useState<DOMRect | null>(null);
-  const chipRef = useRef<HTMLAnchorElement>(null);
-  const show = (target: HTMLElement) => setAnchor(target.getBoundingClientRect());
-  const hide = () => setAnchor(null);
 
-  // The tooltip is pinned to where the chip was when it opened, so a scroll
-  // that moves the chip (the row's or the page's) closes it rather than
-  // leaving it adrift. Scrolls elsewhere — e.g. the auto-sliding "From the
-  // web" carousel — leave it open. Escape closes it too.
-  useEffect(() => {
-    if (!anchor) return;
-    const close = () => setAnchor(null);
-    const onScroll = (e: Event) => {
-      const target = e.target;
-      if (target === document || (target instanceof Node && target.contains(chipRef.current))) close();
-    };
-    const onKey = (e: KeyboardEvent) => e.key === "Escape" && close();
-    window.addEventListener("scroll", onScroll, true);
-    window.addEventListener("keydown", onKey);
-    return () => {
-      window.removeEventListener("scroll", onScroll, true);
-      window.removeEventListener("keydown", onKey);
-    };
-  }, [anchor]);
+  const [open, setOpen] = useState(false);
+  // Opened by a click/tap/keypress (stays until dismissed) rather than a hover preview.
+  const pinned = useRef(false);
+  const closeTimer = useRef<number>();
+  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
+  const hoverOpen = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse") return;
+    window.clearTimeout(closeTimer.current);
+    setOpen(true);
+  };
+  const hoverClose = (e: React.PointerEvent) => {
+    if (e.pointerType !== "mouse" || pinned.current) return;
+    window.clearTimeout(closeTimer.current);
+    closeTimer.current = window.setTimeout(() => setOpen(false), HOVER_CLOSE_DELAY_MS);
+  };
+  // Replaces Radix's plain toggle, which would close a hover-opened card on
+  // the click meant to pin it.
+  const onChipClick = (e: React.MouseEvent) => {
+    e.preventDefault();
+    window.clearTimeout(closeTimer.current);
+    if (open && pinned.current) {
+      pinned.current = false;
+      setOpen(false);
+    } else {
+      pinned.current = true;
+      setOpen(true);
+    }
+  };
+  // Radix closing it (outside click, Escape).
+  const onOpenChange = (next: boolean) => {
+    if (!next) pinned.current = false;
+    setOpen(next);
+  };
 
   return (
     <li
@@ -391,118 +412,111 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
       data-upcoming={over ? undefined : ""}
       data-later={later ? "" : undefined}
     >
-      <Link
-        ref={chipRef}
-        href={event.href}
-        aria-describedby={anchor ? tooltipId : undefined}
-        onMouseEnter={(e) => show(e.currentTarget)}
-        onMouseLeave={hide}
-        onFocus={(e) => show(e.currentTarget)}
-        onBlur={hide}
-        className={cn(
-          "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 transition-colors",
-          banner ? "border-transparent text-white" : "hover:bg-accent/50",
-          over && (banner ? "opacity-75" : "opacity-60"),
-        )}
-      >
-        {banner && (
-          <>
-            <Image
-              src={banner}
-              alt=""
-              fill
-              sizes="200px"
-              className={cn("object-cover transition-transform duration-300 group-hover:scale-105", over && "grayscale")}
-            />
-            <span
-              className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/5 transition-colors group-hover:from-black/55"
-              aria-hidden="true"
-            />
-          </>
-        )}
-        <span
+      <Popover open={open} onOpenChange={onOpenChange}>
+        <PopoverTrigger
+          onClick={onChipClick}
+          onPointerEnter={hoverOpen}
+          onPointerLeave={hoverClose}
           className={cn(
-            "relative flex w-9 shrink-0 flex-col items-center rounded-md py-1 leading-none",
-            banner
-              ? today && !over
-                ? "bg-primary text-primary-foreground"
-                : "bg-white/20 text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm"
-              : over
-                ? "bg-muted text-muted-foreground"
-                : today
-                  ? "bg-primary text-primary-foreground"
-                  : "bg-primary/10 text-primary",
+            "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+            banner ? "border-transparent text-white" : "hover:bg-accent/50",
+            open && !banner && "bg-accent/50",
+            over && (banner ? "opacity-75" : "opacity-60"),
           )}
-          aria-hidden="true"
         >
-          <span className="text-[10px] font-semibold uppercase">{badgeLabel}</span>
-          <span className="text-base font-bold">{start.getDate()}</span>
-        </span>
-        <span className="relative min-w-0">
-          <span className="sr-only">
-            {start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })},{" "}
-          </span>
+          {banner && (
+            <>
+              <Image
+                src={banner}
+                alt=""
+                fill
+                sizes="200px"
+                className={cn("object-cover transition-transform duration-300 group-hover:scale-105", over && "grayscale")}
+              />
+              <span
+                className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/5 transition-colors group-hover:from-black/55"
+                aria-hidden="true"
+              />
+            </>
+          )}
           <span
             className={cn(
-              "flex items-center gap-1 text-xs",
-              banner ? "text-white/90 [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]" : "text-muted-foreground",
+              "relative flex w-9 shrink-0 flex-col items-center rounded-md py-1 leading-none",
+              banner
+                ? today && !over
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-white/20 text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm"
+                : over
+                  ? "bg-muted text-muted-foreground"
+                  : today
+                    ? "bg-primary text-primary-foreground"
+                    : "bg-primary/10 text-primary",
             )}
+            aria-hidden="true"
           >
-            {over ? (
-              <>
-                <Check className="h-3 w-3" aria-hidden="true" />
-                <span>Done · {time}</span>
-              </>
-            ) : live ? (
-              <>
-                <span className={cn("h-1.5 w-1.5 rounded-full", banner ? "bg-green-400" : "bg-green-600")} aria-hidden="true" />
-                <span className={cn("font-medium", banner ? "text-green-300" : "text-green-700")}>Live now</span>
-              </>
-            ) : (
-              <span>
-                {today ? "Today" : weekday} · {time}
-              </span>
-            )}
+            <span className="text-[10px] font-semibold uppercase">{badgeLabel}</span>
+            <span className="text-base font-bold">{start.getDate()}</span>
           </span>
-          <span
-            className={cn("block truncate text-sm font-medium", banner && "[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]")}
-          >
-            {event.title}
+          <span className="relative min-w-0">
+            <span className="sr-only">
+              {start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })},{" "}
+            </span>
+            <span
+              className={cn(
+                "flex items-center gap-1 text-xs",
+                banner ? "text-white/90 [text-shadow:0_1px_2px_rgba(0,0,0,0.7)]" : "text-muted-foreground",
+              )}
+            >
+              {over ? (
+                <>
+                  <Check className="h-3 w-3" aria-hidden="true" />
+                  <span>Done · {time}</span>
+                </>
+              ) : live ? (
+                <>
+                  <span className={cn("h-1.5 w-1.5 rounded-full", banner ? "bg-green-400" : "bg-green-600")} aria-hidden="true" />
+                  <span className={cn("font-medium", banner ? "text-green-300" : "text-green-700")}>Live now</span>
+                </>
+              ) : (
+                <span>
+                  {today ? "Today" : weekday} · {time}
+                </span>
+              )}
+            </span>
+            <span
+              className={cn("block truncate text-sm font-medium", banner && "[text-shadow:0_1px_3px_rgba(0,0,0,0.8)]")}
+            >
+              {event.title}
+            </span>
           </span>
-        </span>
-      </Link>
-      {anchor && createPortal(<ChipTooltip id={tooltipId} event={event} anchor={anchor} />, document.body)}
+        </PopoverTrigger>
+        <PopoverContent
+          align="start"
+          sideOffset={6}
+          collisionPadding={8}
+          hideWhenDetached
+          onPointerEnter={hoverOpen}
+          onPointerLeave={hoverClose}
+          // A hover preview mustn't pull focus off whatever the mouse user was
+          // doing; a pinned card takes focus so keyboard users land on its link.
+          onOpenAutoFocus={(e) => !pinned.current && e.preventDefault()}
+          onCloseAutoFocus={(e) => e.preventDefault()}
+          className="w-[280px] max-w-[calc(100vw-16px)] px-3 py-2"
+        >
+          <ChipDetails event={event} />
+        </PopoverContent>
+      </Popover>
     </li>
   );
 }
 
-const TOOLTIP_WIDTH = 280;
-const TOOLTIP_GAP = 6;
-/** Rough height used only to decide whether it fits below the chip. */
-const TOOLTIP_EST_HEIGHT = 150;
-
-/**
- * A chip's hover/focus details: full date and time, title, subtitle, host and
- * co-hosts. Portalled to <body> with fixed positioning because the row is an
- * overflow-x scroller that would clip anything hanging below it. Opens below
- * the chip, or above when there isn't room, clamped to the viewport's sides.
- */
-function ChipTooltip({ id, event, anchor }: { id: string; event: WeekStripEvent; anchor: DOMRect }) {
+/** The chip's card: full date and time, title, subtitle, host, co-hosts, and the link to the event page. */
+function ChipDetails({ event }: { event: WeekStripEvent }) {
   const start = new Date(event.startsAt);
   const when = `${start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })} · ${start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" })}`;
-  const left = Math.max(8, Math.min(anchor.left, window.innerWidth - TOOLTIP_WIDTH - 8));
-  const below = anchor.bottom + TOOLTIP_GAP + TOOLTIP_EST_HEIGHT <= window.innerHeight;
-  const position = below
-    ? { top: anchor.bottom + TOOLTIP_GAP }
-    : { bottom: window.innerHeight - anchor.top + TOOLTIP_GAP };
 
   return (
-    <div
-      id={id}
-      role="tooltip"
-      style={{ left, width: TOOLTIP_WIDTH, maxWidth: "calc(100vw - 16px)", ...position }}
-      className="pointer-events-none fixed z-50 rounded-md border bg-popover px-3 py-2 text-popover-foreground shadow-md motion-safe:animate-in motion-safe:fade-in-0 motion-safe:zoom-in-95"
-    >
+    <>
       <p className="text-xs text-muted-foreground">{when}</p>
       <p className="mt-0.5 text-sm font-semibold leading-snug">{event.title}</p>
       {event.subtitle && <p className="text-xs leading-snug text-muted-foreground">{event.subtitle}</p>}
@@ -522,6 +536,11 @@ function ChipTooltip({ id, event, anchor }: { id: string; event: WeekStripEvent;
           )}
         </dl>
       )}
-    </div>
+      <div className="mt-2 flex justify-end">
+        <Link href={event.href} className="rounded text-xs font-medium text-primary hover:underline">
+          Details →
+        </Link>
+      </div>
+    </>
   );
 }
