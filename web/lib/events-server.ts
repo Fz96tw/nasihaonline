@@ -574,7 +574,7 @@ export async function getEventsForViewer(
 /** How far either side of now What's New's events strip fetches every occurrence — wider than a week so any viewer timezone's Monday–Sunday is covered; the client trims to the exact week. */
 const WEEK_STRIP_WINDOW_MS = 8 * 24 * 60 * 60_000;
 /** How far ahead the strip's "Upcoming" tail (after this week) reaches. */
-const WEEK_STRIP_UPCOMING_MS = 60 * 24 * 60 * 60_000;
+const WEEK_STRIP_UPCOMING_MS = 183 * 24 * 60 * 60_000; // ~6 months
 
 /**
  * What's New's events strip: every published, non-cancelled event occurrence

@@ -95,7 +95,8 @@ describe("This week events strip (DB-backed)", { skip }, () => {
       endsAt: new Date(Date.now() - 2 * DAY + HOUR),
     });
     await event("later this season", { startsAt: new Date(Date.now() + 20 * DAY), endsAt: null });
-    await event("too far ahead", { startsAt: new Date(Date.now() + 90 * DAY), endsAt: null });
+    await event("in about four months", { startsAt: new Date(Date.now() + 120 * DAY), endsAt: null });
+    await event("too far ahead", { startsAt: new Date(Date.now() + 200 * DAY), endsAt: null });
     await event("draft", { publishedAt: null });
     await event("cancelled", { cancelledAt: new Date() });
     await event("by suspended host", { hostId: suspendedHost.id });
@@ -135,6 +136,7 @@ describe("This week events strip (DB-backed)", { skip }, () => {
   it("includes upcoming events after this week, up to the strip's horizon", async () => {
     const titles = await titlesFor(viewer.id);
     assert.ok(titles.includes("later this season"));
+    assert.ok(titles.includes("in about four months"));
     assert.ok(!titles.includes("too far ahead"));
   });
 
