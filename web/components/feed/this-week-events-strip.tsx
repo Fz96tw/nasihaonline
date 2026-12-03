@@ -328,6 +328,12 @@ export function ThisWeekEventsStrip() {
               />
             </Fragment>
           ))}
+          {/* Trailing space so, scrolled to the end, the last chip sits fully
+              clear of the right edge fade (w-6 / sm:w-12, with the row's
+              gap-2) instead of half under it. snap-end makes the very end a
+              snap position, so proximity snapping (iOS especially) can't pull
+              the row back to the last chip's start and leave it cut off. */}
+          <li className="w-4 shrink-0 snap-end sm:w-10" aria-hidden="true" />
         </ul>
         {canScroll.left && <ScrollButton direction="left" onClick={() => scrollRow(rowRef.current, -1)} />}
         {canScroll.right && <ScrollButton direction="right" onClick={() => scrollRow(rowRef.current, 1)} />}
