@@ -541,17 +541,24 @@ function WeekChip({
     >
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger asChild>
+          {/* Hover effects are mouse-only ([@media(hover:hover)]) and the chip
+              isn't draggable: on phones, a touch otherwise "hovers" the chip
+              (zooming its banner mid-gesture) and a drag starting on a
+              link/image can be taken as dragging it rather than scrolling
+              the row — both suspected of stalling finger swipes on the strip
+              in Safari and Firefox. */}
           <Link
             ref={chipRef}
             href={event.href}
+            draggable={false}
             onPointerDown={(e) => (pressPointerType.current = e.pointerType)}
             onClick={onChipClick}
             onPointerEnter={hoverOpen}
             onPointerMove={hoverOpen}
             onPointerLeave={hoverClose}
             className={cn(
-              "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              banner ? "border-transparent text-white" : "hover:bg-accent/50",
+              "group relative flex w-[200px] select-none items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              banner ? "border-transparent text-white" : "[@media(hover:hover)]:hover:bg-accent/50",
               open && !banner && "bg-accent/50",
             )}
           >
@@ -562,10 +569,11 @@ function WeekChip({
                   alt=""
                   fill
                   sizes="200px"
-                  className="object-cover transition-transform duration-300 group-hover:scale-105"
+                  draggable={false}
+                  className="object-cover transition-transform duration-300 [@media(hover:hover)]:group-hover:scale-105"
                 />
                 <span
-                  className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/5 transition-colors group-hover:from-black/55"
+                  className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/5 transition-colors [@media(hover:hover)]:group-hover:from-black/55"
                   aria-hidden="true"
                 />
               </>
