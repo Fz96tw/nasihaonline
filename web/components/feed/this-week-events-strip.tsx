@@ -85,7 +85,15 @@ export function WeekStripProvider({
 }) {
   const hasMounted = useHasMounted();
   const [now, setNow] = useState(() => new Date());
-  const [dismissed, setDismissed] = useState(initialDismissed);
+  // The cookie itself is the source of truth once in the browser:
+  // back/forward navigation (and any Router Cache hit) replays the RSC
+  // payload rendered *before* the × was clicked, so `initialDismissed` can
+  // be stale. On a fresh server render the two agree, so hydration matches.
+  const [dismissed, setDismissed] = useState(() =>
+    typeof document === "undefined"
+      ? initialDismissed
+      : document.cookie.split("; ").some((pair) => pair === `${cookieName}=1`),
+  );
 
   useEffect(() => {
     const timer = setInterval(() => setNow(new Date()), 60_000);
