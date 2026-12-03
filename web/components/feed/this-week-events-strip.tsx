@@ -420,6 +420,7 @@ function WeekChip({
   // keyboard-initiated click, which fires no pointerdown.
   const pressPointerType = useRef("");
   const chipRef = useRef<HTMLAnchorElement>(null);
+  const cardRef = useRef<HTMLDivElement>(null);
   const openTimer = useRef<number>();
   useEffect(
     () => () => {
@@ -456,8 +457,24 @@ function WeekChip({
       const target = e.target;
       if (target === document || (target instanceof Node && target.contains(chipRef.current))) closeCard();
     };
+    // A touch anywhere outside the chip and its card closes it straight away,
+    // so starting a swipe of the strip (or the page) dismisses it even where
+    // the browser is slow to report the scroll (iOS Safari during momentum
+    // scrolling). Radix's own outside-dismiss deliberately waits for a click
+    // on touch screens, which a swipe never produces. Mouse presses are left
+    // to Radix.
+    const onPointerDown = (e: PointerEvent) => {
+      if (e.pointerType === "mouse") return;
+      const target = e.target;
+      if (target instanceof Node && (chipRef.current?.contains(target) || cardRef.current?.contains(target))) return;
+      closeCard();
+    };
     window.addEventListener("scroll", onScroll, { capture: true, passive: true });
-    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+    window.addEventListener("pointerdown", onPointerDown, { capture: true });
+    return () => {
+      window.removeEventListener("scroll", onScroll, { capture: true });
+      window.removeEventListener("pointerdown", onPointerDown, { capture: true });
+    };
   }, [open, closeCard]);
 
   // Hover intent: the mouse has to rest on the chip for HOVER_OPEN_DELAY_MS,
@@ -608,6 +625,7 @@ function WeekChip({
           </Link>
         </PopoverTrigger>
         <PopoverContent
+          ref={cardRef}
           align="start"
           sideOffset={6}
           collisionPadding={8}
