@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { createContext, Fragment, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
-import { CalendarDays, Check, ChevronLeft, ChevronRight, X } from "lucide-react";
+import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { WeekStripEvent } from "@/lib/events";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useHasMounted } from "@/lib/use-has-mounted";
@@ -196,7 +196,7 @@ export function ThisWeekPill() {
  * upcoming events after this week in the same row, past a thin divider.
  * The heading reads "Happening this week" and switches to "Upcoming events" once the row is
  * scrolled into the later events (or when there's nothing this week). Events
- * already over stay, muted with a check, so the strip covers what happened
+ * already over stay, tagged "Ended", so the strip covers what happened
  * this week too. Deliberately static — no auto-scroll: one row that scrolls sideways by
  * swipe/trackpad (data-no-swipe keeps that from flipping the All/Following
  * panes), with arrow buttons on wider screens when it overflows. On load the
@@ -346,8 +346,8 @@ const HOVER_CLOSE_DELAY_MS = 150;
 
 /**
  * One event in the strip. With a banner, the banner fills the chip behind a
- * dark gradient (white text, frosted date badge); finished events go
- * greyscale. Without one, a plain bordered chip — no stock fallback, so a
+ * dark gradient (white text, frosted date badge); finished events keep
+ * their colour and get a small "Ended" tag in the corner. Without one, a plain bordered chip — no stock fallback, so a
  * banner actually marks an event that has its own artwork. Same size either
  * way. The banner goes through next/image at chip width and loads lazily, so
  * a full-size upload is never sent for a 200px chip.
@@ -421,7 +421,6 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
             "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
             banner ? "border-transparent text-white" : "hover:bg-accent/50",
             open && !banner && "bg-accent/50",
-            over && (banner ? "opacity-75" : "opacity-60"),
           )}
         >
           {banner && (
@@ -431,7 +430,7 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
                 alt=""
                 fill
                 sizes="200px"
-                className={cn("object-cover transition-transform duration-300 group-hover:scale-105", over && "grayscale")}
+                className="object-cover transition-transform duration-300 group-hover:scale-105"
               />
               <span
                 className="absolute inset-0 bg-gradient-to-r from-black/65 via-black/35 to-black/5 transition-colors group-hover:from-black/55"
@@ -468,10 +467,9 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
               )}
             >
               {over ? (
-                <>
-                  <Check className="h-3 w-3" aria-hidden="true" />
-                  <span>Done · {time}</span>
-                </>
+                <span>
+                  {today ? "Today" : weekday} · {time}
+                </span>
               ) : live ? (
                 <>
                   <span className={cn("h-1.5 w-1.5 rounded-full", banner ? "bg-green-400" : "bg-green-600")} aria-hidden="true" />
@@ -489,6 +487,16 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
               {event.title}
             </span>
           </span>
+          {over && (
+            <span
+              className={cn(
+                "absolute right-1 top-1 rounded-full px-1.5 py-px text-[10px] font-semibold uppercase leading-4 tracking-wide",
+                banner ? "bg-black/60 text-white backdrop-blur-sm" : "bg-muted text-muted-foreground",
+              )}
+            >
+              Ended
+            </span>
+          )}
         </PopoverTrigger>
         <PopoverContent
           align="start"
