@@ -70,8 +70,9 @@ export default async function WhatsNewPage({
   const joinedAllCommunities =
     profile.followsAllCommunities || (communities.length > 0 && profile.communities.length >= communities.length);
   // The "This week" events strip (or its collapsed pill) belongs to the plain
-  // browse view only — not a search or a single-type filter.
-  const showWeekStrip = !q && !activeType;
+  // browse view and the Events filter only — not a search or any other
+  // single-type filter.
+  const showWeekStrip = !q && (!activeType || activeType === "event");
   const weekStripDismissed = cookies().get(WEEK_STRIP_DISMISSED_COOKIE)?.value === "1";
   const [{ items, nextCursor, hasMore, totalCount, countsByType }, weekStripEvents] = await Promise.all([
     getFeedPage({
