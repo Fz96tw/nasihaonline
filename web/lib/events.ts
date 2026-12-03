@@ -341,4 +341,6 @@ export type WeekStripEvent = {
   /** A LiveKit meeting for this occurrence was already closed — it counts as over even if its scheduled end hasn't passed. */
   meetingEnded: boolean;
   href: string;
+  /** The event's banner, served through /api/events/hero — null when it has none. */
+  imageUrl: string | null;
 };

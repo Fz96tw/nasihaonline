@@ -89,7 +89,7 @@ describe("This week events strip (DB-backed)", { skip }, () => {
       data: { profile: { connect: { userId: viewer.id } }, community: { connect: { id: joinedCommunityId } } },
     });
 
-    await event("upcoming public");
+    await event("upcoming public", { heroImageUrl: "events/hero/week-strip-test.jpg" });
     await event("earlier public, already over", {
       startsAt: new Date(Date.now() - 2 * DAY),
       endsAt: new Date(Date.now() - 2 * DAY + HOUR),
@@ -124,6 +124,10 @@ describe("This week events strip (DB-backed)", { skip }, () => {
     const upcoming = strip.find((e) => e.title === `${PREFIX} upcoming public`);
     assert.ok(upcoming);
     assert.equal(upcoming.href, `/calendar/${upcoming.id}`);
+    // [AC:077cd202:ac_1] the banner is passed through as the chip's background image.
+    assert.equal(upcoming.imageUrl, "/api/events/hero/events/hero/week-strip-test.jpg");
+    // [AC:077cd202:ac_3] events without a banner get no fallback image.
+    assert.equal(strip.find((e) => e.title === `${PREFIX} earlier public, already over`)?.imageUrl, null);
     assert.ok(!(await titlesFor(viewer.id)).includes("too far ahead"));
   });
 

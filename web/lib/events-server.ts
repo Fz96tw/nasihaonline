@@ -631,6 +631,7 @@ export async function getWeekStripEvents(userId: string, communityIds?: string[]
       startsAt: true,
       endsAt: true,
       meetingEndedAt: true,
+      heroImageUrl: true,
       recurrence: { select: RECURRENCE_SELECT },
     },
     orderBy: { startsAt: "asc" },
@@ -646,6 +647,7 @@ export async function getWeekStripEvents(userId: string, communityIds?: string[]
       title: event.title,
       startsAt: event.occurrenceStart.toISOString(),
       endsAt: event.occurrenceEnd?.toISOString() ?? null,
+      imageUrl: getEventHeroImageUrl(event.heroImageUrl),
       meetingEnded: meetingEndedForOccurrence(event.meetingEndedAt, event.occurrenceStart.getTime()),
       href: event.isRecurring
         ? `/calendar/${event.id}?occurrence=${encodeURIComponent(event.occurrenceStart.toISOString())}`

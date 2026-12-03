@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import Link from "next/link";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { flushSync } from "react-dom";
@@ -280,6 +281,14 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
   );
 }
 
+/**
+ * One event in the strip. With a banner, the banner fills the chip behind a
+ * dark gradient (white text, frosted date badge); finished events go
+ * greyscale. Without one, a plain bordered chip — no stock fallback, so a
+ * banner actually marks an event that has its own artwork. Same size either
+ * way. The banner goes through next/image at chip width and loads lazily, so
+ * a full-size upload is never sent for a 200px chip.
+ */
 function WeekChip({ event, now }: { event: WeekStripEvent; now: Date }) {
   const start = new Date(event.startsAt);
   const end = event.endsAt ? new Date(event.endsAt) : new Date(start.getTime() + ASSUMED_DURATION_MS);
@@ -288,35 +297,56 @@ function WeekChip({ event, now }: { event: WeekStripEvent; now: Date }) {
   const today = isSameLocalDay(start, now);
   const weekday = start.toLocaleDateString(undefined, { weekday: "short" });
   const time = start.toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+  const banner = event.imageUrl;
 
   return (
     <li className="relative shrink-0 snap-start" data-upcoming={over ? undefined : ""}>
       <Link
         href={event.href}
         className={cn(
-          "flex w-[200px] items-center gap-2 rounded-lg border px-2 py-1.5 transition-colors hover:bg-accent/50",
-          over && "opacity-60",
+          "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 transition-colors",
+          banner ? "border-transparent text-white" : "hover:bg-accent/50",
+          over && (banner ? "opacity-75" : "opacity-60"),
         )}
       >
+        {banner && (
+          <>
+            <Image
+              src={banner}
+              alt=""
+              fill
+              sizes="200px"
+              className={cn("object-cover transition-transform duration-300 group-hover:scale-105", over && "grayscale")}
+            />
+            <span
+              className="absolute inset-0 bg-gradient-to-r from-black/85 via-black/65 to-black/35 transition-colors group-hover:from-black/75"
+              aria-hidden="true"
+            />
+          </>
+        )}
         <span
           className={cn(
-            "flex w-9 shrink-0 flex-col items-center rounded-md py-1 leading-none",
-            over
-              ? "bg-muted text-muted-foreground"
-              : today
+            "relative flex w-9 shrink-0 flex-col items-center rounded-md py-1 leading-none",
+            banner
+              ? today && !over
                 ? "bg-primary text-primary-foreground"
-                : "bg-primary/10 text-primary",
+                : "bg-white/20 text-white ring-1 ring-inset ring-white/30 backdrop-blur-sm"
+              : over
+                ? "bg-muted text-muted-foreground"
+                : today
+                  ? "bg-primary text-primary-foreground"
+                  : "bg-primary/10 text-primary",
           )}
           aria-hidden="true"
         >
           <span className="text-[10px] font-semibold uppercase">{weekday}</span>
           <span className="text-base font-bold">{start.getDate()}</span>
         </span>
-        <span className="min-w-0">
+        <span className="relative min-w-0">
           <span className="sr-only">
             {start.toLocaleDateString(undefined, { weekday: "long", month: "long", day: "numeric" })},{" "}
           </span>
-          <span className="flex items-center gap-1 text-xs text-muted-foreground">
+          <span className={cn("flex items-center gap-1 text-xs", banner ? "text-white/85" : "text-muted-foreground")}>
             {over ? (
               <>
                 <Check className="h-3 w-3" aria-hidden="true" />
@@ -324,8 +354,8 @@ function WeekChip({ event, now }: { event: WeekStripEvent; now: Date }) {
               </>
             ) : live ? (
               <>
-                <span className="h-1.5 w-1.5 rounded-full bg-green-600" aria-hidden="true" />
-                <span className="font-medium text-green-700">Live now</span>
+                <span className={cn("h-1.5 w-1.5 rounded-full", banner ? "bg-green-400" : "bg-green-600")} aria-hidden="true" />
+                <span className={cn("font-medium", banner ? "text-green-300" : "text-green-700")}>Live now</span>
               </>
             ) : (
               <span>
@@ -333,7 +363,10 @@ function WeekChip({ event, now }: { event: WeekStripEvent; now: Date }) {
               </span>
             )}
           </span>
-          <span className="block truncate text-sm font-medium" title={event.title}>
+          <span
+            className={cn("block truncate text-sm font-medium", banner && "[text-shadow:0_1px_2px_rgba(0,0,0,0.6)]")}
+            title={event.title}
+          >
             {event.title}
           </span>
         </span>
