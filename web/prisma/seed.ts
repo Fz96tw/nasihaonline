@@ -95,6 +95,8 @@ const SKILLS: string[] = [
   "Cybersecurity",
   "Electrical Engineering",
   "Mechanical Engineering",
+  "Civil Engineering",
+  "Chemical Engineering",
   // Travel & Culture
   "Travel & Cultural Exchange",
 ];
