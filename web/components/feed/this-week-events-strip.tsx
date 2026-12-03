@@ -217,6 +217,13 @@ export function ThisWeekEventsStrip() {
   // The one chip whose details card is open — held here, not per chip, so
   // opening one card always closes any other.
   const [openChipId, setOpenChipId] = useState<string | null>(null);
+  // When the row last scrolled — hover previews hold off while it's moving,
+  // so a trackpad swipe across the strip doesn't flash a card per chip.
+  const lastRowScrollAt = useRef(0);
+  const rowScrolledRecently = useCallback(
+    () => performance.now() - lastRowScrollAt.current < SCROLL_QUIET_MS,
+    [],
+  );
 
   const updateCanScroll = useCallback(() => {
     const row = rowRef.current;
@@ -299,7 +306,10 @@ export function ThisWeekEventsStrip() {
         <ul
           ref={rowRef}
           data-no-swipe
-          onScroll={updateCanScroll}
+          onScroll={() => {
+            lastRowScrollAt.current = performance.now();
+            updateCanScroll();
+          }}
           className="-mx-1 flex min-h-[52px] snap-x scroll-px-8 gap-2 overflow-x-auto px-1 sm:scroll-px-11 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {stripEvents.map((event, index) => (
@@ -313,6 +323,8 @@ export function ThisWeekEventsStrip() {
                 later={index >= weekCount}
                 open={openChipId === event.id}
                 setOpenChipId={setOpenChipId}
+                anyCardOpen={openChipId !== null}
+                rowScrolledRecently={rowScrolledRecently}
               />
             </Fragment>
           ))}
@@ -352,6 +364,10 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
 
 /** How long a hover-opened card waits before closing, so the mouse can cross the gap onto it. */
 const HOVER_CLOSE_DELAY_MS = 150;
+/** How long the mouse has to rest on a chip before its card opens (unless another card is already open). */
+const HOVER_OPEN_DELAY_MS = 500;
+/** How long after the strip row last scrolled before a hover can open a card. */
+const SCROLL_QUIET_MS = 300;
 
 /**
  * One event in the strip. With a banner, the banner fills the chip behind a
@@ -375,12 +391,16 @@ function WeekChip({
   later,
   open,
   setOpenChipId,
+  anyCardOpen,
+  rowScrolledRecently,
 }: {
   event: WeekStripEvent;
   now: Date;
   later: boolean;
   open: boolean;
   setOpenChipId: Dispatch<SetStateAction<string | null>>;
+  anyCardOpen: boolean;
+  rowScrolledRecently: () => boolean;
 }) {
   const start = new Date(event.startsAt);
   const end = event.endsAt ? new Date(event.endsAt) : new Date(start.getTime() + ASSUMED_DURATION_MS);
@@ -400,10 +420,22 @@ function WeekChip({
   // keyboard-initiated click, which fires no pointerdown.
   const pressPointerType = useRef("");
   const chipRef = useRef<HTMLAnchorElement>(null);
-  useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+  const openTimer = useRef<number>();
+  useEffect(
+    () => () => {
+      window.clearTimeout(closeTimer.current);
+      window.clearTimeout(openTimer.current);
+    },
+    [],
+  );
 
+  const cancelPendingOpen = () => {
+    window.clearTimeout(openTimer.current);
+    openTimer.current = undefined;
+  };
   const openCard = (pin: boolean) => {
     window.clearTimeout(closeTimer.current);
+    cancelPendingOpen();
     pinned.current = pin;
     setOpenChipId(event.id);
   };
@@ -428,11 +460,31 @@ function WeekChip({
     return () => window.removeEventListener("scroll", onScroll, { capture: true });
   }, [open, closeCard]);
 
+  // Hover intent: the mouse has to rest on the chip for HOVER_OPEN_DELAY_MS,
+  // and the row must have been still for SCROLL_QUIET_MS, before the card
+  // opens — re-checked when the timer fires, since a trackpad scroll slides
+  // chips under a stationary pointer. Once some card is open, moving to
+  // another chip switches straight away.
+  const tryHoverOpen = () => {
+    openTimer.current = undefined;
+    if (!chipRef.current?.matches(":hover")) return;
+    if (rowScrolledRecently()) openTimer.current = window.setTimeout(tryHoverOpen, SCROLL_QUIET_MS);
+    else openCard(false);
+  };
   const hoverOpen = (e: React.PointerEvent) => {
-    if (e.pointerType === "mouse") openCard(false);
+    if (e.pointerType !== "mouse" || open) return;
+    window.clearTimeout(closeTimer.current);
+    if (anyCardOpen && !rowScrolledRecently()) openCard(false);
+    else if (openTimer.current === undefined) openTimer.current = window.setTimeout(tryHoverOpen, HOVER_OPEN_DELAY_MS);
+  };
+  // The pointer moving onto the open card itself keeps it open.
+  const keepOpen = (e: React.PointerEvent) => {
+    if (e.pointerType === "mouse") window.clearTimeout(closeTimer.current);
   };
   const hoverClose = (e: React.PointerEvent) => {
-    if (e.pointerType !== "mouse" || pinned.current) return;
+    if (e.pointerType !== "mouse") return;
+    cancelPendingOpen();
+    if (pinned.current) return;
     window.clearTimeout(closeTimer.current);
     closeTimer.current = window.setTimeout(closeCard, HOVER_CLOSE_DELAY_MS);
   };
@@ -471,6 +523,7 @@ function WeekChip({
             onPointerDown={(e) => (pressPointerType.current = e.pointerType)}
             onClick={onChipClick}
             onPointerEnter={hoverOpen}
+            onPointerMove={hoverOpen}
             onPointerLeave={hoverClose}
             className={cn(
               "group relative flex w-[200px] items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
@@ -559,7 +612,7 @@ function WeekChip({
           sideOffset={6}
           collisionPadding={8}
           hideWhenDetached
-          onPointerEnter={hoverOpen}
+          onPointerEnter={keepOpen}
           onPointerLeave={hoverClose}
           // A hover preview mustn't pull focus off whatever the mouse user was
           // doing; a pinned card takes focus so keyboard users land on its link.
