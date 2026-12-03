@@ -510,9 +510,16 @@ export async function getFeedPage(params: {
   // stay out), re-keyed to lastActivityAt / rescheduledAt for the reply-row
   // and rescheduled-event fetches (see the event findMany above).
   const eventWhereWithoutCursor = { ...eventWhere, publishedAt: { not: null } };
+  // Following mode keys the reply fetch off the followed member's own post
+  // (the row is timed at it, see events.flatMap), not lastActivityAt — a
+  // later reply by someone else would otherwise push the thread past the
+  // cursor and drop the followed reply from older pages.
+  const followedPostCursor = authorIds && before
+    ? { posts: { some: { authorId: { in: authorIds }, removed: false, createdAt: beforeRange } } }
+    : null;
   const eventReplyWhere = {
     ...eventWhereWithoutCursor,
-    ...(before ? { lastActivityAt: beforeRange } : {}),
+    ...(followedPostCursor ? { forumThread: followedPostCursor } : before ? { lastActivityAt: beforeRange } : {}),
   } as typeof eventWhere;
   const eventRescheduledWhere = {
     ...eventWhereWithoutCursor,
@@ -527,7 +534,7 @@ export async function getFeedPage(params: {
   const { publishedAt: _publishedAtCursor, ...libraryWhereWithoutCursor } = libraryWhere as typeof libraryWhere & { publishedAt?: unknown };
   const libraryReplyWhere = {
     ...libraryWhereWithoutCursor,
-    ...(before ? { lastActivityAt: beforeRange } : {}),
+    ...(followedPostCursor ? { forumThread: followedPostCursor } : before ? { lastActivityAt: beforeRange } : {}),
   } as typeof libraryWhere;
 
   // forumWhere minus its createdAt cursor, re-keyed to lastActivityAt — the
@@ -536,7 +543,7 @@ export async function getFeedPage(params: {
   const { createdAt: _createdAtCursor, ...forumWhereWithoutCursor } = forumWhere as typeof forumWhere & { createdAt?: unknown };
   const forumReplyWhere = {
     ...forumWhereWithoutCursor,
-    ...(before ? { lastActivityAt: beforeRange } : {}),
+    ...(followedPostCursor ?? (before ? { lastActivityAt: beforeRange } : {})),
   } as typeof forumWhere;
   const announcementWhere = {
     sentAt: { not: null },
@@ -1022,7 +1029,7 @@ export async function getFeedPage(params: {
   const followedAuthorSet = new Set(authorIds ?? []);
   const followedPostByThread = new Map<
     string,
-    { post: { id: string; body: string; author: Parameters<typeof authorOf>[0] }; isReply: boolean }
+    { post: { id: string; body: string; createdAt: Date; author: Parameters<typeof authorOf>[0] }; isReply: boolean }
   >();
   if (authorIds) {
     const threadIds = [
@@ -1239,7 +1246,11 @@ export async function getFeedPage(params: {
         : authorIds
           ? (followedReply?.isReply ? followedReply.post : null)
           : latestDiscussionReply(event.forumThread, event.lastActivityAt, event.createdAt);
-      if (!reply || (!isBefore(event.lastActivityAt))) return eventRows;
+      // Following mode previews the followed member's own reply, so the row
+      // is timed at that reply — not lastActivityAt, which anyone's later
+      // reply bumps.
+      const replyAt = authorIds && followedReply ? followedReply.post.createdAt : event.lastActivityAt;
+      if (!reply || (!isBefore(replyAt))) return eventRows;
 
       // The latest reply, as its own row (id: reply.id, not event.id)
       // rather than overwriting ownRow above — same fix as the library
@@ -1254,7 +1265,7 @@ export async function getFeedPage(params: {
         // The event page embeds its discussion thread, so this links
         // straight to the reply (same #post-<id> anchor as forum_thread rows).
         href: withFeedRef(`/calendar/${event.id}`, query) + `#post-${reply.id}`,
-        timestamp: event.lastActivityAt.toISOString(),
+        timestamp: replyAt.toISOString(),
         author: authorOf(reply.author),
         replyExcerpt: excerptOf(stripPastedImageTokens(reply.body)) || undefined,
         // No hero banner here (same as the library branch below) — only
@@ -1349,7 +1360,9 @@ export async function getFeedPage(params: {
         : authorIds
           ? (followedReply?.isReply ? followedReply.post : null)
           : latestDiscussionReply(item.forumThread, item.lastActivityAt, item.publishedAt ?? item.createdAt);
-      if (!reply || (!isBefore(item.lastActivityAt))) return libraryRows;
+      // Following mode: timed at the followed member's reply (see events above).
+      const replyAt = authorIds && followedReply ? followedReply.post.createdAt : item.lastActivityAt;
+      if (!reply || (!isBefore(replyAt))) return libraryRows;
 
       // The latest reply, as its OWN row (id: reply.id, not item.id) rather
       // than overwriting ownRow above — confirmed with user: a reply
@@ -1365,7 +1378,7 @@ export async function getFeedPage(params: {
         title: item.title,
         excerpt: "Replied in the resource discussion",
         href: withFeedRef(`/library/${item.id}`, query) + `#post-${reply.id}`,
-        timestamp: item.lastActivityAt.toISOString(),
+        timestamp: replyAt.toISOString(),
         author: authorOf(reply.author),
         replyExcerpt: excerptOf(stripPastedImageTokens(reply.body)) || undefined,
         // No hero banner here (confirmed with user) — unlike ownRow above,
@@ -1483,8 +1496,9 @@ export async function getFeedPage(params: {
         : thread._count.posts >= 2 && thread.lastActivityAt.getTime() > thread.createdAt.getTime()
           ? (latestPost ?? null)
           : null;
-      const replyInWindow = isBefore(thread.lastActivityAt);
-      return reply && replyInWindow ? [...ownRow, buildRow(reply.id, reply, true, thread.lastActivityAt)] : ownRow;
+      // Following mode: timed at the followed member's reply (see events above).
+      const replyAt = authorIds && followedPost ? followedPost.post.createdAt : thread.lastActivityAt;
+      return reply && isBefore(replyAt) ? [...ownRow, buildRow(reply.id, reply, true, replyAt)] : ownRow;
     }),
     ...announcements.map((announcement): FeedItem => {
       // A weekly digest whose layout is intact leads with its one-line
