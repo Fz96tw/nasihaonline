@@ -355,9 +355,9 @@ const HOVER_CLOSE_DELAY_MS = 150;
  * The chip doesn't navigate: tapping/clicking it opens a details card
  * (ChipDetails) whose "Details →" link goes to the event page. With a mouse,
  * hovering previews the same card, which stays open while the pointer moves
- * onto it; a click pins it open until a click outside or Escape. The card is
- * a Radix popover, portalled out of the row's overflow-x scroller and
- * following the chip as the row scrolls (hidden once it scrolls out of view).
+ * onto it; a click pins it open until a click outside, Escape, or a scroll
+ * of the page or strip row. The card is a Radix popover, portalled out of the
+ * row's overflow-x scroller.
  */
 function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; later: boolean }) {
   const start = new Date(event.startsAt);
@@ -375,7 +375,25 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
   // Opened by a click/tap/keypress (stays until dismissed) rather than a hover preview.
   const pinned = useRef(false);
   const closeTimer = useRef<number>();
+  const chipRef = useRef<HTMLButtonElement>(null);
   useEffect(() => () => window.clearTimeout(closeTimer.current), []);
+
+  // Scrolling the page or the strip row closes the card. Other scrollers —
+  // e.g. the auto-sliding "From the web" carousel — don't contain the chip,
+  // so they leave it open.
+  useEffect(() => {
+    if (!open) return;
+    const onScroll = (e: Event) => {
+      const target = e.target;
+      if (target === document || (target instanceof Node && target.contains(chipRef.current))) {
+        window.clearTimeout(closeTimer.current);
+        pinned.current = false;
+        setOpen(false);
+      }
+    };
+    window.addEventListener("scroll", onScroll, { capture: true, passive: true });
+    return () => window.removeEventListener("scroll", onScroll, { capture: true });
+  }, [open]);
 
   const hoverOpen = (e: React.PointerEvent) => {
     if (e.pointerType !== "mouse") return;
@@ -414,6 +432,7 @@ function WeekChip({ event, now, later }: { event: WeekStripEvent; now: Date; lat
     >
       <Popover open={open} onOpenChange={onOpenChange}>
         <PopoverTrigger
+          ref={chipRef}
           onClick={onChipClick}
           onPointerEnter={hoverOpen}
           onPointerLeave={hoverClose}
