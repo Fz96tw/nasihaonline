@@ -193,7 +193,7 @@ export function ThisWeekPill() {
  * viewer's own timezone) as small chips, earliest first, so an event
  * published weeks ago is still findable the week it happens, then the
  * upcoming events after this week in the same row, past a thin divider.
- * The heading reads "This week" and switches to "Upcoming" once the row is
+ * The heading reads "Happening this week" and switches to "Upcoming events" once the row is
  * scrolled into the later events (or when there's nothing this week). Events
  * already over stay, muted with a check, so the strip covers what happened
  * this week too. Deliberately static — no auto-scroll: one row that scrolls sideways by
@@ -261,7 +261,7 @@ export function ThisWeekEventsStrip() {
   const { stripEvents, weekCount, now, dismiss } = state;
   if (hasMounted && stripEvents.length === 0) return null;
   const showingLater = hasMounted && (weekCount === 0 || scrolledIntoLater);
-  const heading = showingLater ? "Upcoming" : "This week";
+  const heading = showingLater ? "Upcoming events" : "Happening this week";
 
   return (
     <section
