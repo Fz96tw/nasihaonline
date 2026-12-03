@@ -30,7 +30,9 @@ export function MemberCard({ member, currentUserId }: { member: DirectoryMember;
           <div className="truncate text-sm font-bold">{name}</div>
           {subtitle && <div className="truncate text-xs text-muted-foreground">{subtitle}</div>}
           {member.openTo.length > 0 && (
-            <div className="truncate text-xs font-medium text-primary">
+            // Wraps instead of truncating: there are only five tags, and a
+            // cut-off list hides which ones the member actually picked.
+            <div className="text-xs font-medium text-primary">
               Open to: {member.openTo.map((tag) => OPEN_TO_LABELS[tag]).join(" · ")}
             </div>
           )}
