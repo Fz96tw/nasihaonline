@@ -310,7 +310,7 @@ export function ThisWeekEventsStrip() {
             lastRowScrollAt.current = performance.now();
             updateCanScroll();
           }}
-          className="-mx-1 flex min-h-[52px] snap-x scroll-px-8 gap-2 overflow-x-auto px-1 sm:scroll-px-11 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+          className="-mx-1 flex min-h-[52px] scroll-px-8 gap-2 overflow-x-auto px-1 sm:scroll-px-11 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
         >
           {stripEvents.map((event, index) => (
             <Fragment key={event.id}>
@@ -330,10 +330,11 @@ export function ThisWeekEventsStrip() {
           ))}
           {/* Trailing space so, scrolled to the end, the last chip sits fully
               clear of the right edge fade (w-6 / sm:w-12, with the row's
-              gap-2) instead of half under it. snap-end makes the very end a
-              snap position, so proximity snapping (iOS especially) can't pull
-              the row back to the last chip's start and leave it cut off. */}
-          <li className="w-4 shrink-0 snap-end sm:w-10" aria-hidden="true" />
+              gap-2) instead of half under it. The row deliberately has no
+              scroll-snap: adding a snap-end here coincided with Firefox and
+              Safari on phones refusing leftward finger swipes, and snapping
+              can also pull the row back short of its end. */}
+          <li className="w-4 shrink-0 sm:w-10" aria-hidden="true" />
         </ul>
         {canScroll.left && <ScrollButton direction="left" onClick={() => scrollRow(rowRef.current, -1)} />}
         {canScroll.right && <ScrollButton direction="right" onClick={() => scrollRow(rowRef.current, 1)} />}
@@ -534,7 +535,7 @@ function WeekChip({
 
   return (
     <li
-      className="relative shrink-0 snap-start"
+      className="relative shrink-0"
       data-upcoming={over ? undefined : ""}
       data-later={later ? "" : undefined}
     >
