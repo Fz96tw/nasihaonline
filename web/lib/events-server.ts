@@ -1,5 +1,5 @@
 import "server-only";
-import { getPresenceMinutes, occurrenceStartAt } from "@/lib/meeting-presence-server";
+import { getPresenceMinutes } from "@/lib/meeting-presence-server";
 import { randomBytes, randomUUID } from "node:crypto";
 import { db } from "@/lib/db";
 import { INBOX_TIERS, type DirectoryMember } from "@/lib/members";
@@ -5464,38 +5464,19 @@ export async function getPeopleYouMetAtEvent(
 }
 
 /**
- * External (email) guests who came to this session, shown in full (name and
- * email) to the other participants — a deliberate product decision: guests
- * have no Directory profile or Inbox, so their email is the only way to
- * follow up. A guest counts once they actually opened the meeting
- * (joinedAt), weren't revoked, and — a link guest on a private event — were
- * let in by the host. Guests aren't in LiveKit presence (anonymous
- * identities) and joinedAt is only the *first* join, so on a recurring
- * series a guest is attributed to the session that first join falls in.
+ * External (email) guests who were actually in this session's meeting, shown
+ * in full (name and email) to the other participants — a deliberate product
+ * decision: guests have no Directory profile or Inbox, so their email is the
+ * only way to follow up. Comes from LiveKit presence (GuestMeetingPresence),
+ * not EventRegistration.joinedAt, which is set the moment a guest opens the
+ * event page — often right after registering, days before. A Meet/in-person
+ * event, or a session before guest tracking existed, has none. A guest the
+ * host later revoked is left out.
  */
 async function getEventGuestsMet(seriesId: string, occurrenceDate: Date): Promise<EventGuestMet[]> {
-  const [event, registrations] = await Promise.all([
-    db.event.findUnique({
-      where: { id: seriesId },
-      select: {
-        startsAt: true,
-        endsAt: true,
-        visibility: true,
-        recurrence: { select: { frequency: true, interval: true, byWeekday: true, until: true } },
-      },
-    }),
-    db.eventRegistration.findMany({
-      where: { eventId: seriesId, joinedAt: { not: null }, revokedAt: null },
-      select: { id: true, name: true, email: true, source: true, approvedAt: true, joinedAt: true },
-    }),
-  ]);
-  if (!event) return [];
-  return registrations
-    .filter(
-      (guest) =>
-        !(event.visibility === EventVisibility.invited && guest.source === EventRegistrationSource.link && !guest.approvedAt),
-    )
-    .filter((guest) => occurrenceStartAt(event, guest.joinedAt as Date).getTime() === occurrenceDate.getTime())
-    .map(({ id, name, email }) => ({ id, name, email }))
-    .sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
+  const registrations = await db.eventRegistration.findMany({
+    where: { eventId: seriesId, revokedAt: null, meetingPresences: { some: { occurrenceDate } } },
+    select: { id: true, name: true, email: true },
+  });
+  return registrations.sort((a, b) => (a.name ?? a.email).localeCompare(b.name ?? b.email));
 }

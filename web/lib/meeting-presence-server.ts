@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { mergedIntervalMinutes } from "@/lib/meeting-presence";
+import { mergedIntervalMinutes, registrationIdFromGuestIdentity } from "@/lib/meeting-presence";
 import { buildRRule, type RecurrenceInput } from "@/lib/recurrence";
 
 /**
@@ -42,9 +42,11 @@ export async function recordParticipantJoined(params: {
   joinedAt: Date;
 }): Promise<void> {
   const { roomName, identity, participantSid, joinedAt } = params;
-  // Guests get an ephemeral `guest-<uuid>` identity (see the event meeting
-  // token route) — no account to credit, so nothing to record.
-  if (identity.startsWith("guest-")) return;
+  // Guests have no account to credit. A registered guest's identity carries
+  // their registration id (guestIdentity) — recorded separately, only for
+  // "People you met here"; a bare `guest-<uuid>` is skipped.
+  const guestRegistrationId = registrationIdFromGuestIdentity(identity);
+  if (identity.startsWith("guest-") && !guestRegistrationId) return;
 
   const event = await db.event.findFirst({
     where: { livekitRoomName: roomName },
@@ -56,6 +58,26 @@ export async function recordParticipantJoined(params: {
     },
   });
   if (!event) return;
+
+  if (guestRegistrationId) {
+    const registration = await db.eventRegistration.findUnique({
+      where: { id: guestRegistrationId },
+      select: { eventId: true },
+    });
+    if (registration?.eventId !== event.id) return;
+    await db.guestMeetingPresence.upsert({
+      where: { participantSid },
+      create: {
+        eventId: event.id,
+        registrationId: guestRegistrationId,
+        occurrenceDate: occurrenceStartAt(event, joinedAt),
+        participantSid,
+        joinedAt,
+      },
+      update: {},
+    });
+    return;
+  }
 
   const user = await db.user.findUnique({ where: { id: identity }, select: { id: true } });
   if (!user) return;
@@ -75,15 +97,24 @@ export async function recordParticipantJoined(params: {
 }
 
 export async function recordParticipantLeft(participantSid: string, leftAt: Date): Promise<void> {
-  await db.meetingPresence.updateMany({ where: { participantSid, leftAt: null }, data: { leftAt } });
+  await Promise.all([
+    db.meetingPresence.updateMany({ where: { participantSid, leftAt: null }, data: { leftAt } }),
+    db.guestMeetingPresence.updateMany({ where: { participantSid, leftAt: null }, data: { leftAt } }),
+  ]);
 }
 
 /** room_finished: closes any connection whose participant_left never arrived, so it doesn't count as "still here" forever. */
 export async function closeOpenPresences(roomName: string, at: Date): Promise<void> {
-  await db.meetingPresence.updateMany({
-    where: { leftAt: null, event: { livekitRoomName: roomName } },
-    data: { leftAt: at },
-  });
+  await Promise.all([
+    db.meetingPresence.updateMany({
+      where: { leftAt: null, event: { livekitRoomName: roomName } },
+      data: { leftAt: at },
+    }),
+    db.guestMeetingPresence.updateMany({
+      where: { leftAt: null, event: { livekitRoomName: roomName } },
+      data: { leftAt: at },
+    }),
+  ]);
 }
 
 /**

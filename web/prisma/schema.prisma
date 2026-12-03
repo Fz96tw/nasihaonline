@@ -287,11 +287,11 @@ enum AdmissionPhase {
 // Extend with more columns as future settings (e.g. inactivity threshold,
 // §3.4) are added, rather than introducing a generic key/value table.
 model SiteSettings {
-  id                               Int            @id @default(1)
-  admissionPhase                   AdmissionPhase @default(referral_driven_growth)
-  welcomeAnnouncementInFeed        Boolean        @default(true)
-  welcomeAnnouncementNotify        Boolean        @default(true)
-  welcomeAnnouncementEmail         Boolean        @default(true)
+  id                                  Int             @id @default(1)
+  admissionPhase                      AdmissionPhase  @default(referral_driven_growth)
+  welcomeAnnouncementInFeed           Boolean         @default(true)
+  welcomeAnnouncementNotify           Boolean         @default(true)
+  welcomeAnnouncementEmail            Boolean         @default(true)
   // Email Notifications admin page — a site-wide kill switch for the two
   // "email every member" broadcast sends (Board Announcements and public
   // Event Announcements/reminders), independent of any per-send checkbox
@@ -301,18 +301,18 @@ model SiteSettings {
   // in-app feed/bell notification for both still fires either way. Default
   // false: both start disabled (email-off, in-app-only) until an admin
   // opts back in from /admin/email-notifications.
-  announcementEmailEnabled         Boolean        @default(false)
-  eventAnnouncementEmailEnabled    Boolean        @default(false)
+  announcementEmailEnabled            Boolean         @default(false)
+  eventAnnouncementEmailEnabled       Boolean         @default(false)
   // Quick Video Recording & Sharing initiative — max length of a one-click
   // self/self quick recording, enforced both client-side (visible countdown,
   // LiveKitMeetingScreen) and server-side (an in-process delayed stopEgress
   // call scheduled by the recording/start route — see its doc comment).
-  quickRecordingMaxDurationSeconds Int            @default(30)
+  quickRecordingMaxDurationSeconds    Int             @default(30)
   // Site-wide typography, chosen from a curated set of fonts preloaded via
   // next/font/google in app/layout.tsx (see lib/fonts.ts) — not a free-text
   // Google Font name, since next/font self-hosts fonts at build time.
-  bodyFont                         BodyFont       @default(montserrat)
-  headingFont                      HeadingFont    @default(mulish)
+  bodyFont                            BodyFont        @default(montserrat)
+  headingFont                         HeadingFont     @default(mulish)
   // Weekly Digest admin page (/admin/weekly-digest) — a scheduled
   // announcement summarizing the past week's activity. Off by default so
   // the test instance (which runs its own worker) never posts one; the
@@ -322,36 +322,36 @@ model SiteSettings {
   // weeklyDigestPrivateCountMin so a tiny number can't identify one item.
   // A week with nothing to report (across the sections enabled below)
   // produces no post and no emails — not configurable.
-  weeklyDigestEnabled              Boolean        @default(false)
+  weeklyDigestEnabled                 Boolean         @default(false)
   // How often a digest goes out: weekly, every 2 weeks (alternating weeks),
   // or monthly (the first configured weekday of the month). Schedule math is
   // in lib/weekly-digest-schedule.ts.
-  weeklyDigestFrequency            DigestFrequency @default(weekly)
-  weeklyDigestDayOfWeek            Int            @default(1) // 0 = Sunday … 6 = Saturday
-  weeklyDigestHour                 Int            @default(9) // 0–23, in weeklyDigestTimezone
-  weeklyDigestTimezone             String         @default("America/New_York")
-  weeklyDigestAutoPublish          Boolean        @default(false) // false = create an unsent draft for an admin to approve
-  weeklyDigestPrivateCountMin      Int            @default(3)
-  weeklyDigestIncludeNewMembers    Boolean        @default(true)
-  weeklyDigestIncludeContent       Boolean        @default(true)
-  weeklyDigestIncludeEvents        Boolean        @default(true)
-  weeklyDigestIncludeForums        Boolean        @default(true)
-  weeklyDigestIncludePeerReviews   Boolean        @default(true)
-  weeklyDigestIncludeReplies       Boolean        @default(true)
-  weeklyDigestIncludeKnowledgeHours Boolean       @default(true)
+  weeklyDigestFrequency               DigestFrequency @default(weekly)
+  weeklyDigestDayOfWeek               Int             @default(1) // 0 = Sunday … 6 = Saturday
+  weeklyDigestHour                    Int             @default(9) // 0–23, in weeklyDigestTimezone
+  weeklyDigestTimezone                String          @default("America/New_York")
+  weeklyDigestAutoPublish             Boolean         @default(false) // false = create an unsent draft for an admin to approve
+  weeklyDigestPrivateCountMin         Int             @default(3)
+  weeklyDigestIncludeNewMembers       Boolean         @default(true)
+  weeklyDigestIncludeContent          Boolean         @default(true)
+  weeklyDigestIncludeEvents           Boolean         @default(true)
+  weeklyDigestIncludeForums           Boolean         @default(true)
+  weeklyDigestIncludePeerReviews      Boolean         @default(true)
+  weeklyDigestIncludeReplies          Boolean         @default(true)
+  weeklyDigestIncludeKnowledgeHours   Boolean         @default(true)
   // Teaser email to members who haven't been active in a while
   // (User.lastActiveAt), separate from the feed post everyone sees.
-  weeklyDigestEmailLapsed          Boolean        @default(false)
-  weeklyDigestLapsedDays           Int            @default(30)
-  weeklyDigestMaxEmailsPerMember   Int            @default(3)
+  weeklyDigestEmailLapsed             Boolean         @default(false)
+  weeklyDigestLapsedDays              Int             @default(30)
+  weeklyDigestMaxEmailsPerMember      Int             @default(3)
   // The scheduled fire time (UTC instant) the worker last handled, whether it
   // produced a digest or found a quiet week — the per-week idempotency claim
   // (lib/weekly-digest-job.ts).
-  weeklyDigestLastFiredFor         DateTime?
+  weeklyDigestLastFiredFor            DateTime?
   // Editable wording of the inactive-member teaser email; {firstName} is
   // replaced per recipient. The intro may use blank lines for paragraphs.
-  weeklyDigestEmailSubject         String         @default("See what's been happening at NASIHA")
-  weeklyDigestEmailIntro           String         @default("Hi {firstName}, it's been a little while, and we've missed you. Here's a look at what's happened in the community recently.")
+  weeklyDigestEmailSubject            String          @default("See what's been happening at NASIHA")
+  weeklyDigestEmailIntro              String          @default("Hi {firstName}, it's been a little while, and we've missed you. Here's a look at what's happened in the community recently.")
   // Weekly Reflection forum thread (lib/weekly-reflection-job.ts), managed
   // at /admin/weekly-reflection. Off by default: it posts to the whole
   // community unprompted, so an admin switches it on after reviewing the quote
@@ -361,43 +361,43 @@ model SiteSettings {
   // `NextImageFile` is the same for the background image: a file name in
   // public/images/weeklyreflection/, used (and cleared) by the next post in
   // preference to the least-recently-used rotation while that file still exists.
-  weeklyReflectionEnabled          Boolean        @default(false)
-  weeklyReflectionDayOfWeek        Int            @default(1) // 0 = Sunday … 6 = Saturday
-  weeklyReflectionHour             Int            @default(9) // 0–23, UTC
-  weeklyReflectionNextQuoteId      String?
-  weeklyReflectionNextImageFile    String?
+  weeklyReflectionEnabled             Boolean         @default(false)
+  weeklyReflectionDayOfWeek           Int             @default(1) // 0 = Sunday … 6 = Saturday
+  weeklyReflectionHour                Int             @default(9) // 0–23, UTC
+  weeklyReflectionNextQuoteId         String?
+  weeklyReflectionNextImageFile       String?
   // Editable wording of the weekly post (/admin/weekly-reflection/message).
   // {placeholders} are filled by lib/reflection-template.ts; these defaults
   // are the same text as DEFAULT_TITLE_TEMPLATE / DEFAULT_BODY_TEMPLATE there
   // (a DB test asserts they match). Edits apply to future posts only.
-  weeklyReflectionTitleTemplate    String         @default("Weekly Reflection: “{quote}”")
-  weeklyReflectionBodyTemplate     String         @default("{prompt}\n\n“{quote}”\n— {attribution}")
+  weeklyReflectionTitleTemplate       String          @default("Weekly Reflection: “{quote}”")
+  weeklyReflectionBodyTemplate        String          @default("{prompt}\n\n“{quote}”\n— {attribution}")
   // Curated "From the Web" articles (/admin/curated-articles). Off by default
   // for the same reason as weeklyDigestEnabled: the homelab/test instance runs
   // its own worker, and fetching is switched on deliberately per instance.
   // Fetching only ever creates `pending` articles — nothing reaches members
   // until an admin approves it.
-  curatedArticlesFetchEnabled      Boolean        @default(false)
+  curatedArticlesFetchEnabled         Boolean         @default(false)
   // Set once prisma/seed.ts has inserted the starter source list, so a
   // seeded source an admin later deletes isn't re-created on the next boot.
-  curatedArticleSourcesSeededAt    DateTime?
+  curatedArticleSourcesSeededAt       DateTime?
   // Highest starter-source batch (prisma/curated-article-sources-data.ts)
   // inserted here. Each batch is added once, so a later batch reaches an
   // already-seeded environment without re-creating sources an admin deleted.
-  curatedArticleSourcesSeedVersion Int          @default(0)
+  curatedArticleSourcesSeedVersion    Int             @default(0)
   // Release cadence for approved articles: at most this many per community
   // (and per "General" slot for untagged articles) per rolling 7 days,
   // spaced at least 7/N days apart.
-  curatedArticlesPerCommunityPerWeek Int          @default(3)
+  curatedArticlesPerCommunityPerWeek  Int             @default(3)
   // Unreviewed pending articles older than this many days are deleted by the
   // worker (3–90). The fetch also ignores feed entries older than this
   // window (capped at 30 days) so a deleted article isn't fetched again.
-  curatedArticlesPendingRetentionDays Int         @default(30)
+  curatedArticlesPendingRetentionDays Int             @default(30)
   // NASIHA MCP Server (docs/mcp-design.md §5.4) — site-wide kill switch for
   // members' AI-assistant connections. Off = every /mcp call is refused at
   // once (OAuth grants stay in place). Ships off; turned on at launch.
-  mcpEnabled                       Boolean        @default(false)
-  updatedAt                        DateTime       @updatedAt
+  mcpEnabled                          Boolean         @default(false)
+  updatedAt                           DateTime        @updatedAt
 
   @@map("site_settings")
 }
@@ -1374,6 +1374,7 @@ model Event {
   rsvps                  RSVP[]
   attendances            Attendance[]
   meetingPresences       MeetingPresence[]
+  guestMeetingPresences  GuestMeetingPresence[]
   registrations          EventRegistration[]
   // Only populated for visibility = invited — who was asked, distinct from
   // RSVP (who responded). Supports add/remove after creation (a later
@@ -1386,7 +1387,7 @@ model Event {
   coHosts                EventCoHost[]
   // Membership applications that came in through this event's guest
   // apply-to-join link (MembershipApplication.referredViaEventId).
-  referredApplications   MembershipApplication[] @relation("ApplicationReferralEvent")
+  referredApplications   MembershipApplication[]      @relation("ApplicationReferralEvent")
   // Optional discussion thread in the seeded "Events" forum (EVENTS_FORUM_SLUG,
   // lib/forums.ts), opted into at creation time. The FK lives on ForumThread
   // (below) rather than here so createEvent can create the Event first and
@@ -1773,35 +1774,36 @@ model EventCoHost {
 // lead-capture record for later membership-campaign outreach (no userId —
 // same nullable-account-capture precedent as Donation/MembershipApplication).
 model EventRegistration {
-  id          String                  @id @default(cuid())
-  eventId     String
-  event       Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
-  email       String
-  name        String?
+  id               String                  @id @default(cuid())
+  eventId          String
+  event            Event                   @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  email            String
+  name             String?
   // How this registration came to exist — `public` is the original
   // /events sign-up form (every pre-existing row), `invited` is a host's
   // in-app email invitation, `link` is someone who joined through the
   // event's private guest link.
-  source      EventRegistrationSource @default(public)
+  source           EventRegistrationSource @default(public)
   // Set for `invited` rows: who sent the invite and when (resending bumps it).
-  invitedById String?
-  invitedBy   User?                   @relation("EventGuestInviter", fields: [invitedById], references: [id], onDelete: SetNull)
-  invitedAt   DateTime?
+  invitedById      String?
+  invitedBy        User?                   @relation("EventGuestInviter", fields: [invitedById], references: [id], onDelete: SetNull)
+  invitedAt        DateTime?
   // Host ticked "Also invite them to join NASIHA" when inviting this guest —
   // the invitation (and any resend) carries an apply-to-join link.
-  inviteToJoin Boolean                 @default(false)
+  inviteToJoin     Boolean                 @default(false)
   // First time this guest opened the meeting (status/token) — drives the
   // sent-invites list's "joined" column.
-  joinedAt    DateTime?
+  joinedAt         DateTime?
   // Private (restricted) events only: a guest who came in through the
   // shareable link waits for the host (or a co-host/admin) to approve them —
   // null = still pending. Ignored for emailed guests and public events,
   // which never need approval.
-  approvedAt  DateTime?
+  approvedAt       DateTime?
   // Host revoked this guest (or regenerated the link that admitted them) —
   // getEventMeetingStatus rejects the registration's rid from then on.
-  revokedAt   DateTime?
-  createdAt   DateTime                @default(now())
+  revokedAt        DateTime?
+  createdAt        DateTime                @default(now())
+  meetingPresences GuestMeetingPresence[]
 
   @@unique([eventId, email])
   @@index([email])
@@ -1864,6 +1866,27 @@ model MeetingPresence {
 
   @@index([eventId, occurrenceDate])
   @@map("meeting_presences")
+}
+
+// MeetingPresence's counterpart for external (email) guests: their LiveKit
+// identity is `guest-<registrationId>-<random>` (see the event meeting token
+// route), so the webhook can tie a connection back to the registration.
+// Drives "People you met here"'s guest list — only guests actually in the
+// session's room, not everyone who registered or opened the event page
+// (EventRegistration.joinedAt). Never credits Knowledge Hours.
+model GuestMeetingPresence {
+  id             String            @id @default(cuid())
+  eventId        String
+  event          Event             @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  registrationId String
+  registration   EventRegistration @relation(fields: [registrationId], references: [id], onDelete: Cascade)
+  occurrenceDate DateTime
+  participantSid String            @unique
+  joinedAt       DateTime
+  leftAt         DateTime?
+
+  @@index([eventId, occurrenceDate])
+  @@map("guest_meeting_presences")
 }
 
 // Phase 5 data model — Knowledge Library & Forums (PRD §4.9/§4.13). Blog
@@ -1935,21 +1958,21 @@ enum KnowledgeVisibility {
 // ~22-item category list. Forum/Event link to this in later objectives
 // of the same initiative.
 model Community {
-  id             String                   @id @default(cuid())
-  name           String                   @unique
-  slug           String                   @unique
+  id               String                     @id @default(cuid())
+  name             String                     @unique
+  slug             String                     @unique
   // Shown on the /my-communities and /communities browse pages for
   // communities the viewer hasn't joined yet. Nullable — no backfilled
   // copy exists yet, UI must render gracefully when absent.
-  description    String?
-  categories     KnowledgeCategory[]
-  profiles       ProfileCommunity[]
-  events         EventCommunity[]
-  knowledgeItems KnowledgeItemCommunity[]
+  description      String?
+  categories       KnowledgeCategory[]
+  profiles         ProfileCommunity[]
+  events           EventCommunity[]
+  knowledgeItems   KnowledgeItemCommunity[]
   articleSources   ArticleSourceCommunity[]
   externalArticles ExternalArticleCommunity[]
-  createdAt      DateTime                 @default(now())
-  updatedAt      DateTime                 @updatedAt
+  createdAt        DateTime                   @default(now())
+  updatedAt        DateTime                   @updatedAt
 
   @@map("communities")
 }
@@ -2519,7 +2542,7 @@ model ForumThread {
   // in the hidden Group Messages forum, read and replied to only from the
   // Inbox. Every forum/feed/search/profile surface excludes these, and the
   // forum thread page redirects participants to /inbox instead.
-  isGroupMessage Boolean               @default(false)
+  isGroupMessage Boolean @default(false)
 
   // Set by deleteForumThread (the author, or a moderator/admin, self-serve
   // removing a standalone thread) — same "row kept, everyone loses access"
@@ -2531,9 +2554,9 @@ model ForumThread {
   // lifecycle belongs to events-server.ts/library-server.ts, never this.
   removed Boolean @default(false)
 
-  posts      ForumPost[]
-  views      ThreadView[]
-  invitees   ForumThreadInvitee[]
+  posts          ForumPost[]
+  views          ThreadView[]
+  invitees       ForumThreadInvitee[]
   // Set only for a thread published by the Weekly Reflection job.
   reflectionPost ReflectionPost?
   // Optional, multi-select "Topics" (community-based-categorization
@@ -2542,7 +2565,7 @@ model ForumThread {
   // different in this domain's routes/vocabulary. No minimum, unlike
   // Event/KnowledgeItem's required community tag — the thread's forum
   // already doubles as the required top-level classification.
-  categories ForumThreadCategory[]
+  categories     ForumThreadCategory[]
 
   // Set only for the auto-created thread behind an Event's optional
   // "create a discussion thread" checkbox (§4.6) — null for every
@@ -2611,12 +2634,12 @@ model ForumThreadInvitee {
 // around; this dedupes by User.id directly rather than PostView's opaque
 // viewerKey string.
 model ThreadView {
-  id        String      @id @default(cuid())
-  threadId  String
-  thread    ForumThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
-  userId    String
-  user      User        @relation(fields: [userId], references: [id], onDelete: Cascade)
-  createdAt DateTime    @default(now())
+  id            String      @id @default(cuid())
+  threadId      String
+  thread        ForumThread @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  createdAt     DateTime    @default(now())
   // Inbox group messages only (§4.7): the participant's read marker (a
   // group is unread when it has a post by someone else newer than this) and
   // the last time they were emailed about it (the per-group email throttle).
@@ -2823,52 +2846,52 @@ model NotificationPreference {
 // rows deleted (can't un-send the email already delivered) — the row itself
 // is kept, retracted, so the admin history list retains an audit trail.
 model Announcement {
-  id            String    @id @default(cuid())
-  title         String
-  body          String
-  authorId      String
-  author        User      @relation("AnnouncementAuthor", fields: [authorId], references: [id])
+  id                 String    @id @default(cuid())
+  title              String
+  body               String
+  authorId           String
+  author             User      @relation("AnnouncementAuthor", fields: [authorId], references: [id])
   // MinIO object key in the attachments/ bucket, same pattern as
   // Post.heroImageUrl — a single optional cover image, not a multi-file
   // attachment system.
-  heroImageUrl  String?
+  heroImageUrl       String?
   // Per-channel delivery toggles — which surfaces this send fanned out to.
   // Default true on all three preserves prior all-channels behavior for
   // existing rows and is the sensible default for new sends too.
-  showInFeed    Boolean   @default(true)
-  notifyInApp   Boolean   @default(true)
-  sendEmail     Boolean   @default(true)
+  showInFeed         Boolean   @default(true)
+  notifyInApp        Boolean   @default(true)
+  sendEmail          Boolean   @default(true)
   // Set only on the auto-generated welcome-new-member Announcement
   // (lib/welcome-announcement.ts) so the feed/detail views can render a
   // tier badge after the member's name in the title — null for every other
   // Announcement.
-  welcomeTier   Tier?
+  welcomeTier        Tier?
   // Set only on the welcome-new-member Announcement: the member being
   // welcomed. The copy is addressed to everyone else ("say hello to X"), so
   // this member is left out of the feed, bell and email for their own post.
-  welcomeSubjectId String?
-  welcomeSubject   User?   @relation("AnnouncementWelcomeSubject", fields: [welcomeSubjectId], references: [id], onDelete: SetNull)
+  welcomeSubjectId   String?
+  welcomeSubject     User?     @relation("AnnouncementWelcomeSubject", fields: [welcomeSubjectId], references: [id], onDelete: SetNull)
   // Set only on a weekly-digest Announcement: the scheduled fire time of the
   // week it summarizes. Unique, so the database itself refuses a second
   // digest for the same week even if two workers race.
-  digestPeriodEnd DateTime? @unique
+  digestPeriodEnd    DateTime? @unique
   // The headline numbers/titles the teaser email is built from, captured when
   // the digest is generated (the body itself is free text an admin may edit).
-  digestHighlights Json?
+  digestHighlights   Json?
   // The digest as structured data (stats, sections, items) for the designed
   // detail page and feed row; the plain-text body is derived from the same
   // content. Cleared if an admin edits the draft's body, so a stale layout is
   // never shown over edited text (lib/announcements-server.ts).
-  digestContent Json?
+  digestContent      Json?
   // Claimed (compare-and-set) once the inactive-member teaser emails for this
   // digest have been sent, so a digest is only ever emailed once.
   digestEmailsSentAt DateTime?
-  sentAt        DateTime?
-  retractedAt   DateTime?
-  retractedById String?
-  retractedBy   User?     @relation("AnnouncementRetractedBy", fields: [retractedById], references: [id])
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @updatedAt
+  sentAt             DateTime?
+  retractedAt        DateTime?
+  retractedById      String?
+  retractedBy        User?     @relation("AnnouncementRetractedBy", fields: [retractedById], references: [id])
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
   @@map("announcements")
 }
@@ -3091,13 +3114,13 @@ model ReflectionQuote {
 // threadId/quoteId are SetNull on delete rather than Cascade: if a moderator
 // deletes this week's thread the week stays consumed, not silently reposted.
 model ReflectionPost {
-  id       String           @id @default(cuid())
-  weekKey  String           @unique
-  threadId String?          @unique
-  thread   ForumThread?     @relation(fields: [threadId], references: [id], onDelete: SetNull)
-  quoteId  String?
-  quote    ReflectionQuote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
-  postedAt DateTime         @default(now())
+  id               String           @id @default(cuid())
+  weekKey          String           @unique
+  threadId         String?          @unique
+  thread           ForumThread?     @relation(fields: [threadId], references: [id], onDelete: SetNull)
+  quoteId          String?
+  quote            ReflectionQuote? @relation(fields: [quoteId], references: [id], onDelete: SetNull)
+  postedAt         DateTime         @default(now())
   // Look of the post, fixed when it is created: the background image file
   // (a name in public/images/weeklyreflection/, null if the folder was empty)
   // and a snapshot of the quote, so later edits/retirement of the pool quote

@@ -205,16 +205,33 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     assert.equal(await events.getPeopleYouMetAtEvent(session, noShow), null);
   });
 
-  it("'People you met here' also lists external guests who joined, with their email", async () => {
+  it("'People you met here' lists only guests who were in the meeting, with their email", async () => {
     const events = await import("@/lib/events-server");
+    const presence = await import("@/lib/meeting-presence-server");
+    const { guestIdentity } = await import("@/lib/meeting-presence");
     const joined = new Date(startsAt.getTime() + 5 * 60_000);
-    await db.eventRegistration.createMany({
-      data: [
-        { eventId, email: "gina@example.com", name: "Gina Guest", source: "invited", joinedAt: joined },
-        { eventId, email: "never@example.com", name: "Never Opened", source: "invited" },
-        { eventId, email: "gone@example.com", name: "Revoked Guest", source: "invited", joinedAt: joined, revokedAt: joined },
-      ],
-    });
+    // Every guest here "opened the event page" (joinedAt) — only presence
+    // in the room should count.
+    const [gina, pageOnly, revoked] = await Promise.all(
+      [
+        { email: "gina@example.com", name: "Gina Guest" },
+        { email: "pageonly@example.com", name: "Page Only" },
+        { email: "gone@example.com", name: "Revoked Guest", revokedAt: joined },
+      ].map((data) => db.eventRegistration.create({ data: { eventId, source: "invited", joinedAt: joined, ...data } })),
+    );
+    void pageOnly;
+    for (const [registration, sid] of [[gina, "PA_guest_gina"], [revoked, "PA_guest_gone"]] as const) {
+      await presence.recordParticipantJoined({
+        roomName,
+        identity: guestIdentity(registration.id),
+        participantSid: sid,
+        joinedAt: joined,
+      });
+    }
+    // A bare anonymous identity, or one naming another event's registration, records nothing.
+    await presence.recordParticipantJoined({ roomName, identity: "guest-0b5a7c1e-1111-2222-3333-444455556666", participantSid: "PA_anon", joinedAt: joined });
+    assert.equal(await db.guestMeetingPresence.count({ where: { eventId } }), 2);
+
     const session = { seriesId: eventId, hostId: host.id, startsAt, livekitRoomName: roomName };
     const met = await events.getPeopleYouMetAtEvent(session, stayer);
     assert.deepEqual(

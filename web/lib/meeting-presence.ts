@@ -21,3 +21,14 @@ export function mergedIntervalMinutes(intervals: Array<[number, number]>): numbe
   totalMs += curEnd - curStart;
   return Math.floor(totalMs / 60_000);
 }
+
+/** LiveKit identity for a registered guest's connection: `guest-<registrationId>-<random>`. */
+export function guestIdentity(registrationId: string): string {
+  return `guest-${registrationId}-${crypto.randomUUID().slice(0, 8)}`;
+}
+
+/** The registration id inside a guestIdentity(), or null for a bare `guest-<uuid>` / member identity. */
+export function registrationIdFromGuestIdentity(identity: string): string | null {
+  const match = /^guest-([a-z0-9]+)-[0-9a-f]{8}$/.exec(identity);
+  return match ? match[1] : null;
+}
