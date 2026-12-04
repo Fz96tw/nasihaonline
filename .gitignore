@@ -7,3 +7,7 @@ egress.yaml
 
 # Planwright local agent-run marker
 .planwright/active-run
+
+# Planwright usage reporter (self-updating) and hook state
+.claude/planwright/
+.claude/.pw-state/
