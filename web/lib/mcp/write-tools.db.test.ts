@@ -142,7 +142,7 @@ describe("MCP confirmed write tools (DB-backed)", { skip }, () => {
     await db.$disconnect();
   });
 
-  it("[AC:d23488eb:ac_1] a preview writes nothing; a declined confirmation (never committed) sends nothing", async () => {
+  it("[INV:mcp-two-step-writes] [AC:d23488eb:ac_1] a preview writes nothing; a declined confirmation (never committed) sends nothing", async () => {
     const before = { messages: await db.inboxMessage.count({ where: { senderId: users.me.id } }), notes: await db.notification.count({ where: { recipientId: users.amal.id } }) };
     const preview = await call(inbox.sendMessageTool, { recipient: `Amal Unique ${suffix}`, body: "Hello from my assistant" }, users.me);
     assert.equal(preview.status, "needs_confirmation");
@@ -236,7 +236,7 @@ describe("MCP confirmed write tools (DB-backed)", { skip }, () => {
     assert.ok(await db.notification.findFirst({ where: { recipientId: users.amal.id, type: "meeting_request_received" } }));
   });
 
-  it("[AC:d23488eb:ac_2] logging a contribution only ever creates a PENDING entry; no MCP tool confirms, approves or posts hours", async () => {
+  it("[INV:mcp-contributions-pending] [INV:mcp-forbidden-actions] [AC:d23488eb:ac_2] logging a contribution only ever creates a PENDING entry; no MCP tool confirms, approves or posts hours", async () => {
     const preview = await call(writes.logContributionTool, { activityKey: "knowledge_discussion", counterpart: users.amal.id }, users.me);
     assert.match(preview.preview!, /pending entry and ask Amal Unique/);
     const done = await call(writes.logContributionTool, { activityKey: "knowledge_discussion", counterpart: users.amal.id, confirmationToken: preview.confirmationToken }, users.me);
@@ -249,7 +249,7 @@ describe("MCP confirmed write tools (DB-backed)", { skip }, () => {
     await rejectsWith(call(writes.logContributionTool, {}, users.me), /Pick an activityKey: knowledge_discussion/);
   });
 
-  it("RSVP and cancel through confirmation; Library drafts are saved as drafts, never submitted", async () => {
+  it("[INV:mcp-forbidden-actions] RSVP and cancel through confirmation; Library drafts are saved as drafts, never submitted", async () => {
     const going = await confirmAndCommit(writes.rsvpTool, { eventId, going: true }, users.me);
     assert.equal(going.result!.going, true);
     const cancelled = await confirmAndCommit(writes.rsvpTool, { eventId, going: false }, users.me);

@@ -55,7 +55,7 @@ describe("MCP tool runner", () => {
     assert.equal((await runTool(readTool, other, ok, deps)).isError, undefined);
   });
 
-  test("[AC:099d0789:ac_6] every call is logged with member, client, tool, outcome and target — never arguments or content", async () => {
+  test("[INV:mcp-log-no-content] [AC:099d0789:ac_6] every call is logged with member, client, tool, outcome and target — never arguments or content", async () => {
     const { deps, logs } = fakeDeps();
     await runTool(readTool, member, async () => ({
       data: { title: "Secret clinical notes", body: "patient details" },

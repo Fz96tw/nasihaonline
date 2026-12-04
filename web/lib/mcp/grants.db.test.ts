@@ -97,7 +97,7 @@ describe("MCP authentication and client grants (DB-backed)", { skip }, () => {
     assert.equal(await db.user.count(), before);
   });
 
-  it("[AC:ce6e258a:ac_4] suspended members and applicants are refused even with a valid token", async () => {
+  it("[INV:mcp-auth-fail-closed] [AC:ce6e258a:ac_4] suspended members and applicants are refused even with a valid token", async () => {
     await makeUser("suspended", { suspended: true });
     await makeUser("applicant", { role: "applicant", tier: null });
     for (const key of ["suspended", "applicant"]) {
@@ -179,7 +179,7 @@ describe("MCP authentication and client grants (DB-backed)", { skip }, () => {
     assert.equal(await grants.setClientGrantRevoked(bob.id, grant.id, true), null);
   });
 
-  it("the site-wide kill switch refuses every member", async () => {
+  it("[INV:mcp-auth-fail-closed] the site-wide kill switch refuses every member", async () => {
     await db.siteSettings.update({ where: { id: 1 }, data: { mcpEnabled: false } });
     const result = await call(await token(`${prefix}_alice`));
     assert.equal(result.ok, false);

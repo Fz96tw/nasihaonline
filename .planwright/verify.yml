@@ -1,0 +1,13 @@
+# How Planwright agents run this project's tests.
+# Both suites go through web/scripts/verify-tests.sh (node:test, JUnit reports).
+#
+# DB-backed tests (*.db.test.ts) skip unless REFLECTION_TEST_DATABASE_URL is set
+# to a scratch database whose name contains "scratch" or "test" (locally:
+# nasiha_scratch_test on the homelab Postgres). Never point it at the real DB.
+version: 1
+run: web/scripts/verify-tests.sh --grep '{grep}'
+files: web/scripts/verify-tests.sh {files}
+reports:
+  - { path: web/test-results/unit.xml, format: junit }
+  - { path: web/test-results/db.xml, format: junit }
+full: web/scripts/verify-tests.sh

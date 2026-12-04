@@ -52,12 +52,12 @@ describe("MCP access-token verification", () => {
     if (result.ok) assert.equal(result.clientId, "client_xyz");
   });
 
-  test("[AC:ce6e258a:ac_4] rejects a token issued for a different audience (any other Clerk OAuth token)", async () => {
+  test("[INV:mcp-auth-fail-closed] [AC:ce6e258a:ac_4] rejects a token issued for a different audience (any other Clerk OAuth token)", async () => {
     const result = await verify(await sign({}, { audience: "https://some-other-app.test" }));
     assert.deepEqual(result, { ok: false, error: "invalid_token", description: "Access token was not issued for this server" });
   });
 
-  test("[AC:ce6e258a:ac_4] rejects a token with no audience at all", async () => {
+  test("[INV:mcp-auth-fail-closed] [AC:ce6e258a:ac_4] rejects a token with no audience at all", async () => {
     const result = await verify(await sign({}, { audience: null }));
     assert.equal(result.ok, false);
   });
@@ -72,7 +72,7 @@ describe("MCP access-token verification", () => {
     assert.equal((await verify(await sign({}, { key: otherPrivateKey }))).ok, false);
   });
 
-  test("rejects opaque (non-JWT) tokens instead of skipping the audience check", async () => {
+  test("[INV:mcp-auth-fail-closed] rejects opaque (non-JWT) tokens instead of skipping the audience check", async () => {
     const result = await verify("oat_opaque_token_value");
     assert.deepEqual(result, { ok: false, error: "invalid_token", description: "Access token must be a JWT" });
   });

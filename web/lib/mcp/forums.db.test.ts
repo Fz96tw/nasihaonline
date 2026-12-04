@@ -210,7 +210,7 @@ describe("MCP forum and comment tools (DB-backed)", { skip }, () => {
     }
   });
 
-  it("[AC:e935a85c:ac_3] refused on threads and items the member can't see, and on removed threads; validation is the web's", async () => {
+  it("[INV:mcp-web-parity] [AC:e935a85c:ac_3] refused on threads and items the member can't see, and on removed threads; validation is the web's", async () => {
     await hidden(call(forums.replyToThreadTool, { threadId: ids.invitedThread, body: "x" }, users.me));
     await hidden(call(forums.getThreadTool, { threadId: ids.invitedThread }, users.me));
     await hidden(call(forums.replyToThreadTool, { threadId: ids.removedThread, body: "x" }, users.me));

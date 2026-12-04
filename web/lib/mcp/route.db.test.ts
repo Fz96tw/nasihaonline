@@ -162,7 +162,7 @@ describe("/mcp route end to end (DB-backed)", { skip }, () => {
     await client.close();
   });
 
-  it("[AC:2b187d51:ac_1] every read tool is listed with a description, input schema and output schema, and results validate", async () => {
+  it("[INV:mcp-forbidden-actions] [INV:mcp-no-existence-leak] [AC:2b187d51:ac_1] every read tool is listed with a description, input schema and output schema, and results validate", async () => {
     const client = await connect(await token(`${prefix}_amina`));
     const { tools } = await client.listTools();
     assert.deepEqual(

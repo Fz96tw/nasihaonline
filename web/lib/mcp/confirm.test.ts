@@ -15,7 +15,7 @@ describe("MCP write confirmation tokens", () => {
     assert.ok(await store.get(`mcp:confirm:${token}`), "only the pending token exists (10-minute TTL)");
   });
 
-  test("[AC:d23488eb:ac_1] commit requires the same member, tool and exact arguments, and is single-use", async () => {
+  test("[INV:mcp-two-step-writes] [AC:d23488eb:ac_1] commit requires the same member, tool and exact arguments, and is single-use", async () => {
     const store = memoryStore();
     const issue = () => issueConfirmation(store, { ...base, argsHash: hashArgs(args) });
 

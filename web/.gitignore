@@ -41,3 +41,6 @@ next-env.d.ts
 *:Zone.Identifier
 
 /lib/generated/prisma
+
+# test reports (scripts/verify-tests.sh)
+/test-results/

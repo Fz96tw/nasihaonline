@@ -112,7 +112,7 @@ describe("MCP admin and Steward tools (DB-backed, end to end)", { skip }, () => 
     await db.$disconnect();
   });
 
-  it("[AC:9e9f1924:ac_1] members never see or call admin/Steward tools, whatever scopes their token asked for", async () => {
+  it("[INV:mcp-live-role-permissions] [AC:9e9f1924:ac_1] members never see or call admin/Steward tools, whatever scopes their token asked for", async () => {
     const memberTools = await toolNames("member", "profile admin:* admin:read");
     for (const name of [...ADMIN_TOOLS, ...STEWARD_TOOLS]) assert.ok(!memberTools.includes(name), name);
     assert.ok(memberTools.includes("nasiha_whoami"));
@@ -130,7 +130,7 @@ describe("MCP admin and Steward tools (DB-backed, end to end)", { skip }, () => 
     for (const name of [...ADMIN_TOOLS, ...STEWARD_TOOLS]) assert.ok(adminTools.includes(name), name);
   });
 
-  it("[AC:9e9f1924:ac_4] [AC:9e9f1924:ac_3] an admin can read pending applications; every call is audited; the tools are read-only", async () => {
+  it("[INV:mcp-forbidden-actions] [AC:9e9f1924:ac_4] [AC:9e9f1924:ac_3] an admin can read pending applications; every call is audited; the tools are read-only", async () => {
     const client = await connect("admin");
     const result = await client.callTool({ name: "admin_list_pending_applications", arguments: {} });
     assert.notEqual(result.isError, true, JSON.stringify(result.content));
@@ -158,7 +158,7 @@ describe("MCP admin and Steward tools (DB-backed, end to end)", { skip }, () => 
     assert.ok(calls.filter((row) => row.outcome === "ok").length >= 3);
   });
 
-  it("[AC:9e9f1924:ac_2] demoting an admin blocks the tools on their very next call", async () => {
+  it("[INV:mcp-live-role-permissions] [AC:9e9f1924:ac_2] demoting an admin blocks the tools on their very next call", async () => {
     await db.user.update({ where: { id: ids.admin }, data: { role: "member" } });
     const names = await toolNames("admin");
     for (const name of [...ADMIN_TOOLS, ...STEWARD_TOOLS]) assert.ok(!names.includes(name), name);

@@ -91,7 +91,7 @@ describe("MCP peer review tools (DB-backed)", { skip }, () => {
     await db.$disconnect();
   });
 
-  it("[AC:3a69a7e5:ac_1] only the submitter, invited reviewers and Stewards read an item; others get nothing (or an open call's summary only)", async () => {
+  it("[INV:mcp-web-parity] [AC:3a69a7e5:ac_1] only the submitter, invited reviewers and Stewards read an item; others get nothing (or an open call's summary only)", async () => {
     for (const [key, role] of [["submitter", "submitter"], ["reviewer", "reviewer"], ["moderator", "steward"]] as const) {
       const data = await call(review.getReviewItemTool, { itemId: ids.private }, users[key]);
       assert.equal(data.item.fullAccess, true, key);

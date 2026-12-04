@@ -38,7 +38,7 @@ describe("MCP member gate", () => {
     if (!decision.ok) assert.equal(decision.reason, "disabled");
   });
 
-  test("[AC:ce6e258a:ac_5] permissions come from NASIHA roles, not OAuth scopes", () => {
+  test("[INV:mcp-live-role-permissions] [AC:ce6e258a:ac_5] permissions come from NASIHA roles, not OAuth scopes", () => {
     assert.deepEqual(permissionsForRole("member"), ["member", "self"]);
     assert.deepEqual(permissionsForRole("moderator"), ["member", "self", "steward"]);
     assert.deepEqual(permissionsForRole("admin"), ["member", "self", "steward", "admin"]);

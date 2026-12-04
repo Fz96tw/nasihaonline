@@ -150,7 +150,7 @@ describe("MCP read tools respect web visibility (DB-backed)", { skip }, () => {
     await db.$disconnect();
   });
 
-  it("[AC:2b187d51:ac_2] Directory: hidden members never appear; hidden specialty/location fields stay hidden", async () => {
+  it("[INV:mcp-web-parity] [INV:mcp-no-sensitive-fields] [AC:2b187d51:ac_2] Directory: hidden members never appear; hidden specialty/location fields stay hidden", async () => {
     const all: { members: { id: string; titleSpecialty: string | null; countryRegion: string | null; url: string }[] }[] = [];
     let cursor: string | undefined;
     do {
@@ -174,7 +174,7 @@ describe("MCP read tools respect web visibility (DB-backed)", { skip }, () => {
     assert.equal(privateCard.member.countryRegion, null);
   });
 
-  it("[AC:2b187d51:ac_2] Library: restricted items only for invitees/contributor/Stewards; pending items for nobody", async () => {
+  it("[INV:mcp-web-parity] [INV:mcp-no-existence-leak] [AC:2b187d51:ac_2] Library: restricted items only for invitees/contributor/Stewards; pending items for nobody", async () => {
     const titles = async (user: User) =>
       new Set((await run(tools.searchLibraryTool, { limit: 50 }, user)).items.map((item: { id: string }) => item.id));
 
@@ -193,7 +193,7 @@ describe("MCP read tools respect web visibility (DB-backed)", { skip }, () => {
     assert.match(got.disclaimer, /educational purposes/);
   });
 
-  it("[AC:2b187d51:ac_2] Events: invited-only events only for invitees; drafts for nobody; meeting links never returned", async () => {
+  it("[INV:mcp-web-parity] [INV:mcp-no-sensitive-fields] [INV:mcp-no-existence-leak] [AC:2b187d51:ac_2] Events: invited-only events only for invitees; drafts for nobody; meeting links never returned", async () => {
     const eventIds = async (user: User) => {
       const data = await run(tools.listEventsTool, { limit: 50 }, user);
       return { ids: new Set(data.events.map((event: { seriesId: string }) => event.seriesId)), raw: JSON.stringify(data) };
@@ -212,7 +212,7 @@ describe("MCP read tools respect web visibility (DB-backed)", { skip }, () => {
     assert.doesNotMatch(JSON.stringify(got), /secret-link/);
   });
 
-  it("[AC:2b187d51:ac_3] hours tools only ever return the caller's own balance and ledger", async () => {
+  it("[INV:hours-balance-is-sum] [AC:2b187d51:ac_3] hours tools only ever return the caller's own balance and ledger", async () => {
     const balance = await run(tools.hoursBalanceTool, {}, users.viewer);
     assert.equal(balance.balance, 1);
     assert.equal(balance.lifetimeEarned, 2);
