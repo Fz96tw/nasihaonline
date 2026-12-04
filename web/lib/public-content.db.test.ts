@@ -3,7 +3,7 @@
 // .db.test.ts files: runs only against a scratch/test database, e.g.
 //   REFLECTION_TEST_DATABASE_URL=postgresql://…/some_scratch_db npm run test:db
 import assert from "node:assert/strict";
-import { before, describe, it } from "node:test";
+import { after, before, describe, it } from "node:test";
 
 const url = process.env.REFLECTION_TEST_DATABASE_URL;
 const dbName = url ? new URL(url).pathname.slice(1) : "";
@@ -31,6 +31,11 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
   let clinicalPostId: string;
   const sitemapEvents: Record<string, string> = {};
   let events: typeof import("@/lib/events-server");
+  // Test-owned rows the after() hook removes (shared forums like
+  // "clinical-discussions" are upserted and left in place).
+  const ownForumSlugs: string[] = [];
+  let communityId: string | undefined;
+  let categoryId: string | undefined;
 
   before(async () => {
     ({ db } = await import("@/lib/db"));
@@ -46,7 +51,7 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
 
     const item = async (key: string, data: { status: "published" | "flagged" | "pending_review"; visibility: "public" | "restricted" }) => {
       const created = await db.knowledgeItem.create({
-        data: { title: `Item ${key}`, description: `About ${key}`, contentType: "article", contributorId: authorId, ...data },
+        data: { title: `Item ${key}`, description: `About ${key}`, contentType: "article", level: "all_levels", contributorId: authorId, ...data },
       });
       items[key] = created.id;
     };
@@ -62,10 +67,13 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     const clinical = await forum("clinical-discussions");
     const libraryForum = await forum("library-discussions");
     const community = await db.community.create({ data: { name: `Test community ${suffix}`, slug: `test-community-${suffix}` } });
+    communityId = community.id;
     const category = await db.knowledgeCategory.create({
       data: { name: `Test category ${suffix}`, slug: `test-category-${suffix}`, communityId: community.id },
     });
+    categoryId = category.id;
     const gated = await forum(`test-gated-${suffix}`, { categoryId: category.id });
+    ownForumSlugs.push(general.slug, gated.slug);
 
     const thread = async (key: string, forumRow: { id: string; slug: string }, data: Record<string, unknown> = {}) => {
       const created = await db.forumThread.create({
@@ -160,6 +168,22 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     await sitemapEvent("draft", { publishedAt: null });
     await sitemapEvent("cancelled", { cancelledAt: new Date() });
     await sitemapEvent("invited", { visibility: "invited" });
+  });
+
+  after(async () => {
+    if (!db) return;
+    const userIds = [authorId, outsiderId, insiderId].filter(Boolean);
+    const threadIds = Object.values(threads).map((thread) => thread.id);
+    await db.forumPost.deleteMany({ where: { threadId: { in: threadIds } } });
+    await db.forumThread.deleteMany({ where: { id: { in: threadIds } } });
+    await db.event.deleteMany({ where: { hostId: { in: userIds } } });
+    await db.knowledgeItem.deleteMany({ where: { contributorId: { in: userIds } } });
+    await db.forum.deleteMany({ where: { slug: { in: ownForumSlugs } } });
+    if (categoryId) await db.knowledgeCategory.deleteMany({ where: { id: categoryId } });
+    if (communityId) await db.community.deleteMany({ where: { id: communityId } });
+    await db.notification.deleteMany({ where: { recipientId: { in: userIds } } });
+    await db.user.deleteMany({ where: { id: { in: userIds } } });
+    await db.$disconnect();
   });
 
   it("[AC:789ae42a:ac_1] a signed-out reader gets a published public library item", async () => {
@@ -259,7 +283,7 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     assert.equal(await canViewPastedImage(image({}, "forum_post"), null), false, "unlinked draft image");
   });
 
-  it("[AC:412202d3:ac_1] [AC:412202d3:ac_4] a member outside a community reads its public threads read-only; insiders still participate", async () => {
+  it("[INV:forum-community-gate] [AC:412202d3:ac_1] [AC:412202d3:ac_4] a member outside a community reads its public threads read-only; insiders still participate", async () => {
     const outsider = await forums.getForumThreadDetail(threads.gated.slug, threads.gated.id, outsiderId, false);
     assert.equal(outsider?.id, threads.gated.id);
     assert.equal(outsider?.canParticipate, false);
