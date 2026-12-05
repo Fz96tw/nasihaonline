@@ -7,7 +7,7 @@ import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/fe
 import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import { Avatar } from "@/components/ui/avatar";
-import { participantsCaption } from "@/lib/feed-participants";
+import { participantsLabel } from "@/lib/feed-participants";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Badge } from "@/components/ui/badge";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
@@ -253,42 +253,6 @@ function FeedYoutubePlayer({
   );
 }
 
-/**
- * A forum reply row's "also in this thread" line: overlapping avatars of the
- * thread's other posters plus a short caption, so a row that only quotes the
- * latest reply still reads as an active conversation.
- */
-function ThreadParticipants({ participants }: { participants: NonNullable<FeedItem["otherParticipants"]> }) {
-  const { members, total } = participants;
-  const { who, caption } = participantsCaption(members, total);
-  const overflow = total - members.length;
-  return (
-    <span className="mr-auto flex min-w-0 items-center gap-2" title={caption}>
-      <span className="flex flex-shrink-0 -space-x-1.5">
-        {members.map((member, index) => (
-          <Avatar
-            key={member.id ?? index}
-            name={member.name ?? "NASIHA Member"}
-            src={member.avatarUrl}
-            size="xs"
-            className="ring-2 ring-background"
-          />
-        ))}
-        {overflow > 0 && (
-          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-medium ring-2 ring-background">
-            +{overflow}
-          </span>
-        )}
-      </span>
-      {/* Phones get just the names — the avatars beside the 💬 count carry the meaning. */}
-      <span className="truncate">
-        {who}
-        <span className="hidden sm:inline"> also in this thread</span>
-      </span>
-    </span>
-  );
-}
-
 export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string; currentUserId?: string }) {
   const subtitle = [item.author.titleSpecialty, item.author.countryRegion].filter(Boolean).join(", ");
   // A Weekly Reflection thread's own row is a full-panel image look instead of
@@ -453,6 +417,12 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                           )}
                         >
                           <HighlightText text={item.excerpt} query={q} />
+                          {item.otherParticipants && (
+                            // Who else is in the thread, as text on the context
+                            // line — well away from the quoted reply, so it can't
+                            // be mistaken for that reply's author.
+                            <> · with {participantsLabel(item.otherParticipants.members, item.otherParticipants.total)}</>
+                          )}
                         </div>
                       )}
                       <div className={cn("flex items-center gap-2", isDiscussionReplyRow && "mt-0.5")}>
@@ -593,7 +563,6 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
             )}
             {item.stats && (
               <div className="mt-2 flex items-center justify-end gap-3 text-xs text-muted-foreground">
-                {item.otherParticipants && <ThreadParticipants participants={item.otherParticipants} />}
                 <span className="flex items-center gap-1" title="Unique visitors">
                   <Eye className="h-3.5 w-3.5" />
                   {item.stats.views}

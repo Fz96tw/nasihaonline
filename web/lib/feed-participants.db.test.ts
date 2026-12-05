@@ -1,4 +1,4 @@
-// DB-backed test for the participant avatar stack on a forum thread's What's
+// DB-backed test for the "· with …" participants on a forum thread's What's
 // New reply row. Same safety rules as the other .db.test.ts files: it only
 // runs against a scratch/test database (REFLECTION_TEST_DATABASE_URL).
 import assert from "node:assert/strict";
@@ -100,16 +100,16 @@ describe("forum reply row participants (DB-backed)", { skip }, () => {
     const { reply } = await rowsFor(id);
     assert.ok(reply, "the thread has a reply row");
     assert.equal(reply.author.name, "C Member", "the row is credited to the latest replier");
-    assert.deepEqual(names(reply), ["A Member", "B Member", "STARTER Member"]);
-    assert.equal(reply.otherParticipants?.total, 3);
+    assert.deepEqual(names(reply), ["A Member", "B Member"]);
+    assert.equal(reply.otherParticipants?.total, 3, "the starter is still counted");
   });
 
-  it("[AC:d0fd155b:ac_2] at most 3 participants are sent for avatars, with the full count for the +N chip", async () => {
+  it("[AC:d0fd155b:ac_2] at most 2 participants are sent by name, with the full count for the rest", async () => {
     const id = await thread("overflow", ["starter", "a", "b", "c", "d", "e", "f"]);
     const { reply } = await rowsFor(id);
-    assert.equal(reply?.otherParticipants?.members.length, 3);
+    assert.equal(reply?.otherParticipants?.members.length, 2);
     assert.equal(reply?.otherParticipants?.total, 6, "starter + a..e, minus f (the row's replier)");
-    assert.deepEqual(names(reply), ["E Member", "D Member", "C Member"]);
+    assert.deepEqual(names(reply), ["E Member", "D Member"]);
   });
 
   it("[AC:d0fd155b:ac_4] removed posts don't count toward participants", async () => {

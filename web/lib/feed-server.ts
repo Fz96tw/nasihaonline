@@ -62,9 +62,9 @@ const REPLY_EXCERPT_LENGTH = 300;
 // bounded.
 const SEARCH_POST_SCAN_LIMIT = 30;
 
-// Avatars in a forum reply row's "also in this thread" stack (FeedRow shows
-// "+N" for the rest).
-const MAX_FEED_PARTICIPANT_AVATARS = 3;
+// Participants a forum reply row names on its context line ("· with Abuzar,
+// Uzma and 5 others"); the rest are only counted.
+const MAX_FEED_PARTICIPANT_NAMES = 2;
 
 const AUTHOR_SELECT = {
   id: true,
@@ -1031,7 +1031,7 @@ export async function getFeedPage(params: {
   }
 
   // Everyone who has posted (non-removed) in each thread, most recent poster
-  // first — feeds a reply row's participant avatar stack, so a row that only
+  // first — feeds a reply row's "· with …" participants line, so a row that only
   // quotes the latest reply still shows that other members are in the
   // thread. One groupBy + one user lookup for the whole page.
   const participantsByThread = new Map<string, ReturnType<typeof authorOf>[]>();
@@ -1047,7 +1047,7 @@ export async function getFeedPage(params: {
     });
     // Organizational accounts (the NASIHA account that starts every Weekly
     // Reflection thread) aren't people in the conversation, so they never
-    // appear in the stack — only members' own replies do.
+    // appear there — only members' own replies do.
     const authorById = new Map(users.filter((user) => !isSystemUser(user)).map((user) => [user.id, authorOf(user)]));
     groups.sort((a, b) => (b._max.createdAt?.getTime() ?? 0) - (a._max.createdAt?.getTime() ?? 0));
     for (const group of groups) {
@@ -1434,11 +1434,11 @@ export async function getFeedPage(params: {
       const latestPost = thread.posts[0];
 
       // A reply row's other participants (starter + earlier repliers, minus
-      // the row's own replier), capped to the avatars FeedRow shows.
+      // the row's own replier), capped to the names FeedRow shows.
       const otherParticipantsOf = (threadId: string, replierId: string | undefined) => {
         const others = (participantsByThread.get(threadId) ?? []).filter((participant) => participant.id !== replierId);
         return others.length
-          ? { otherParticipants: { members: others.slice(0, MAX_FEED_PARTICIPANT_AVATARS), total: others.length } }
+          ? { otherParticipants: { members: others.slice(0, MAX_FEED_PARTICIPANT_NAMES), total: others.length } }
           : {};
       };
 
