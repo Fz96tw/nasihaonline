@@ -163,6 +163,26 @@ Directory search (§7.2/§9) is powered by [Meilisearch](https://www.meilisearch
 - `npm run worker` — runs the worker process directly; this is what the docker-compose `worker` service invokes. Configures the index's searchable/filterable attributes on boot.
 - `npm run reindex:profiles` — one-off backfill; indexes all currently-eligible profiles. Needed once after standing up Meilisearch for the first time, since existing profiles predate the sync trigger.
 
+## Running tests
+
+Tests use Node's built-in test runner, which needs **Node 22.6 or newer** (the unit tests rely on its built-in TypeScript support). Run these from `web/`:
+
+- `npm test`: unit tests only, a few seconds, no database needed.
+- `npm run test:all`: everything CI would check. It applies pending migrations to the scratch database, generates the Prisma client, then runs the type check, lint, the unit tests and the DB-backed tests (`*.db.test.ts`), and lists any failed steps at the end. It takes about 5 minutes. Extra arguments go to `scripts/verify-tests.sh`, e.g. `npm run test:all -- --grep '\[INV:'` to run only the invariant guard tests.
+
+**Scratch database.** DB-backed tests never run against the real database: they skip unless `REFLECTION_TEST_DATABASE_URL` points at a database whose name contains "scratch" or "test". `test:all` builds that URL for you from `DATABASE_URL` in `web/.env`, using the database name `nasiha_scratch_test` (override with `SCRATCH_DB_NAME`), and never prints it. It needs the homelab Postgres and Redis running (`docker compose up -d postgres redis` in `homelab/`). Create the scratch database once:
+
+```bash
+cd ../homelab
+docker compose exec postgres sh -c 'createdb -U "$POSTGRES_USER" nasiha_scratch_test'
+```
+
+After that, `test:all` keeps its schema up to date.
+
+**Tests that skip.** A few DB-backed tests also need a scratch MinIO (`MINIO_ENDPOINT` and keys: `curated-articles-cleanup`, `curated-articles-images`) or Meilisearch (`MEILI_HOST`: one test in `curated-articles`), and skip without them.
+
+**Planwright.** `.planwright/verify.yml` runs the same `scripts/verify-tests.sh`, which writes JUnit reports to `web/test-results/`. A test whose title includes `[INV:<id>]` guards that project invariant.
+
 ## Reference API routes
 
 - `GET /api/health` — public, uncached. Checks Postgres and Redis (2s timeout each) and returns 200 `{"ok":true,"db":"ok","redis":"ok"}`, or 503 with the failing one marked `"down"`. Used by the external uptime monitor, `scripts/deploy-vps.sh` and the VPS app healthcheck; see [`docs/Nasiha_Uptime_Monitoring_Runbook.md`](../docs/Nasiha_Uptime_Monitoring_Runbook.md)
