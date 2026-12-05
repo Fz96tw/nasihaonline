@@ -272,15 +272,17 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
   // banner title overlay option) show the title on the image instead of in
   // the text block above it, mirroring the detail page/browse card.
   const isLibraryOverlay = item.type === "library" && !!item.showTitleOverlay && !!item.imageUrl;
-  // A Library/Event reply row (see lib/feed-server.ts's replyRow) — never
-  // true for that item's own row (which never carries replyExcerpt now) or
-  // for a forum_thread's own bumped row (which has its own, already-correct
-  // title-first order below). Confirmed with user: read top to bottom as
-  // "<member> replied in the resource/event discussion", then the original
-  // item's title (smaller, the base text-base size, not the
-  // usual large Library/Event title), then the quoted reply — the reverse
-  // of every other row's title-then-excerpt order.
-  const isDiscussionReplyRow = (item.type === "library" || item.type === "event" || item.type === "article") && !!item.replyExcerpt;
+  // A Library/Event/Article reply row (see lib/feed-server.ts's replyRow) or
+  // a forum thread's reply row (item.isReply) — never true for an item's own
+  // row (which never carries replyExcerpt now) or a forum thread's opening
+  // row. Confirmed with user: read top to bottom as "<member> replied in the
+  // resource/event discussion" / "Replied to a thread in <forum>", then the
+  // original item's title (smaller, the base text-base size, not the usual
+  // large title), then the quoted reply — the reverse of every other row's
+  // title-then-excerpt order.
+  const isDiscussionReplyRow =
+    ((item.type === "library" || item.type === "event" || item.type === "article") && !!item.replyExcerpt) ||
+    (item.type === "forum_thread" && !!item.isReply);
   // Event date as a calendar tile: pinned top-right over the hero banner when
   // the row has a plain image (no gallery/video, whose controls it would
   // cover), otherwise to the right of the title. Reply rows carry no eventStartsAt.
