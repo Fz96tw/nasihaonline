@@ -42,7 +42,7 @@ import { getInboxList } from "@/lib/inbox-server";
 import { matchesInboxSearch } from "@/lib/inbox";
 import { digestContentOf, type DigestContent } from "@/lib/weekly-digest-compose";
 import { buildFeedAuthor, type FeedAuthorSource } from "@/lib/feed-author";
-import { ORGANIZATION_AVATAR_URL } from "@/lib/system-user-id";
+import { ORGANIZATION_AVATAR_URL, isSystemUser } from "@/lib/system-user-id";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { CURATED_ARTICLE_PLACEHOLDER_IMAGE, curatedArticleOpenHref, getCuratedArticleImageUrl } from "@/lib/curated-articles";
 import { FROM_THE_WEB_FORUM_SLUG } from "@/lib/forums";
@@ -1045,7 +1045,10 @@ export async function getFeedPage(params: {
       where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) } },
       select: AUTHOR_SELECT,
     });
-    const authorById = new Map(users.map((user) => [user.id, authorOf(user)]));
+    // Organizational accounts (the NASIHA account that starts every Weekly
+    // Reflection thread) aren't people in the conversation, so they never
+    // appear in the stack — only members' own replies do.
+    const authorById = new Map(users.filter((user) => !isSystemUser(user)).map((user) => [user.id, authorOf(user)]));
     groups.sort((a, b) => (b._max.createdAt?.getTime() ?? 0) - (a._max.createdAt?.getTime() ?? 0));
     for (const group of groups) {
       const author = authorById.get(group.authorId);

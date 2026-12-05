@@ -64,6 +64,13 @@ describe("forum reply row participants (DB-backed)", { skip }, () => {
     ({ db } = await import("@/lib/db"));
     ({ getFeedPage } = await import("@/lib/feed-server"));
     forumId = (await db.forum.upsert({ where: { slug: "general" }, update: { active: true }, create: { name: "General", slug: "general" } })).id;
+    // An organizational account, like the NASIHA user that starts Weekly
+    // Reflection threads ("system:" clerkUserId prefix).
+    userIds.nasiha = (
+      await db.user.create({
+        data: { clerkUserId: `system:${prefix}`, email: `${prefix}_nasiha@system.invalid`, name: "NASIHA", role: "member", tier: "active" },
+      })
+    ).id;
     for (const key of ["viewer", "starter", "a", "b", "c", "d", "e", "f"]) {
       userIds[key] = (
         await db.user.create({
@@ -83,7 +90,7 @@ describe("forum reply row participants (DB-backed)", { skip }, () => {
   after(async () => {
     await db.forumPost.deleteMany({ where: { threadId: { in: threadIds } } });
     await db.forumThread.deleteMany({ where: { id: { in: threadIds } } });
-    await db.user.deleteMany({ where: { clerkUserId: { startsWith: prefix } } });
+    await db.user.deleteMany({ where: { OR: [{ clerkUserId: { startsWith: prefix } }, { clerkUserId: `system:${prefix}` }] } });
     await db.$disconnect();
   });
 
@@ -124,6 +131,16 @@ describe("forum reply row participants (DB-backed)", { skip }, () => {
     assert.ok(busyRows.own, "the thread's own row is present");
     assert.equal(busyRows.own.otherParticipants, undefined);
     assert.ok(busyRows.reply?.otherParticipants, "while its reply row has participants");
+  });
+
+  it("[AC:d0fd155b:ac_1] an organizational starter (Weekly Reflection's NASIHA account) is never listed", async () => {
+    const id = await thread("reflection", ["nasiha", "a", "b"]);
+    const { reply } = await rowsFor(id);
+    assert.deepEqual(names(reply), ["A Member"], "only the other member, not NASIHA");
+    assert.equal(reply?.otherParticipants?.total, 1);
+
+    const onlyNasiha = await thread("reflection-first-reply", ["nasiha", "a"]);
+    assert.equal((await rowsFor(onlyNasiha)).reply?.otherParticipants, undefined, "a first reply shows no stack at all");
   });
 
   it("[AC:d0fd155b:ac_6] participants for the whole page come from one grouped post query", async () => {
