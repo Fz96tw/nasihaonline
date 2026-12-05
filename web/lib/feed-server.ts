@@ -51,6 +51,9 @@ const DEFAULT_PAGE_SIZE = 20;
 /** Articles in the What's New "From the Web" carousel row (§4.18). */
 const ARTICLE_BUNDLE_SIZE = 10;
 const EXCERPT_LENGTH = 180;
+// A member's quoted reply in a feed row is clamped to 3 lines at text-base
+// (see FeedRow) — 180 chars would never reach the 3rd line on a wide screen.
+const REPLY_EXCERPT_LENGTH = 300;
 // In search mode, a forum thread's excerpt needs to come from whichever post
 // actually contains the match (Meilisearch's ForumSearchDocument.body
 // concatenates every post, but the feed row can only show one) — not
@@ -304,6 +307,8 @@ export async function getFeedPage(params: {
   // truncation when this particular field doesn't contain the query (the
   // hit may have matched a different indexed field, e.g. author name).
   const excerptOf = (text: string) => (query ? extractSnippet(text, query) : truncate(text));
+  const replyExcerptOf = (text: string) =>
+    query ? extractSnippet(text, query) : truncate(text, REPLY_EXCERPT_LENGTH);
   const isPrivileged = params.viewerRole === Role.admin || params.viewerRole === Role.moderator;
   // A restricted-visibility item's own creator now sees it in their own
   // feed too (confirmed with user — reverses the earlier "not new to them"
@@ -1267,7 +1272,7 @@ export async function getFeedPage(params: {
         href: withFeedRef(`/calendar/${event.id}`, query) + `#post-${reply.id}`,
         timestamp: replyAt.toISOString(),
         author: authorOf(reply.author),
-        replyExcerpt: excerptOf(stripPastedImageTokens(reply.body)) || undefined,
+        replyExcerpt: replyExcerptOf(stripPastedImageTokens(reply.body)) || undefined,
         // No hero banner here (same as the library branch below) — only
         // ownRow above carries the event's own hero image.
         imageUrl: null,
@@ -1380,7 +1385,7 @@ export async function getFeedPage(params: {
         href: withFeedRef(`/library/${item.id}`, query) + `#post-${reply.id}`,
         timestamp: replyAt.toISOString(),
         author: authorOf(reply.author),
-        replyExcerpt: excerptOf(stripPastedImageTokens(reply.body)) || undefined,
+        replyExcerpt: replyExcerptOf(stripPastedImageTokens(reply.body)) || undefined,
         // No hero banner here (confirmed with user) — unlike ownRow above,
         // which always carries the item's own hero/YouTube-thumbnail image.
         imageUrl: null,
@@ -1431,7 +1436,7 @@ export async function getFeedPage(params: {
           // Strips any `![](url)` pasted-image token so the snippet shows
           // prose, not raw markdown (an image-only post strips to "" and the
           // row shows just bodyImageUrl below).
-          replyExcerpt: post ? excerptOf(stripPastedImageTokens(post.body)) || undefined : undefined,
+          replyExcerpt: post ? replyExcerptOf(stripPastedImageTokens(post.body)) || undefined : undefined,
           // A pasted screenshot in the previewed post is surfaced inline
           // (FeedRow renders it full-width). The /api/forums/post-image
           // proxy re-checks thread visibility per request, so it's never
@@ -1634,7 +1639,7 @@ export async function getFeedPage(params: {
           href: `${threadHref}#post-${reply.id}`,
           timestamp: article.lastActivityAt.toISOString(),
           author: authorOf(reply.author),
-          replyExcerpt: excerptOf(stripPastedImageTokens(reply.body)) || undefined,
+          replyExcerpt: replyExcerptOf(stripPastedImageTokens(reply.body)) || undefined,
           imageUrl: null,
           communities: communityNamesOf(article.communities),
         },

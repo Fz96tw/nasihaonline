@@ -477,13 +477,16 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                         </div>
                       )}
                       {item.replyExcerpt && (
+                        // The member's reply is the row's new content, so it
+                        // reads at full contrast and body size as a bordered
+                        // quote (confirmed with user — was small/gray/italic).
                         <div
                           className={cn(
-                            "mt-1 line-clamp-2 text-sm italic",
-                            hasThreadImage ? "text-neutral-800" : "text-muted-foreground",
+                            "mt-1.5 line-clamp-3 border-l-2 border-primary/40 pl-3 text-base",
+                            hasThreadImage ? "text-neutral-900" : "text-foreground",
                           )}
                         >
-                          &ldquo;<HighlightText text={item.replyExcerpt} query={q} />&rdquo;
+                          <HighlightText text={item.replyExcerpt} query={q} />
                         </div>
                       )}
                       {item.volunteerNote && (
