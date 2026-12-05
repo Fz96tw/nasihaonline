@@ -89,15 +89,15 @@ const FORBIDDEN_NAME = /^(approve|reject|resolve|adjust|award|suspend|setRole|pu
 const ALLOWED_DIRECT_WRITES = ["mcpCallLog", "mcpClientGrant"];
 
 function serverImports() {
-  const found: { file: string; module: string; name: string }[] = [];
-  const pattern = /import\s+(type\s+)?\{([^}]*)\}\s*from\s*"(@\/lib\/[^"]+)"/gs;
+  const found: { file: string; importedFrom: string; name: string }[] = [];
+  const pattern = /import\s+(type\s+)?\{([^}]*)\}\s*from\s*"(@\/lib\/[^"]+)"/g;
   for (const { file, text } of sources) {
-    for (const match of text.matchAll(pattern)) {
-      const [, typeOnly, names, module] = match;
-      if (typeOnly || module.startsWith("@/lib/mcp/") || !/-server$/.test(module)) continue;
+    for (const match of Array.from(text.matchAll(pattern))) {
+      const [, typeOnly, names, importedFrom] = match;
+      if (typeOnly || importedFrom.startsWith("@/lib/mcp/") || !/-server$/.test(importedFrom)) continue;
       for (const raw of names.split(",")) {
         const name = raw.trim().split(/\s+as\s+/)[0];
-        if (name && !name.startsWith("type ")) found.push({ file, module, name });
+        if (name && !name.startsWith("type ")) found.push({ file, importedFrom, name });
       }
     }
   }
@@ -144,9 +144,9 @@ describe("MCP forbidden actions", () => {
   });
 
   test("[INV:mcp-forbidden-actions] MCP only calls reviewed web functions, never ones that resolve Hours, approve, moderate, publish, edit, delete or broadcast", () => {
-    for (const { file, module, name } of serverImports()) {
-      assert.ok(ALLOWED_SERVER_IMPORTS[module]?.includes(name), `${file} imports ${name} from ${module}, which isn't on the reviewed list`);
-      assert.doesNotMatch(name, FORBIDDEN_NAME, `${file} imports ${name} from ${module}`);
+    for (const { file, importedFrom, name } of serverImports()) {
+      assert.ok(ALLOWED_SERVER_IMPORTS[importedFrom]?.includes(name), `${file} imports ${name} from ${importedFrom}, which isn't on the reviewed list`);
+      assert.doesNotMatch(name, FORBIDDEN_NAME, `${file} imports ${name} from ${importedFrom}`);
     }
     for (const { file, text } of sources) {
       for (const name of FORBIDDEN_FUNCTIONS) {
@@ -158,7 +158,7 @@ describe("MCP forbidden actions", () => {
   test("[INV:mcp-forbidden-actions] MCP writes directly only to its own call-log and client-grant tables", () => {
     const write = /\b(?:db|tx)\.(\w+)\.(?:create|createMany|update|updateMany|upsert|delete|deleteMany)\(/g;
     for (const { file, text } of sources) {
-      for (const [, model] of text.matchAll(write)) {
+      for (const [, model] of Array.from(text.matchAll(write))) {
         assert.ok(ALLOWED_DIRECT_WRITES.includes(model), `${file} writes to ${model} directly`);
       }
     }

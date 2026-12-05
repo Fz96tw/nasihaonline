@@ -9,6 +9,11 @@ import { getAttachmentObject } from "@/lib/storage";
  */
 export async function GET(_request: Request, { params }: { params: { key: string[] } }) {
   const key = params.key.join("/");
+  // Only this route's own images: the attachments bucket also holds private
+  // pasted images, which must go through their access-checked routes.
+  if ((!key.startsWith("meeting-message/")) || key.includes("..")) {
+    return new NextResponse(null, { status: 404 });
+  }
   const object = await getAttachmentObject(key);
   if (!object) {
     return new NextResponse(null, { status: 404 });
