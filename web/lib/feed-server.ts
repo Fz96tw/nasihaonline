@@ -62,9 +62,9 @@ const REPLY_EXCERPT_LENGTH = 300;
 // bounded.
 const SEARCH_POST_SCAN_LIMIT = 30;
 
-// Participants a forum reply row names on its context line ("· with Abuzar,
-// Uzma and 5 others"); the rest are only counted.
-const MAX_FEED_PARTICIPANT_NAMES = 2;
+// Avatars a forum reply row shows on its context line (FeedRow adds "+N" for
+// the rest).
+const MAX_FEED_PARTICIPANT_AVATARS = 3;
 
 const AUTHOR_SELECT = {
   id: true,
@@ -1031,7 +1031,7 @@ export async function getFeedPage(params: {
   }
 
   // Everyone who has posted (non-removed) in each thread, most recent poster
-  // first — feeds a reply row's "· with …" participants line, so a row that only
+  // first — feeds a reply row's participant avatars, so a row that only
   // quotes the latest reply still shows that other members are in the
   // thread. One groupBy + one user lookup for the whole page.
   const participantsByThread = new Map<string, ReturnType<typeof authorOf>[]>();
@@ -1434,11 +1434,11 @@ export async function getFeedPage(params: {
       const latestPost = thread.posts[0];
 
       // A reply row's other participants (starter + earlier repliers, minus
-      // the row's own replier), capped to the names FeedRow shows.
+      // the row's own replier), capped to the avatars FeedRow shows.
       const otherParticipantsOf = (threadId: string, replierId: string | undefined) => {
         const others = (participantsByThread.get(threadId) ?? []).filter((participant) => participant.id !== replierId);
         return others.length
-          ? { otherParticipants: { members: others.slice(0, MAX_FEED_PARTICIPANT_NAMES), total: others.length } }
+          ? { otherParticipants: { members: others.slice(0, MAX_FEED_PARTICIPANT_AVATARS), total: others.length } }
           : {};
       };
 

@@ -138,7 +138,7 @@ export type FeedItem = {
   reflectionCard?: { imageUrl: string | null; quote: string; attribution: string };
   /** Only "forum_thread" items carry this — true when the row is a reply/bump row rather than the thread's own opening row. FeedRow keeps a reply row's title at the smaller size. */
   isReply?: boolean;
-  /** Only a "forum_thread" reply row carries this — the thread's other posters (starter and earlier repliers, most recent first, excluding the row's own replier and any organizational account such as the NASIHA Weekly Reflection poster): the first two `members`, named on FeedRow's context line ("· with Abuzar, Uzma and 5 others"), plus the `total` count. Undefined when nobody else has posted. */
+  /** Only a "forum_thread" reply row carries this — the thread's other posters (starter and earlier repliers, most recent first, excluding the row's own replier and any organizational account such as the NASIHA Weekly Reflection poster): up to three `members` for the avatar stack on FeedRow's context line, plus the `total` count for its "+N". Undefined when nobody else has posted. */
   otherParticipants?: { members: FeedItem["author"][]; total: number };
   /** The community/communities the underlying item belongs to, rendered by FeedRow as badges beside the type badge: an Event's/KnowledgeItem's/ExternalArticle's own community tags, or a forum thread's forum's category community. Undefined for types with no community (announcements, surveys, peer reviews, messages) and for untagged items / general forums. */
   communities?: string[];

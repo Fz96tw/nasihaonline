@@ -1,5 +1,5 @@
-// Wording for the "· with Abuzar, Uzma and 5 others" suffix FeedRow adds to a
-// forum reply row's context line. Kept dependency-free so it's unit-testable
+// Wording for the hover title / accessible label of a forum reply row's
+// participant avatars ("Also in this thread: Abuzar, Uzma and 5 others"). Kept dependency-free so it's unit-testable
 // with plain `node --test`.
 
 function firstNameOf(name: string | null) {
