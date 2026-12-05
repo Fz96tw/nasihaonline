@@ -354,7 +354,9 @@ function ScrollButton({ direction, onClick }: { direction: "left" | "right"; onC
     <div
       className={cn(
         "pointer-events-none absolute inset-y-0 flex w-6 items-center sm:w-12 from-card via-card/90 to-transparent",
-        direction === "left" ? "left-0 justify-start bg-gradient-to-r" : "right-0 justify-end bg-gradient-to-l",
+        // -left-1/-right-1 match the row's -mx-1, so the fade reaches the
+        // scroller's real clip edge instead of leaving a 4px sliver of chip.
+        direction === "left" ? "-left-1 justify-start bg-gradient-to-r" : "-right-1 justify-end bg-gradient-to-l",
       )}
     >
       <button
