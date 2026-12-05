@@ -191,7 +191,7 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     assert.equal(detail?.id, items.public);
   });
 
-  it("[AC:789ae42a:ac_3] restricted, flagged and pending library items are hidden from signed-out readers", async () => {
+  it("[INV:content-visibility-everywhere] [AC:789ae42a:ac_3] restricted, flagged and pending library items are hidden from signed-out readers", async () => {
     for (const key of ["restricted", "flagged", "pending"]) {
       assert.equal(await library.getPublishedKnowledgeItemById(items[key], null, false), null, key);
     }
@@ -209,7 +209,7 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     assert.equal(libraryThread?.id, threads.publicItemDiscussion.id);
   });
 
-  it("[AC:789ae42a:ac_3] [AC:bd5ab015:ac_2] invited, removed, clinical and restricted-item threads are hidden from signed-out readers", async () => {
+  it("[INV:content-visibility-everywhere] [AC:789ae42a:ac_3] [AC:bd5ab015:ac_2] invited, removed, clinical and restricted-item threads are hidden from signed-out readers", async () => {
     for (const key of ["invited", "removed", "clinical", "restrictedItemDiscussion"]) {
       const { id, slug } = threads[key];
       assert.equal(await forums.getForumThreadDetail(slug, id, undefined, false), null, key);
@@ -219,7 +219,7 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     assert.equal(clinical?.id, threads.clinical.id);
   });
 
-  it("[AC:789ae42a:ac_6] [AC:bd5ab015:ac_1] sitemap entries list exactly the publicly readable items and threads", async () => {
+  it("[INV:content-visibility-everywhere] [AC:789ae42a:ac_6] [AC:bd5ab015:ac_1] sitemap entries list exactly the publicly readable items and threads", async () => {
     const itemIds = new Set((await library.getPublicKnowledgeItemSitemapEntries()).map((entry) => entry.id));
     assert.ok(itemIds.has(items.public));
     for (const key of ["restricted", "flagged", "pending"]) assert.ok(!itemIds.has(items[key]), key);
@@ -232,7 +232,7 @@ describe("Public library items and forum threads (DB-backed)", { skip }, () => {
     }
   });
 
-  it("[AC:51c2e8d6:ac_1] sitemap lists exactly the events a signed-out visitor can open", async () => {
+  it("[INV:content-visibility-everywhere] [AC:51c2e8d6:ac_1] sitemap lists exactly the events a signed-out visitor can open", async () => {
     const eventIds = new Set((await events.getPublicEventSitemapEntries()).map((entry) => entry.id));
     for (const key of ["public", "communityTagged"]) {
       assert.ok(eventIds.has(sitemapEvents[key]), key);

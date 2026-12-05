@@ -19,11 +19,23 @@ const FIXTURES = ["web/lib/test-support/verify-fixtures/sample.test.ts", "web/li
 
 /** The project's invariants on Planwright. Keep in sync when one is added or retired. */
 const INVARIANTS = [
+  "accounts-only-via-approval",
   "api-zod-validation",
+  "applications-never-deleted",
+  "board-sender-anonymous",
+  "conduct-records-private",
+  "content-visibility-everywhere",
+  "csrf-on-mutations",
   "db-tests-scratch-only",
+  "directory-opt-out-respected",
+  "drafts-no-side-effects",
+  "email-opt-outs-respected",
   "files-signed-urls",
   "forum-community-gate",
+  "guest-emails-private",
   "hours-balance-is-sum",
+  "hours-no-self-confirm",
+  "hours-survive-content-deletion",
   "ledger-append-only",
   "ledger-no-transfer-adjust-audited",
   "mcp-auth-fail-closed",
@@ -35,7 +47,14 @@ const INVARIANTS = [
   "mcp-no-sensitive-fields",
   "mcp-two-step-writes",
   "mcp-web-parity",
+  "meeting-links-private",
+  "same-site-redirects",
+  "secrets-server-only",
+  "sent-surveys-immutable",
   "server-side-auth",
+  "uploaded-documents-download-only",
+  "user-content-images-same-origin",
+  "web-no-existence-leak",
 ];
 
 function testFiles(dir: string): string[] {

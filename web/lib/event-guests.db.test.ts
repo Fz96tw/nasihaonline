@@ -139,7 +139,7 @@ describe("Event guests (DB-backed)", { skip }, () => {
     await db.event.update({ where: { id: eventId }, data: { meetingStartedAt: null } });
   });
 
-  it("admits an invited guest anonymously, by name, behind the Code of Conduct", async () => {
+  it("[INV:guest-emails-private] admits an invited guest anonymously, by name, behind the Code of Conduct", async () => {
     const first = await status(janeRid);
     assert.equal(first.guestName, "Jane Doe (guest)");
     assert.deepEqual(first.guestNamePrompt, { suggestedName: "Jane Doe" });
@@ -192,7 +192,7 @@ describe("Event guests (DB-backed)", { skip }, () => {
     await rejects(status(janeRid), { status: 410 });
   });
 
-  it("keeps a draft's external guests until publish, then clears them", async () => {
+  it("[INV:drafts-no-side-effects] keeps a draft's external guests until publish, then clears them", async () => {
     const base = {
       title: "Guest test draft",
       description: null,

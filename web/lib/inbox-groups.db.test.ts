@@ -216,7 +216,7 @@ describe("Inbox group messages (DB-backed)", { skip }, () => {
     assert.deepEqual(sentOptedOut, []);
   });
 
-  it("[AC:b0496a5f:ac_4] never surfaces the group on forum, feed or profile surfaces, and 404s non-participants", async () => {
+  it("[INV:content-visibility-everywhere] [INV:web-no-existence-leak] [AC:b0496a5f:ac_4] never surfaces the group on forum, feed or profile surfaces, and 404s non-participants", async () => {
     assert.equal(
       (await forums.getForumCategories(alice.id)).some((forum) => forum.slug === "group-messages"),
       false,

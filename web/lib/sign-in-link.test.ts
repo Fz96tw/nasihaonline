@@ -3,12 +3,12 @@ import { describe, it } from "node:test";
 import { safeRedirectPath, signInHref } from "./sign-in-link.ts";
 
 describe("safeRedirectPath", () => {
-  it("accepts same-site paths", () => {
+  it("[INV:same-site-redirects] accepts same-site paths", () => {
     assert.equal(safeRedirectPath("/library/abc"), "/library/abc");
     assert.equal(safeRedirectPath("/forums/general/t1?q=x"), "/forums/general/t1?q=x");
   });
 
-  it("rejects anything that could leave the site", () => {
+  it("[INV:same-site-redirects] rejects anything that could leave the site", () => {
     for (const value of ["https://evil.example", "//evil.example/x", "/\\evil.example", "library/abc", "", null, undefined]) {
       assert.equal(safeRedirectPath(value), null, String(value));
     }

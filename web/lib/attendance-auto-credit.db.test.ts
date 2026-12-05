@@ -205,7 +205,7 @@ describe("Automatic meeting attendance credit (DB-backed)", { skip }, () => {
     assert.equal(await events.getPeopleYouMetAtEvent(session, noShow), null);
   });
 
-  it("'People you met here' lists only guests who were in the meeting, by name only", async () => {
+  it("[INV:guest-emails-private] 'People you met here' lists only guests who were in the meeting, by name only", async () => {
     const events = await import("@/lib/events-server");
     const presence = await import("@/lib/meeting-presence-server");
     const { guestIdentity } = await import("@/lib/meeting-presence");

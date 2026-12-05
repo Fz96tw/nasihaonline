@@ -21,7 +21,7 @@ test("splits mixed input without breaking named entries", () => {
   ]);
 });
 
-test("display name never includes an email", () => {
+test("[INV:guest-emails-private] display name never includes an email", () => {
   assert.equal(guestDisplayName("Jane Doe"), "Jane Doe (guest)");
   assert.equal(guestDisplayName(null), "Guest");
   assert.equal(guestDisplayName("  "), "Guest");
