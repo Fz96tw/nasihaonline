@@ -4,6 +4,7 @@ import { AuthError, authErrorResponse, getOptionalUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getKnowledgeDocumentObject, getKnowledgeDocumentObjectRange } from "@/lib/storage";
 import { parseByteRange } from "@/lib/http-range";
+import { documentHeaders } from "@/lib/document-headers";
 import { KnowledgeStatus } from "@/lib/generated/prisma/enums";
 import { isKnowledgeItemPubliclyReadable } from "@/lib/library-server";
 
@@ -53,32 +54,8 @@ export async function GET(request: Request, { params }: { params: { key: string[
     return new NextResponse(null, { status: 404 });
   }
 
-  // The stored Content-Type is the uploader's browser-supplied file.type
-  // (§storage.ts uploadKnowledgeDocument) — untrusted. Forcing a download
-  // instead of an inline render, plus nosniff, keeps a malicious upload
-  // (e.g. an HTML file) from executing same-origin when this URL is opened
-  // directly rather than viewed through the in-app preview. Images are
-  // exempted: components/library/resource-preview.tsx's ImagePreview loads
-  // this same URL via a plain <img src>, and Chrome/Firefox refuse to paint
-  // an <img> whose response carries Content-Disposition: attachment — it's
-  // treated as a download instead, breaking the in-app preview. That's safe
-  // to skip only because uploadKnowledgeDocument's MIME allowlist already
-  // limits image/* uploads to raster formats (jpeg/png/webp/gif/bmp), none
-  // of which execute script when painted into an <img>. Video is exempted
-  // for the same reason: <video src> is likewise refused (treated as a
-  // download) under Content-Disposition: attachment, and the allowlist
-  // limits video/* to mp4/webm/mov, which don't execute script either.
-  const headers: Record<string, string> = {
-    "Content-Type": object.contentType,
-    "X-Content-Type-Options": "nosniff",
-    "Cache-Control": "private, max-age=3600",
-    "Accept-Ranges": "bytes",
-  };
-  if (!object.contentType.startsWith("image/") && !object.contentType.startsWith("video/")) {
-    const asciiFallbackName = attachment.fileName.replace(/[^\x20-\x7e]/g, "_").replace(/"/g, "'");
-    headers["Content-Disposition"] =
-      `attachment; filename="${asciiFallbackName}"; filename*=UTF-8''${encodeURIComponent(attachment.fileName)}`;
-  }
+  // Download-only for anything but image/video previews, always nosniff (lib/document-headers.ts).
+  const headers = documentHeaders(object.contentType, attachment.fileName);
 
   // Range support so a <video> can seek.
   const range = parseByteRange(request.headers.get("range"), object.size);

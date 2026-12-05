@@ -4,6 +4,7 @@ import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { getKnowledgeDocumentObject, getKnowledgeDocumentObjectRange } from "@/lib/storage";
 import { parseByteRange } from "@/lib/http-range";
+import { documentHeaders } from "@/lib/document-headers";
 import { canViewReviewItem } from "@/lib/review-server";
 
 /**
@@ -27,7 +28,7 @@ export async function GET(request: Request, { params }: { params: { key: string[
   const objectKey = params.key.join("/");
   const attachment = await db.reviewItemAttachment.findFirst({
     where: { objectKey },
-    select: { reviewItem: { select: { submitterId: true, invitees: { select: { userId: true } } } } },
+    select: { fileName: true, reviewItem: { select: { submitterId: true, invitees: { select: { userId: true } } } } },
   });
   if (!attachment) {
     return new NextResponse(null, { status: 404 });
@@ -48,11 +49,8 @@ export async function GET(request: Request, { params }: { params: { key: string[
     (object.stream as Readable).destroy();
     return new NextResponse(null, { status: 416, headers: { "Content-Range": `bytes */${object.size}` } });
   }
-  const headers: Record<string, string> = {
-    "Content-Type": object.contentType,
-    "Cache-Control": "private, max-age=3600",
-    "Accept-Ranges": "bytes",
-  };
+  // Download-only for anything but image/video previews, always nosniff (lib/document-headers.ts).
+  const headers = documentHeaders(object.contentType, attachment.fileName);
   if (range) {
     (object.stream as Readable).destroy();
     const partial = await getKnowledgeDocumentObjectRange(objectKey, range.start, range.end);

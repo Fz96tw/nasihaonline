@@ -19,6 +19,15 @@ function truncate(body: string): string {
   return trimmed.length > SNIPPET_LENGTH ? `${trimmed.slice(0, SNIPPET_LENGTH).trimEnd()}…` : trimmed;
 }
 
+/** Whether the member turned off Inbox emails — same preference group messages and reminders honor (lib/inbox-groups-server.ts, lib/inbox-reminders.ts). */
+async function optedOutOfInboxEmails(userId: string): Promise<boolean> {
+  const row = await db.notificationPreference.findFirst({
+    where: { userId, type: NotificationType.inbox_message, optedOut: true },
+    select: { id: true },
+  });
+  return row !== null;
+}
+
 const PARTY_SELECT = { id: true, name: true, profile: { select: { avatarUrl: true } } } as const;
 
 const MESSAGE_INCLUDE = {
@@ -399,12 +408,14 @@ export async function sendMessage(
       message: input.subject ? `${senderName} sent you a message: "${input.subject}"` : `${senderName} sent you a message`,
       link,
     });
-    await sendInboxMessageEmail(recipient.email, recipient.name ?? "there", {
-      senderName,
-      subject: input.subject,
-      snippet: truncate(input.body),
-      threadUrl: `${APP_URL}${link}`,
-    });
+    if (!(await optedOutOfInboxEmails(recipientId))) {
+      await sendInboxMessageEmail(recipient.email, recipient.name ?? "there", {
+        senderName,
+        subject: input.subject,
+        snippet: truncate(input.body),
+        threadUrl: `${APP_URL}${link}`,
+      });
+    }
     return { id: message.id, threadId: message.id };
   }
 
@@ -436,7 +447,7 @@ export async function sendMessage(
     message: `${senderName} replied${root.subject ? ` to "${root.subject}"` : ""}`,
     link,
   });
-  if (recipient) {
+  if (recipient && !(await optedOutOfInboxEmails(recipientId))) {
     await sendInboxMessageEmail(recipient.email, recipient.name ?? "there", {
       senderName,
       subject: root.subject,
