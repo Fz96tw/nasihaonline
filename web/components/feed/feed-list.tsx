@@ -76,7 +76,7 @@ export function FeedList({
 
   return (
     <div className="flex flex-col">
-      <ul className="flex flex-col divide-y">
+      <ul className="flex flex-col divide-y-8 divide-muted">
         {items.map((item) => (
           <FeedRow key={`${item.type}-${item.id}`} item={item} q={q} currentUserId={currentUserId} />
         ))}
