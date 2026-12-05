@@ -12,6 +12,8 @@
 # database whose name contains "scratch" or "test" — never the real one.
 #
 # Reports: web/test-results/unit.xml and web/test-results/db.xml
+# (VERIFY_RESULTS_DIR, relative to web/, overrides the directory; the
+# wrapper's own tests use it so they don't overwrite the outer run's reports).
 set -u
 cd "$(dirname "$0")/.."
 
@@ -40,14 +42,15 @@ done
 pattern=()
 [ -n "$grep" ] && pattern=(--test-name-pattern="$grep")
 
-mkdir -p test-results
-rm -f test-results/unit.xml test-results/db.xml
+out=${VERIFY_RESULTS_DIR:-test-results}
+mkdir -p "$out"
+rm -f "$out/unit.xml" "$out/db.xml"
 status=0
 
 if [ ${#unit[@]} -gt 0 ]; then
   node --test --experimental-strip-types "${pattern[@]}" \
     --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=junit --test-reporter-destination=test-results/unit.xml \
+    --test-reporter=junit --test-reporter-destination="$out/unit.xml" \
     "${unit[@]}" || status=1
 fi
 
@@ -55,7 +58,7 @@ if [ ${#db[@]} -gt 0 ]; then
   NODE_OPTIONS='--require ./lib/test-support/stub-server-only.cjs' \
     npx --no-install tsx --test --test-concurrency=1 "${pattern[@]}" \
     --test-reporter=spec --test-reporter-destination=stdout \
-    --test-reporter=junit --test-reporter-destination=test-results/db.xml \
+    --test-reporter=junit --test-reporter-destination="$out/db.xml" \
     "${db[@]}" || status=1
 fi
 
