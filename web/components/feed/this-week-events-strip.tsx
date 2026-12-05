@@ -262,6 +262,8 @@ export function ThisWeekEventsStrip() {
     return () => window.removeEventListener("resize", updateCanScroll);
   }, [hasMounted, visible, updateCanScroll]);
 
+  useTouchScrollFallback(rowRef, hasMounted && visible);
+
   // Restored from the pill: move focus to the strip it brought back.
   useEffect(() => {
     if (visible && wasDismissed.current) sectionRef.current?.focus();
@@ -341,6 +343,120 @@ export function ThisWeekEventsStrip() {
       </div>
     </section>
   );
+}
+
+/** Sideways travel before a touch counts as a sideways drag (the fallback waits for twice this before taking over). */
+const FALLBACK_DRAG_PX = 16;
+/** Per-16ms decay of the fling after a fallback drag (lower stops sooner). */
+const FLING_DECAY = 0.95;
+
+/**
+ * Scrolls the row from touch events when the browser doesn't. In iOS WebKit
+ * (Safari, DuckDuckGo) a finger swipe starting on a chip's body would at
+ * times — typically after the page had been scrolled vertically — not scroll
+ * the row at all, while one starting on the banner chip's date badge always
+ * did. CSS changes didn't cure it (translateZ on the chip made it worse), so
+ * this drives scrollLeft itself, with a fling on release, whenever the row
+ * hasn't moved natively by the time the finger has travelled sideways
+ * 2 × FALLBACK_DRAG_PX. Where native scrolling works it moves the row first, a
+ * scroll the fallback didn't cause, and the fallback stays out of it.
+ * Listeners are passive, so they never block the browser's own handling.
+ */
+function useTouchScrollFallback(rowRef: React.RefObject<HTMLElement>, enabled: boolean) {
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!enabled || !row) return;
+
+    type Drag = { x: number; y: number; startLeft: number; axis: "x" | "y" | null; native: boolean; driving: boolean; lastX: number; lastT: number; velocity: number };
+    let drag: Drag | null = null;
+    // scrollLeft the fallback last set, to tell its own scroll events from the browser's.
+    let expectedLeft: number | null = null;
+    let fling = 0;
+
+    const stopFling = () => {
+      cancelAnimationFrame(fling);
+      fling = 0;
+      expectedLeft = null;
+    };
+    const setLeft = (left: number) => {
+      row.scrollLeft = left;
+      expectedLeft = row.scrollLeft;
+    };
+
+    const onScroll = () => {
+      if (expectedLeft !== null && Math.abs(row.scrollLeft - expectedLeft) <= 1) return;
+      expectedLeft = null;
+      if (drag) drag.native = true;
+    };
+    const onTouchStart = (e: TouchEvent) => {
+      stopFling();
+      const t = e.touches[0];
+      drag =
+        e.touches.length === 1
+          ? { x: t.clientX, y: t.clientY, startLeft: row.scrollLeft, axis: null, native: false, driving: false, lastX: t.clientX, lastT: e.timeStamp, velocity: 0 }
+          : null;
+    };
+    const onTouchMove = (e: TouchEvent) => {
+      if (!drag || e.touches.length !== 1) return;
+      const t = e.touches[0];
+      const dx = t.clientX - drag.x;
+      const dy = t.clientY - drag.y;
+      if (!drag.axis) {
+        if (Math.abs(dx) < FALLBACK_DRAG_PX && Math.abs(dy) < FALLBACK_DRAG_PX) return;
+        drag.axis = Math.abs(dx) > Math.abs(dy) ? "x" : "y";
+      }
+      if (drag.axis !== "x") return;
+      if (!drag.driving && Math.abs(row.scrollLeft - drag.startLeft) > 1) drag.native = true;
+      if (drag.native) {
+        drag.driving = false;
+        return;
+      }
+      // Give native scrolling a little longer to show itself before taking over.
+      if (!drag.driving && Math.abs(dx) < 2 * FALLBACK_DRAG_PX) return;
+      drag.driving = true;
+      setLeft(drag.startLeft - dx);
+      const dt = e.timeStamp - drag.lastT;
+      if (dt > 0) drag.velocity = 0.8 * ((t.clientX - drag.lastX) / dt) + 0.2 * drag.velocity;
+      drag.lastX = t.clientX;
+      drag.lastT = e.timeStamp;
+    };
+    const onTouchEnd = (e: TouchEvent) => {
+      const ended = drag;
+      drag = null;
+      if (!ended?.driving || ended.native) return;
+      // A pause before lifting the finger means no fling.
+      let velocity = e.timeStamp - ended.lastT > 100 ? 0 : -ended.velocity; // px/ms, in scrollLeft's direction
+      let last = performance.now();
+      const step = (now: number) => {
+        const dt = now - last;
+        last = now;
+        const before = row.scrollLeft;
+        setLeft(before + velocity * dt);
+        velocity *= Math.pow(FLING_DECAY, dt / 16);
+        // Stop once slow, or at either end (scrollLeft clamps, so it didn't move).
+        if (Math.abs(velocity) < 0.02 || Math.abs(row.scrollLeft - before) < 0.5) {
+          fling = 0;
+          return;
+        }
+        fling = requestAnimationFrame(step);
+      };
+      if (Math.abs(velocity) >= 0.02) fling = requestAnimationFrame(step);
+    };
+
+    row.addEventListener("scroll", onScroll, { passive: true });
+    row.addEventListener("touchstart", onTouchStart, { passive: true });
+    row.addEventListener("touchmove", onTouchMove, { passive: true });
+    row.addEventListener("touchend", onTouchEnd, { passive: true });
+    row.addEventListener("touchcancel", onTouchEnd, { passive: true });
+    return () => {
+      stopFling();
+      row.removeEventListener("scroll", onScroll);
+      row.removeEventListener("touchstart", onTouchStart);
+      row.removeEventListener("touchmove", onTouchMove);
+      row.removeEventListener("touchend", onTouchEnd);
+      row.removeEventListener("touchcancel", onTouchEnd);
+    };
+  }, [rowRef, enabled]);
 }
 
 function scrollRow(row: HTMLUListElement | null, direction: 1 | -1) {
