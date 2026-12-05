@@ -548,7 +548,12 @@ function WeekChip({
               (zooming its banner mid-gesture) and a drag starting on a
               link/image can be taken as dragging it rather than scrolling
               the row — both suspected of stalling finger swipes on the strip
-              in Safari and Firefox. */}
+              in Safari and Firefox.
+              translateZ(0) gives each chip its own compositing layer: in
+              iOS WebKit (Safari, DuckDuckGo) a leftward swipe starting on the
+              chip body would sometimes not scroll the row at all, while one
+              starting on the banner chip's date badge — already its own layer
+              via backdrop-blur — always did. */}
           <Link
             ref={chipRef}
             href={event.href}
@@ -559,7 +564,7 @@ function WeekChip({
             onPointerMove={hoverOpen}
             onPointerLeave={hoverClose}
             className={cn(
-              "group relative flex w-[200px] select-none items-center gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              "group relative flex w-[200px] select-none items-center [transform:translateZ(0)] gap-2 overflow-hidden rounded-lg border px-2 py-1.5 text-left transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
               banner ? "border-transparent text-white" : "[@media(hover:hover)]:hover:bg-accent/50",
               open && !banner && "bg-accent/50",
             )}
