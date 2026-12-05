@@ -17,9 +17,10 @@ const WEB_DIR = join(dirname(fileURLToPath(import.meta.url)), "..");
 const REPO_DIR = join(WEB_DIR, "..");
 const FIXTURES = ["web/lib/test-support/verify-fixtures/sample.test.ts", "web/lib/test-support/verify-fixtures/sample.db.test.ts"];
 
-/** The project's invariants on Planwright (version 18). Keep in sync when one is added or retired. */
+/** The project's invariants on Planwright. Keep in sync when one is added or retired. */
 const INVARIANTS = [
   "api-zod-validation",
+  "db-tests-scratch-only",
   "files-signed-urls",
   "forum-community-gate",
   "hours-balance-is-sum",
@@ -106,7 +107,7 @@ describe("Planwright verification setup", () => {
     assert.deepEqual(ran(db), ["verify fixture db [FX:keep]"]);
   });
 
-  test("[AC:ccae3bd7:ac_3] every DB-backed test file refuses a database whose name lacks 'scratch' or 'test'", () => {
+  test("[INV:db-tests-scratch-only] [AC:ccae3bd7:ac_3] every DB-backed test file refuses a database whose name lacks 'scratch' or 'test'", () => {
     const dbTests = testFiles(join(WEB_DIR, "lib")).filter((path) => path.endsWith(".db.test.ts") && !path.includes("verify-fixtures"));
     assert.ok(dbTests.length >= 30, `expected the DB suites, found ${dbTests.length}`);
     for (const path of dbTests) {
@@ -119,7 +120,7 @@ describe("Planwright verification setup", () => {
     }
   });
 
-  test("[AC:ccae3bd7:ac_3] a DB test file skips its whole suite when the variable is unset or names a real database", () => {
+  test("[INV:db-tests-scratch-only] [AC:ccae3bd7:ac_3] a DB test file skips its whole suite when the variable is unset or names a real database", () => {
     for (const url of [undefined, "postgresql://user:pass@127.0.0.1:1/nasiha"]) {
       const run = spawnSync(
         "npx",
