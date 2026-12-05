@@ -480,9 +480,13 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                         // The member's reply is the row's new content, so it
                         // reads at full contrast and body size as a bordered
                         // quote (confirmed with user — was small/gray/italic).
+                        // A forum thread's opening row also carries
+                        // replyExcerpt (the first post's preview), but that's
+                        // not a reply, so it gets no quote border.
                         <div
                           className={cn(
-                            "mt-1.5 line-clamp-3 border-l-2 border-primary/40 pl-3 text-base",
+                            "mt-1.5 line-clamp-3 text-base",
+                            (item.type !== "forum_thread" || item.isReply) && "border-l-2 border-primary/40 pl-3",
                             hasThreadImage ? "text-neutral-900" : "text-foreground",
                           )}
                         >
