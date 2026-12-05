@@ -62,6 +62,10 @@ const REPLY_EXCERPT_LENGTH = 300;
 // bounded.
 const SEARCH_POST_SCAN_LIMIT = 30;
 
+// Avatars in a forum reply row's "also in this thread" stack (FeedRow shows
+// "+N" for the rest).
+const MAX_FEED_PARTICIPANT_AVATARS = 3;
+
 const AUTHOR_SELECT = {
   id: true,
   clerkUserId: true,
@@ -1026,6 +1030,32 @@ export async function getFeedPage(params: {
     }
   }
 
+  // Everyone who has posted (non-removed) in each thread, most recent poster
+  // first — feeds a reply row's participant avatar stack, so a row that only
+  // quotes the latest reply still shows that other members are in the
+  // thread. One groupBy + one user lookup for the whole page.
+  const participantsByThread = new Map<string, ReturnType<typeof authorOf>[]>();
+  if (forumThreads.length > 0) {
+    const groups = await db.forumPost.groupBy({
+      by: ["threadId", "authorId"],
+      where: { threadId: { in: forumThreads.map((thread) => thread.id) }, removed: false },
+      _max: { createdAt: true },
+    });
+    const users = await db.user.findMany({
+      where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) } },
+      select: AUTHOR_SELECT,
+    });
+    const authorById = new Map(users.map((user) => [user.id, authorOf(user)]));
+    groups.sort((a, b) => (b._max.createdAt?.getTime() ?? 0) - (a._max.createdAt?.getTime() ?? 0));
+    for (const group of groups) {
+      const author = authorById.get(group.authorId);
+      if (!author) continue;
+      const list = participantsByThread.get(group.threadId) ?? [];
+      list.push(author);
+      participantsByThread.set(group.threadId, list);
+    }
+  }
+
   // Following mode: the newest non-removed post by a followed member in each
   // event/library discussion thread and standalone forum thread, flagged as a
   // real reply (vs. the thread's opening post — auto-created for event/library
@@ -1400,6 +1430,15 @@ export async function getFeedPage(params: {
       const followedPost = authorIds ? followedPostByThread.get(thread.id) : undefined;
       const latestPost = thread.posts[0];
 
+      // A reply row's other participants (starter + earlier repliers, minus
+      // the row's own replier), capped to the avatars FeedRow shows.
+      const otherParticipantsOf = (threadId: string, replierId: string | undefined) => {
+        const others = (participantsByThread.get(threadId) ?? []).filter((participant) => participant.id !== replierId);
+        return others.length
+          ? { otherParticipants: { members: others.slice(0, MAX_FEED_PARTICIPANT_AVATARS), total: others.length } }
+          : {};
+      };
+
       // `post` is whichever post the row previews. The row's own fields are
       // shared between the three shapes below (search hit, original thread,
       // reply) — only the post, framing, and timestamp differ.
@@ -1453,6 +1492,7 @@ export async function getFeedPage(params: {
             : {}),
           isRestricted: thread.visibility === ForumThreadVisibility.invited,
           isReply,
+          ...(isReply ? otherParticipantsOf(thread.id, post?.author.id) : {}),
           communities: thread.forum.category?.community ? [thread.forum.category.community.name] : undefined,
           // The image-panel look is only for the thread's own opening row.
           ...(!isReply && thread.reflectionPost?.quoteText

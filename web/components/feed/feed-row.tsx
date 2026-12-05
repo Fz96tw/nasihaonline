@@ -252,6 +252,50 @@ function FeedYoutubePlayer({
   );
 }
 
+function firstNameOf(name: string | null) {
+  return name?.trim().split(/\s+/)[0] || "A member";
+}
+
+/**
+ * A forum reply row's "also in this thread" line: overlapping avatars of the
+ * thread's other posters plus a short caption, so a row that only quotes the
+ * latest reply still reads as an active conversation.
+ */
+function ThreadParticipants({ participants }: { participants: NonNullable<FeedItem["otherParticipants"]> }) {
+  const { members, total } = participants;
+  const names = members.slice(0, 2).map((member) => firstNameOf(member.name));
+  const rest = total - names.length;
+  const who =
+    rest > 0 ? `${names.join(", ")} and ${rest} other${rest === 1 ? "" : "s"}` : names.join(" and ");
+  const caption = `${who} also in this thread`;
+  const overflow = total - members.length;
+  return (
+    <span className="mr-auto flex min-w-0 items-center gap-2" title={caption}>
+      <span className="flex flex-shrink-0 -space-x-1.5">
+        {members.map((member, index) => (
+          <Avatar
+            key={member.id ?? index}
+            name={member.name ?? "NASIHA Member"}
+            src={member.avatarUrl}
+            size="xs"
+            className="ring-2 ring-background"
+          />
+        ))}
+        {overflow > 0 && (
+          <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-medium ring-2 ring-background">
+            +{overflow}
+          </span>
+        )}
+      </span>
+      {/* Phones get just the names — the avatars beside the 💬 count carry the meaning. */}
+      <span className="truncate">
+        {who}
+        <span className="hidden sm:inline"> also in this thread</span>
+      </span>
+    </span>
+  );
+}
+
 export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string; currentUserId?: string }) {
   const subtitle = [item.author.titleSpecialty, item.author.countryRegion].filter(Boolean).join(", ");
   // A Weekly Reflection thread's own row is a full-panel image look instead of
@@ -556,6 +600,7 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
             )}
             {item.stats && (
               <div className="mt-2 flex items-center justify-end gap-3 text-xs text-muted-foreground">
+                {item.otherParticipants && <ThreadParticipants participants={item.otherParticipants} />}
                 <span className="flex items-center gap-1" title="Unique visitors">
                   <Eye className="h-3.5 w-3.5" />
                   {item.stats.views}
