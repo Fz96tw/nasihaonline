@@ -107,18 +107,10 @@ const ZOD_PARSE = /\.safeParse\(|\.parse\(|\bparseBody\(|\bparseCuratedBody\(/;
 const UPLOAD_ROUTES = ["admin/users/[id]/profile/avatar", "forums/post-image", "inbox/message-image", "library/body-image", "profile/avatar"];
 
 /**
- * Known gaps: these read text/JSON fields with hand-written checks instead of
- * Zod. Convert them and delete them from this list (the test makes you).
+ * Known gaps: routes that read text/JSON fields with hand-written checks
+ * instead of Zod. Empty since all seven were converted; don't add to it.
  */
-const KNOWN_ZOD_GAPS = [
-  "contributions/[id]/reject",
-  "events/[id]/cancel",
-  "events/[id]/guest-link",
-  "events/[id]/meeting/chat",
-  "events/[id]/meeting/message",
-  "inbox/meeting-requests/[id]/meeting/chat",
-  "inbox/meeting-requests/[id]/meeting/message",
-];
+const KNOWN_ZOD_GAPS: string[] = [];
 
 describe("API routes: Zod validation", () => {
   test("[INV:api-zod-validation] every route that reads a request body validates it with Zod, apart from file uploads and listed gaps", () => {

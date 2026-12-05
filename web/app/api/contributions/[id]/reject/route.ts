@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
 import { ContributionResolutionError, resolveContribution } from "@/lib/contributions-server";
 import { LedgerStatus } from "@/lib/generated/prisma/enums";
+import { rejectContributionBodySchema } from "@/lib/validation/contribution";
 
 /**
  * Peer or admin rejection of a pending contribution (§4.4). The entry stays
@@ -20,8 +21,11 @@ export async function POST(request: Request, { params }: { params: { id: string 
     throw error;
   }
 
-  const body = await request.json().catch(() => null);
-  const reason = typeof body?.reason === "string" ? body.reason : undefined;
+  const parsed = rejectContributionBodySchema.safeParse((await request.json().catch(() => null)) ?? {});
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request." }, { status: 400 });
+  }
+  const { reason } = parsed.data;
 
   try {
     const entry = await resolveContribution(params.id, user, LedgerStatus.rejected, reason);

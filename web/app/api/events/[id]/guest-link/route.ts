@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
 import { EventError } from "@/lib/events-server";
 import { disableGuestLink, enableGuestLink, getGuestLinkState } from "@/lib/event-guest-invites-server";
+import { guestLinkBodySchema } from "@/lib/validation/event";
 
 /**
  * /api/events/:id/guest-link — host/admin management of an `open` event's
@@ -38,8 +39,11 @@ export function GET(_request: Request, { params }: { params: Promise<{ id: strin
 }
 
 export async function POST(request: Request, { params }: { params: Promise<{ id: string }> }) {
-  const body = await request.json().catch(() => null);
-  const regenerate = body?.regenerate === true;
+  const parsed = guestLinkBodySchema.safeParse((await request.json().catch(() => null)) ?? {});
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request." }, { status: 400 });
+  }
+  const regenerate = parsed.data.regenerate === true;
   return handle((user, id) => enableGuestLink(id, user, { regenerate }), params);
 }
 

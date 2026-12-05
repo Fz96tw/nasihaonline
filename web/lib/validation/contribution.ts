@@ -28,3 +28,12 @@ export const rejectContributionSchema = z.object({
 });
 
 export type RejectContributionValues = z.infer<typeof rejectContributionSchema>;
+
+/**
+ * POST /api/contributions/:id/reject body. Optional: a peer's Reject button
+ * sends no body at all, while an admin sends `rejectContributionSchema`'s
+ * reason (resolveContribution decides when a reason is required).
+ */
+export const rejectContributionBodySchema = z.object({
+  reason: z.string().max(1000).optional(),
+});

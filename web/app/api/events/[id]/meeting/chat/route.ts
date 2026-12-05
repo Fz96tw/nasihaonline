@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
 import { db } from "@/lib/db";
 import { EventError, getEventMeetingStatus } from "@/lib/events-server";
+import { meetingChatMessageSchema } from "@/lib/validation/meeting";
 
 /**
  * POST /api/events/:id/meeting/chat — stages one LiveKit in-meeting chat
@@ -23,13 +24,11 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const { id } = await params;
   const registrationId = new URL(request.url).searchParams.get("rid");
 
-  const payload = await request.json().catch(() => null);
-  if (!payload?.id || typeof payload.id !== "string" || !payload.message || typeof payload.message !== "string") {
-    return NextResponse.json({ error: "Missing id or message." }, { status: 400 });
+  const parsed = meetingChatMessageSchema.safeParse((await request.json().catch(() => null)) ?? {});
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request." }, { status: 400 });
   }
-  if (typeof payload.timestamp !== "number") {
-    return NextResponse.json({ error: "Missing timestamp." }, { status: 400 });
-  }
+  const payload = parsed.data;
 
   try {
     const status = await getEventMeetingStatus(id, user?.id ?? null, registrationId);

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
 import { MeetingRequestError, updateMeetingRequestMeetingMessage } from "@/lib/meeting-requests-server";
+import { meetingMessageFormSchema } from "@/lib/validation/meeting";
 
 /** PATCH /api/inbox/meeting-requests/:id/meeting/message — sender-only (meeting-join-experience). Multipart, same shape as the Event equivalent. */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
@@ -15,13 +16,15 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
   const { id } = await params;
   const formData = await request.formData();
 
-  const messageField = formData.get("message");
-  const message = typeof messageField === "string" && messageField.trim().length > 0 ? messageField.trim() : null;
-
-  const imageField = formData.get("image");
-  const image = imageField instanceof File && imageField.size > 0 ? imageField : null;
-
-  const removeImage = formData.get("removeImage") === "true";
+  const parsed = meetingMessageFormSchema.safeParse({
+    message: formData.get("message"),
+    image: formData.get("image"),
+    removeImage: formData.get("removeImage"),
+  });
+  if (!parsed.success) {
+    return NextResponse.json({ error: parsed.error.issues[0]?.message ?? "Invalid request." }, { status: 400 });
+  }
+  const { message, image, removeImage } = parsed.data;
 
   try {
     await updateMeetingRequestMeetingMessage(id, user.id, { message, image, removeImage });

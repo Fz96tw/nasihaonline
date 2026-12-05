@@ -250,3 +250,13 @@ export const draftEventSchema = eventFieldsSchema
   .superRefine(requireRecurrenceInvariants);
 
 export type DraftEventValues = z.infer<typeof draftEventSchema>;
+
+/** POST /api/events/:id/cancel body (optional). */
+export const cancelEventBodySchema = z.object({
+  deleteRecordings: z.boolean().optional(),
+});
+
+/** POST /api/events/:id/guest-link body (optional): `regenerate` replaces the current link. */
+export const guestLinkBodySchema = z.object({
+  regenerate: z.boolean().optional(),
+});
