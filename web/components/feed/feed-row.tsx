@@ -7,6 +7,7 @@ import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/fe
 import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import { Avatar } from "@/components/ui/avatar";
+import { participantsCaption } from "@/lib/feed-participants";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Badge } from "@/components/ui/badge";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
@@ -252,10 +253,6 @@ function FeedYoutubePlayer({
   );
 }
 
-function firstNameOf(name: string | null) {
-  return name?.trim().split(/\s+/)[0] || "A member";
-}
-
 /**
  * A forum reply row's "also in this thread" line: overlapping avatars of the
  * thread's other posters plus a short caption, so a row that only quotes the
@@ -263,11 +260,7 @@ function firstNameOf(name: string | null) {
  */
 function ThreadParticipants({ participants }: { participants: NonNullable<FeedItem["otherParticipants"]> }) {
   const { members, total } = participants;
-  const names = members.slice(0, 2).map((member) => firstNameOf(member.name));
-  const rest = total - names.length;
-  const who =
-    rest > 0 ? `${names.join(", ")} and ${rest} other${rest === 1 ? "" : "s"}` : names.join(" and ");
-  const caption = `${who} also in this thread`;
+  const { who, caption } = participantsCaption(members, total);
   const overflow = total - members.length;
   return (
     <span className="mr-auto flex min-w-0 items-center gap-2" title={caption}>
