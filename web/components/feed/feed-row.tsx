@@ -7,7 +7,6 @@ import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/fe
 import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import { Avatar } from "@/components/ui/avatar";
-import { participantsLabel } from "@/lib/feed-participants";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Badge } from "@/components/ui/badge";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
@@ -253,36 +252,6 @@ function FeedYoutubePlayer({
   );
 }
 
-/**
- * Overlapping avatars of a forum reply row's other thread participants, on
- * the context line above the title — well away from the quoted reply, so
- * they can't be mistaken for that reply's author. Names are only in the
- * hover title / accessible label.
- */
-function ThreadParticipants({ participants }: { participants: NonNullable<FeedItem["otherParticipants"]> }) {
-  const { members, total } = participants;
-  const label = `Also in this thread: ${participantsLabel(members, total)}`;
-  const overflow = total - members.length;
-  return (
-    <span className="flex flex-shrink-0 -space-x-1.5" title={label} aria-label={label} role="img">
-      {members.map((member, index) => (
-        <Avatar
-          key={member.id ?? index}
-          name={member.name ?? "NASIHA Member"}
-          src={member.avatarUrl}
-          size="xs"
-          className="ring-2 ring-background"
-        />
-      ))}
-      {overflow > 0 && (
-        <span className="flex h-6 min-w-6 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-medium text-muted-foreground ring-2 ring-background">
-          +{overflow}
-        </span>
-      )}
-    </span>
-  );
-}
-
 export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string; currentUserId?: string }) {
   const subtitle = [item.author.titleSpecialty, item.author.countryRegion].filter(Boolean).join(", ");
   // A Weekly Reflection thread's own row is a full-panel image look instead of
@@ -442,14 +411,11 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                       {isDiscussionReplyRow && (
                         <div
                           className={cn(
-                            "flex items-center gap-2 text-sm",
+                            "line-clamp-2 text-sm",
                             hasThreadImage ? "text-neutral-800" : "text-muted-foreground",
                           )}
                         >
-                          <span className="line-clamp-2 min-w-0">
-                            <HighlightText text={item.excerpt} query={q} />
-                          </span>
-                          {item.otherParticipants && <ThreadParticipants participants={item.otherParticipants} />}
+                          <HighlightText text={item.excerpt} query={q} />
                         </div>
                       )}
                       <div className={cn("flex items-center gap-2", isDiscussionReplyRow && "mt-0.5")}>

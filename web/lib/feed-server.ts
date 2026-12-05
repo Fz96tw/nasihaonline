@@ -42,7 +42,7 @@ import { getInboxList } from "@/lib/inbox-server";
 import { matchesInboxSearch } from "@/lib/inbox";
 import { digestContentOf, type DigestContent } from "@/lib/weekly-digest-compose";
 import { buildFeedAuthor, type FeedAuthorSource } from "@/lib/feed-author";
-import { ORGANIZATION_AVATAR_URL, isSystemUser } from "@/lib/system-user-id";
+import { ORGANIZATION_AVATAR_URL } from "@/lib/system-user-id";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { CURATED_ARTICLE_PLACEHOLDER_IMAGE, curatedArticleOpenHref, getCuratedArticleImageUrl } from "@/lib/curated-articles";
 import { FROM_THE_WEB_FORUM_SLUG } from "@/lib/forums";
@@ -61,10 +61,6 @@ const REPLY_EXCERPT_LENGTH = 300;
 // rather than unbounded to keep a very long thread's search-mode query cost
 // bounded.
 const SEARCH_POST_SCAN_LIMIT = 30;
-
-// Avatars a forum reply row shows on its context line (FeedRow adds "+N" for
-// the rest).
-const MAX_FEED_PARTICIPANT_AVATARS = 3;
 
 const AUTHOR_SELECT = {
   id: true,
@@ -1030,35 +1026,6 @@ export async function getFeedPage(params: {
     }
   }
 
-  // Everyone who has posted (non-removed) in each thread, most recent poster
-  // first — feeds a reply row's participant avatars, so a row that only
-  // quotes the latest reply still shows that other members are in the
-  // thread. One groupBy + one user lookup for the whole page.
-  const participantsByThread = new Map<string, ReturnType<typeof authorOf>[]>();
-  if (forumThreads.length > 0) {
-    const groups = await db.forumPost.groupBy({
-      by: ["threadId", "authorId"],
-      where: { threadId: { in: forumThreads.map((thread) => thread.id) }, removed: false },
-      _max: { createdAt: true },
-    });
-    const users = await db.user.findMany({
-      where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) } },
-      select: AUTHOR_SELECT,
-    });
-    // Organizational accounts (the NASIHA account that starts every Weekly
-    // Reflection thread) aren't people in the conversation, so they never
-    // appear there — only members' own replies do.
-    const authorById = new Map(users.filter((user) => !isSystemUser(user)).map((user) => [user.id, authorOf(user)]));
-    groups.sort((a, b) => (b._max.createdAt?.getTime() ?? 0) - (a._max.createdAt?.getTime() ?? 0));
-    for (const group of groups) {
-      const author = authorById.get(group.authorId);
-      if (!author) continue;
-      const list = participantsByThread.get(group.threadId) ?? [];
-      list.push(author);
-      participantsByThread.set(group.threadId, list);
-    }
-  }
-
   // Following mode: the newest non-removed post by a followed member in each
   // event/library discussion thread and standalone forum thread, flagged as a
   // real reply (vs. the thread's opening post — auto-created for event/library
@@ -1433,15 +1400,6 @@ export async function getFeedPage(params: {
       const followedPost = authorIds ? followedPostByThread.get(thread.id) : undefined;
       const latestPost = thread.posts[0];
 
-      // A reply row's other participants (starter + earlier repliers, minus
-      // the row's own replier), capped to the avatars FeedRow shows.
-      const otherParticipantsOf = (threadId: string, replierId: string | undefined) => {
-        const others = (participantsByThread.get(threadId) ?? []).filter((participant) => participant.id !== replierId);
-        return others.length
-          ? { otherParticipants: { members: others.slice(0, MAX_FEED_PARTICIPANT_AVATARS), total: others.length } }
-          : {};
-      };
-
       // `post` is whichever post the row previews. The row's own fields are
       // shared between the three shapes below (search hit, original thread,
       // reply) — only the post, framing, and timestamp differ.
@@ -1495,7 +1453,6 @@ export async function getFeedPage(params: {
             : {}),
           isRestricted: thread.visibility === ForumThreadVisibility.invited,
           isReply,
-          ...(isReply ? otherParticipantsOf(thread.id, post?.author.id) : {}),
           communities: thread.forum.category?.community ? [thread.forum.category.community.name] : undefined,
           // The image-panel look is only for the thread's own opening row.
           ...(!isReply && thread.reflectionPost?.quoteText
