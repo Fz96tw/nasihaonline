@@ -88,7 +88,7 @@ export default async function WhatsNewPage({
 
   const filterLinkClasses = (isActive: boolean) =>
     cn(
-      "rounded-full border px-3 py-1 text-sm font-medium transition-colors",
+      "rounded-full border px-2.5 py-0.5 text-[13px] font-medium transition-colors sm:px-3 sm:py-1 sm:text-sm",
       isActive
         ? "border-primary bg-primary text-primary-foreground"
         : "border-input text-muted-foreground hover:bg-accent/50 hover:text-foreground",
@@ -134,12 +134,12 @@ export default async function WhatsNewPage({
 
   const headerNode = (
     <>
-      <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">
+      <h1 className="flex items-center gap-2 text-2xl font-bold tracking-tight sm:text-3xl">
         {q ? (
           `${totalCount ?? 0} search result${totalCount === 1 ? "" : "s"} for: "${q}"`
         ) : (
           <>
-            <Rss className="h-7 w-7" aria-hidden="true" />
+            <Rss className="h-6 w-6 sm:h-7 sm:w-7" aria-hidden="true" />
             What&apos;s New
           </>
         )}
@@ -202,7 +202,7 @@ export default async function WhatsNewPage({
     );
 
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-6 px-[2px] py-8 sm:px-8">
+    <main className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
       {showPanes ? (
         <WhatsNewPanes
           header={headerNode}

@@ -180,7 +180,7 @@ export function ThisWeekPill() {
       onClick={state.restore}
       title={onlyLater ? "Show upcoming events" : "Show this week's events"}
       style={{ viewTransitionName: VIEW_TRANSITION_NAME }}
-      className="flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/5 px-3 py-1 text-sm font-medium text-primary transition-colors hover:bg-primary/10"
+      className="flex items-center gap-1.5 rounded-full border border-primary/40 bg-primary/5 px-2.5 py-0.5 text-[13px] font-medium text-primary sm:px-3 sm:py-1 sm:text-sm transition-colors hover:bg-primary/10"
     >
       <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
       {onlyLater ? "Upcoming" : "This week"}
