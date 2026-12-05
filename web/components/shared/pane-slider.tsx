@@ -274,7 +274,12 @@ export function PaneSlider({
           onTouchMove={onTouchMove}
           onTouchEnd={onTouchEnd}
           onTouchCancel={onTouchEnd}
-          className={cn("touch-pan-y overflow-hidden", switching && "motion-safe:transition-[height] motion-safe:duration-300")}
+          // No touch-pan-y here: iOS WebKit (Safari, DuckDuckGo) applied it to
+          // sideways scrollers inside the panes too (e.g. What's New's events
+          // strip), so finger swipes on them stopped scrolling. The swipe is
+          // JS-driven from touch events either way, and this container clips
+          // its overflow, so the browser has nothing sideways to pan here.
+          className={cn("overflow-hidden", switching && "motion-safe:transition-[height] motion-safe:duration-300")}
           style={{ height: heights[active] }}
         >
           <div
