@@ -7,7 +7,8 @@ import { listReflectionImageFiles, resolveNextReflectionImage } from "@/lib/refl
 import { buildReflectionValues } from "@/lib/reflection-template";
 import { isoWeekKey } from "@/lib/reflection-schedule";
 import { toReflectionQuoteDto } from "@/lib/weekly-reflection-config-server";
-import { WeeklyReflectionShell, weeklyReflectionAdminGate } from "@/lib/weekly-reflection-page";
+import { WeeklyReflectionShell } from "@/lib/weekly-reflection-page";
+import { requireAdminPage } from "@/lib/admin-page";
 import { WeeklyReflectionSettingsForm } from "@/components/admin/weekly-reflection-settings-form";
 import { WeeklyReflectionNext } from "@/components/admin/weekly-reflection-next";
 
@@ -17,8 +18,7 @@ import { WeeklyReflectionNext } from "@/components/admin/weekly-reflection-next"
  * sibling pages. Admin-only, like the other admin pages.
  */
 export default async function AdminWeeklyReflectionPage() {
-  const forbidden = await weeklyReflectionAdminGate();
-  if (forbidden) return forbidden;
+  await requireAdminPage();
 
   const [settings, next, nextImage, imageFiles, activeQuotes, postedThisWeek] = await Promise.all([
     getWeeklyReflectionSettings(),

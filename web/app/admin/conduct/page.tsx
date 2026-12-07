@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getOpenConductReports } from "@/lib/conduct-server";
 import type { OpenConductReportView } from "@/lib/conduct";
 import { ConductReportQueue } from "@/components/admin/conduct-report-queue";
@@ -11,17 +10,7 @@ import { ConductReportQueue } from "@/components/admin/conduct-report-queue";
  * /admin/users.
  */
 export default async function AdminConductPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const reports = await getOpenConductReports();
   const reportViews: OpenConductReportView[] = reports.map((report) => ({

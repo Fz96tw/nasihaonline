@@ -1,7 +1,6 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { ChevronRight, Download } from "lucide-react";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getCommunityMembershipReport } from "@/lib/community-report-server";
 import type { CommunityMemberRow, ReportMember } from "@/lib/community-report";
 import { StatCard } from "@/components/dashboard/stat-card";
@@ -60,17 +59,7 @@ function CsvLink({ group }: { group: string }) {
  * once in their own section rather than repeated under each community.
  */
 export default async function AdminCommunityReportPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const report = await getCommunityMembershipReport();
   const maxTotal = Math.max(1, ...report.communities.map((c) => c.totalCount));

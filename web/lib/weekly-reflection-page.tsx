@@ -1,30 +1,10 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
 
 export const WEEKLY_REFLECTION_NAV = [
   { href: "/admin/weekly-reflection", label: "Schedule & next post" },
   { href: "/admin/weekly-reflection/quotes", label: "Quote pool" },
   { href: "/admin/weekly-reflection/message", label: "Post message" },
 ] as const;
-
-/**
- * Admin gate shared by the three Weekly Reflection pages, same behavior as the
- * other admin pages: signed-out visitors go to sign-in, signed-in non-admins
- * see Forbidden without any admin content (or data) being loaded. Returns the
- * Forbidden element to render, or null when the caller may proceed.
- */
-export async function weeklyReflectionAdminGate(): Promise<React.ReactElement | null> {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-  if (user.role === "admin") return null;
-  return (
-    <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-      <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-      <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-    </main>
-  );
-}
 
 /** Heading and section nav shared by the three pages. */
 export function WeeklyReflectionShell({

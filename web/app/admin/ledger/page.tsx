@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getPendingLedgerEntriesForAdmin } from "@/lib/contributions-server";
 import { getAdminUsers } from "@/lib/users-server";
 import { getAdminActionLog } from "@/lib/audit-server";
@@ -21,8 +20,8 @@ const LEDGER_HISTORY_FILTERS: { label: string; action?: string }[] = [
 ];
 
 /**
- * Role-gated the same way as /admin (see that page's comment): the Forbidden
- * UI here is a 200; the confirm/reject routes underneath are the literal,
+ * Role-gated the same way as /admin (see that page's comment): the 404 for
+ * non-admins comes from requireAdminPage; the confirm/reject routes underneath are the literal,
  * directly-testable 403 for a non-admin acting on a no-counterpart entry.
  */
 export default async function AdminLedgerPage({
@@ -30,17 +29,7 @@ export default async function AdminLedgerPage({
 }: {
   searchParams: { action?: string; before?: string };
 }) {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const before = searchParams.before ? new Date(searchParams.before) : undefined;
   const [entries, users, history] = await Promise.all([

@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import {
   getAdmissionPhase,
   getQuickRecordingMaxDuration,
@@ -191,26 +190,14 @@ const ADMIN_SECTIONS = [
 ] as const;
 
 /**
- * Role-gated at the Node.js runtime (not middleware — see middleware.ts):
- * unauthenticated visitors are redirected to sign-in; authenticated
- * non-admins see a Forbidden message without ever rendering admin content.
+ * Role-gated at the Node.js runtime by requireAdminPage (middleware is only
+ * the coarse first layer — see middleware.ts): anyone who isn't an admin,
+ * signed in or not, gets a plain 404 without any admin content rendering.
  * The equivalent API check (app/api/admin/ping/route.ts) returns a real
  * HTTP 403, which is the literal, directly-testable form of this check.
  */
 export default async function AdminPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">
-          You don&apos;t have access to this page.
-        </p>
-      </main>
-    );
-  }
+  const user = await requireAdminPage();
 
   const [
     admissionPhase,

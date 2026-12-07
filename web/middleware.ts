@@ -108,6 +108,19 @@ const withClerk = clerkMiddleware(async (auth, request) => {
     }
   }
 
+  // Signed-out visitors to the admin area get the site's plain 404, not a
+  // sign-in prompt, so /admin doesn't advertise that it exists. Admins sign
+  // in first (any sign-in link), then open /admin. Rewriting to a path no
+  // route matches makes Next render its not-found page with a 404 status.
+  // The page-level requireAdminPage (lib/admin-page.ts) does the same for
+  // signed-in non-admins.
+  if (pathname === "/admin" || pathname.startsWith("/admin/")) {
+    const { userId } = await auth();
+    if (!userId) {
+      return NextResponse.rewrite(new URL("/__not-found", request.url));
+    }
+  }
+
   if (isProtectedPageRoute(pathname)) {
     const { userId, redirectToSignIn } = await auth();
     if (!userId) {

@@ -1,6 +1,6 @@
 import Link from "next/link";
-import { notFound, redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getAdminUserDetail } from "@/lib/users-server";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -20,17 +20,7 @@ function Field({ label, value }: { label: string; value: React.ReactNode }) {
 }
 
 export default async function AdminUserDetailPage({ params }: { params: { id: string } }) {
-  const admin = await getSessionUser();
-  if (!admin) redirect("/sign-in");
-
-  if (admin.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  const admin = await requireAdminPage();
 
   const user = await getAdminUserDetail(params.id);
   if (!user) notFound();

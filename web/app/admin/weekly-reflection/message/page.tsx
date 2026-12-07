@@ -1,13 +1,13 @@
 import { resolveNextReflectionQuote } from "@/lib/reflection-quotes-server";
 import { getWeeklyReflectionMessage } from "@/lib/settings";
 import { toReflectionQuoteDto } from "@/lib/weekly-reflection-config-server";
-import { WeeklyReflectionShell, weeklyReflectionAdminGate } from "@/lib/weekly-reflection-page";
+import { WeeklyReflectionShell } from "@/lib/weekly-reflection-page";
+import { requireAdminPage } from "@/lib/admin-page";
 import { WeeklyReflectionMessageForm } from "@/components/admin/weekly-reflection-message-form";
 
 /** Weekly Reflection, post message: the editable title and body wording of each weekly thread. */
 export default async function AdminWeeklyReflectionMessagePage() {
-  const forbidden = await weeklyReflectionAdminGate();
-  if (forbidden) return forbidden;
+  await requireAdminPage();
 
   const [message, next] = await Promise.all([getWeeklyReflectionMessage(), resolveNextReflectionQuote()]);
 

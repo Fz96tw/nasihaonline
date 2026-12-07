@@ -1,7 +1,6 @@
 import Link from "next/link";
 import { ArrowDown, ArrowUp, ArrowUpDown } from "lucide-react";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { db } from "@/lib/db";
 import {
   buildApplicationFilterWhere,
@@ -66,8 +65,8 @@ function SortableHead({
 }
 
 /**
- * Role-gated the same way as /admin (see that page's comment): the Forbidden
- * UI here is a 200; GET /api/admin/applications is the literal,
+ * Role-gated the same way as /admin (see that page's comment): the 404 for
+ * non-admins comes from requireAdminPage; GET /api/admin/applications is the literal,
  * directly-testable 403 for this same check.
  */
 export default async function AdminApplicationsPage({
@@ -75,17 +74,7 @@ export default async function AdminApplicationsPage({
 }: {
   searchParams: { status?: string; referredBy?: string; sort?: string; dir?: string };
 }) {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const status = searchParams.status ?? "";
   const referredBy = searchParams.referredBy ?? "";

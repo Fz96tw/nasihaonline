@@ -1,7 +1,6 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getReviewQueue } from "@/lib/library-server";
 import { getKnowledgeDocumentUrl } from "@/lib/storage";
 import { CONTENT_TYPE_LABELS, LEVEL_LABELS } from "@/lib/library";
@@ -21,17 +20,7 @@ export const metadata: Metadata = {
  * (§11's "any moderator can act on any domain" v1 scoping decision).
  */
 export default async function LibraryReviewQueuePage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "moderator" && user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  const user = await requireAdminPage(["moderator", "admin"]);
 
   const items = await getReviewQueue();
 

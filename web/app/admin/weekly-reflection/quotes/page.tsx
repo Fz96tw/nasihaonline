@@ -1,12 +1,12 @@
 import { db } from "@/lib/db";
 import { toReflectionQuoteDto } from "@/lib/weekly-reflection-config-server";
-import { WeeklyReflectionShell, weeklyReflectionAdminGate } from "@/lib/weekly-reflection-page";
+import { WeeklyReflectionShell } from "@/lib/weekly-reflection-page";
+import { requireAdminPage } from "@/lib/admin-page";
 import { WeeklyReflectionQuotes } from "@/components/admin/weekly-reflection-quotes";
 
 /** Weekly Reflection, quote pool: add, edit and retire quotes, and see which have been used. */
 export default async function AdminWeeklyReflectionQuotesPage() {
-  const forbidden = await weeklyReflectionAdminGate();
-  if (forbidden) return forbidden;
+  await requireAdminPage();
 
   const quotes = await db.reflectionQuote.findMany({ orderBy: [{ active: "desc" }, { createdAt: "asc" }] });
 

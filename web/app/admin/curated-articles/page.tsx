@@ -8,7 +8,8 @@ import { QueueSourceFilter } from "@/components/admin/curated-queue-controls";
 import { Button } from "@/components/ui/button";
 import { getScheduledOverview } from "@/lib/curated-articles-release";
 import { EXTERNAL_ARTICLE_STATUS_LABELS } from "@/lib/curated-articles";
-import { CuratedArticlesShell, curatedArticlesAdminGate } from "@/lib/curated-articles-page";
+import { CuratedArticlesShell } from "@/lib/curated-articles-page";
+import { requireAdminPage } from "@/lib/admin-page";
 import {
   AddArticleByUrlForm,
   CuratedArticleList,
@@ -42,8 +43,7 @@ export default async function AdminCuratedArticlesPage({
 }: {
   searchParams: Record<string, string | string[] | undefined>;
 }) {
-  const forbidden = await curatedArticlesAdminGate();
-  if (forbidden) return forbidden;
+  await requireAdminPage();
 
   const requested = parseQueueParams(searchParams);
   const status = requested.status as ExternalArticleStatus;

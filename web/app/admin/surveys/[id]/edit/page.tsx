@@ -1,22 +1,12 @@
 import Link from "next/link";
-import { redirect, notFound } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { notFound } from "next/navigation";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getSurveyDetail } from "@/lib/surveys-server";
 import { DEFAULT_SURVEY_HERO_KEY, getSurveyHeroImageUrl } from "@/lib/storage";
 import { SurveyForm } from "@/components/admin/survey-form";
 
 export default async function EditSurveyPage({ params }: { params: { id: string } }) {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const survey = await getSurveyDetail(params.id);
   if (!survey) notFound();

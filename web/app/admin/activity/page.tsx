@@ -1,6 +1,5 @@
 import Link from "next/link";
-import { redirect } from "next/navigation";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { getAdminActionLog } from "@/lib/audit-server";
 import { formatAdminAction, adminActionEntityHref } from "@/lib/audit";
 import {
@@ -51,17 +50,7 @@ export default async function AdminActivityPage({
 }: {
   searchParams: { before?: string; domain?: string };
 }) {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const domainFilter = searchParams.domain ? ACTIVITY_DOMAIN_FILTERS[searchParams.domain] : undefined;
   const before = searchParams.before ? new Date(searchParams.before) : undefined;

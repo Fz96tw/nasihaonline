@@ -1,10 +1,9 @@
 import type { Metadata } from "next";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { McpSwitchForm } from "@/components/admin/mcp-switch-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from "@/components/ui/table";
-import { getSessionUser } from "@/lib/auth";
+import { requireAdminPage } from "@/lib/admin-page";
 import { isMcpEnabledSiteWide } from "@/lib/mcp/authenticate-server";
 import { getMcpUsage } from "@/lib/mcp/usage-server";
 
@@ -21,16 +20,7 @@ function percent(value: number) {
  * McpClientGrant and McpCallLog (no content is stored there).
  */
 export default async function AdminAiAssistantsPage() {
-  const user = await getSessionUser();
-  if (!user) redirect("/sign-in");
-  if (user.role !== "admin") {
-    return (
-      <main className="flex min-h-screen flex-col items-center justify-center gap-2 p-8">
-        <h1 className="text-3xl font-bold tracking-tight">Forbidden</h1>
-        <p className="text-muted-foreground">You don&apos;t have access to this page.</p>
-      </main>
-    );
-  }
+  await requireAdminPage();
 
   const [enabled, usage] = await Promise.all([isMcpEnabledSiteWide(), getMcpUsage(30)]);
   const stats = [
