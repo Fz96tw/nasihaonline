@@ -90,7 +90,9 @@ export function ReviewLifecycleActions({
   const libraryLabel =
     publishedStatus === KnowledgeStatus.rejected
       ? "Rejected by a Steward — update to resubmit →"
-      : isLive
+      : publishedStatus === KnowledgeStatus.unpublished
+        ? "Unpublished from the Library — update to resubmit →"
+        : isLive
         ? "Live in the Knowledge Library →"
         : "Published to Library — pending Steward review →";
 

@@ -24,6 +24,7 @@ export const STATUS_LABELS: Record<KnowledgeStatus, string> = {
   [KnowledgeStatus.published]: "Published",
   [KnowledgeStatus.flagged]: "Flagged",
   [KnowledgeStatus.rejected]: "Rejected",
+  [KnowledgeStatus.unpublished]: "Unpublished",
 };
 
 export const STATUS_BADGE_VARIANT: Record<KnowledgeStatus, "neutral" | "success" | "warning" | "danger" | "info"> = {
@@ -32,6 +33,7 @@ export const STATUS_BADGE_VARIANT: Record<KnowledgeStatus, "neutral" | "success"
   [KnowledgeStatus.published]: "success",
   [KnowledgeStatus.flagged]: "danger",
   [KnowledgeStatus.rejected]: "danger",
+  [KnowledgeStatus.unpublished]: "neutral",
 };
 
 export type KnowledgeCategoryOption = {

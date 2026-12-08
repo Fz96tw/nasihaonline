@@ -518,7 +518,7 @@ export async function updateKnowledgeItem(
     visibility?: KnowledgeVisibility;
     invitedUserIds?: string[];
   },
-  mode: "draft" | "submit" = "submit",
+  mode: "draft" | "save" | "submit" = "submit",
 ): Promise<{ id: string; status: KnowledgeStatus }> {
   const item = await db.knowledgeItem.findUnique({
     where: { id },
@@ -542,10 +542,18 @@ export async function updateKnowledgeItem(
   }
 
   const wasDraft = item.status === KnowledgeStatus.draft;
+  // An unpublished item can be saved without resubmitting (`mode: "save"`
+  // keeps it unpublished) — but it was complete when it went live, so every
+  // completeness check still applies, unlike a real draft's relaxations.
+  const wasUnpublished = item.status === KnowledgeStatus.unpublished;
   if (mode === "draft" && !wasDraft) {
     throw new KnowledgeItemError(400, "Only a draft can be saved as a draft.");
   }
+  if (mode === "save" && !wasUnpublished) {
+    throw new KnowledgeItemError(400, "Only an unpublished resource can be saved without submitting.");
+  }
   const isDraft = mode === "draft";
+  const keepsUnpublished = mode === "save";
 
   if (!isDraft && input.contentType === KnowledgeContentType.case_study && !input.deidentificationConfirmed) {
     throw new KnowledgeItemError(400, "You must confirm all patient information has been de-identified.");
@@ -671,7 +679,11 @@ export async function updateKnowledgeItem(
       ? KnowledgeStatus.pending_review
       : item.status === KnowledgeStatus.rejected
         ? KnowledgeStatus.pending_review
-        : item.status;
+        : wasUnpublished
+          ? keepsUnpublished
+            ? KnowledgeStatus.unpublished
+            : KnowledgeStatus.pending_review
+          : item.status;
   // Drop the old attachment when it's being replaced by a new file, when
   // contentType moved to recorded_lecture/blog_post (neither stores an
   // attachment), or when the edit switches from a file to an external link.
@@ -1041,8 +1053,8 @@ export async function getPublishedKnowledgeItemById(
 }
 
 /**
- * /library/[id]'s preview of a not-yet-live item (draft, pending_review or
- * rejected) — only for its own contributor, or a Steward/admin, the same
+ * /library/[id]'s preview of a not-yet-live item (draft, pending_review,
+ * rejected or unpublished) — only for its own contributor, or a Steward/admin, the same
  * people who can open /library/[id]/edit. Everyone else still gets a 404,
  * so an unpublished item stays invisible to other members and crawlers.
  * `level` (and `description`) may still be unset on a draft, so unlike
@@ -1056,7 +1068,9 @@ export async function getKnowledgeItemPreviewById(
   const item = await db.knowledgeItem.findFirst({
     where: {
       id,
-      status: { in: [KnowledgeStatus.draft, KnowledgeStatus.pending_review, KnowledgeStatus.rejected] },
+      status: {
+        in: [KnowledgeStatus.draft, KnowledgeStatus.pending_review, KnowledgeStatus.rejected, KnowledgeStatus.unpublished],
+      },
       ...(isPrivileged ? {} : { contributorId: userId }),
     },
     select: KNOWLEDGE_ITEM_DETAIL_SELECT,
@@ -1579,7 +1593,11 @@ export async function reviewKnowledgeItem(id: string, action: "publish" | "rejec
       status: true,
       contributorId: true,
       visibility: true,
+      publishedAt: true,
       contributor: { select: { name: true } },
+      // Set when an earlier publish already credited Knowledge Hours — an
+      // unpublished item being republished keeps those and earns no more.
+      contributionEvent: { select: { id: true } },
     },
   });
   if (!item) throw new KnowledgeItemError(404, "Resource not found.");
@@ -1603,12 +1621,20 @@ export async function reviewKnowledgeItem(id: string, action: "publish" | "rejec
         // lastActivityAt starts at the publish time — the item's first
         // What's New appearance — rather than its (possibly much earlier)
         // draft creation time.
-        ...(action === "publish" ? { publishedAt: now, lastActivityAt: now } : {}),
+        // A republished (previously unpublished) item keeps its original
+        // publish date, so it returns to its old place in the feed rather
+        // than resurfacing as new.
+        ...(action === "publish" ? { publishedAt: item.publishedAt ?? now, lastActivityAt: now } : {}),
       },
       select: { id: true, status: true },
     });
 
-    if (curateResourceRule && curateResourceRule.active && curateResourceRule.type === LedgerTransactionType.earned) {
+    if (
+      !item.contributionEvent &&
+      curateResourceRule &&
+      curateResourceRule.active &&
+      curateResourceRule.type === LedgerTransactionType.earned
+    ) {
       const event = await tx.contributionEvent.create({
         data: {
           ruleId: curateResourceRule.id,
@@ -1671,6 +1697,72 @@ export async function reviewKnowledgeItem(id: string, action: "publish" | "rejec
 
   if (invitees.length > 0) {
     await emailInvitedLibraryUsers(invitees, { knowledgeItemId: item.id, title: item.title, contributorName });
+  }
+
+  return updated;
+}
+
+/**
+ * POST /api/library/:id/unpublish (§4.9) — takes a live (published or
+ * flagged) item back down to `unpublished`, by its contributor or a
+ * Steward/admin (same authority as updateKnowledgeItem). Nothing else is
+ * touched: visibility, invitees, views, earned Knowledge Hours and the
+ * discussion thread all stay (the thread is hidden from everyone but the
+ * contributor and Stewards/admins while the item is down — see
+ * forums-server's isKnowledgeItemThreadVisible). Republishing is an edit +
+ * "Submit for Review", which goes through pending_review and a Steward again;
+ * reviewKnowledgeItem then keeps the original publish date and credits no
+ * second set of hours. Audit-logged either way; a Steward/admin unpublishing
+ * someone else's item also notifies the contributor. The caller re-syncs the
+ * search index.
+ */
+export async function unpublishKnowledgeItem(
+  id: string,
+  actingUser: UserModel,
+): Promise<{ id: string; status: KnowledgeStatus }> {
+  const item = await db.knowledgeItem.findUnique({
+    where: { id },
+    select: { id: true, title: true, status: true, contributorId: true },
+  });
+  if (!item) throw new KnowledgeItemError(404, "Resource not found.");
+  const isPrivileged = actingUser.role === Role.admin || actingUser.role === Role.moderator;
+  const isContributor = item.contributorId === actingUser.id;
+  if (!isPrivileged && !isContributor) {
+    // Same 404-not-403 as flagKnowledgeItem: don't confirm the id to strangers.
+    throw new KnowledgeItemError(404, "Resource not found.");
+  }
+  if (item.status !== KnowledgeStatus.published && item.status !== KnowledgeStatus.flagged) {
+    throw new KnowledgeItemError(400, "Only a published resource can be unpublished.");
+  }
+
+  const updated = await db.$transaction(async (tx) => {
+    const result = await tx.knowledgeItem.update({
+      where: { id },
+      // A pending community flag is moot once the item is down; the item
+      // is re-reviewed by a Steward before it can go live again anyway.
+      data: { status: KnowledgeStatus.unpublished, flagReason: null },
+      select: { id: true, status: true },
+    });
+    // Logged either way, same split as deleteKnowledgeItem's self_deleted/deleted.
+    await recordAdminAction(
+      {
+        actorId: actingUser.id,
+        action: isContributor ? "content.self_unpublished" : "content.unpublished",
+        entityType: "KnowledgeItem",
+        entityId: id,
+      },
+      tx,
+    );
+    return result;
+  });
+
+  if (!isContributor) {
+    await createNotification({
+      recipientId: item.contributorId,
+      type: NotificationType.resource_review_update,
+      message: `Your resource "${item.title}" was unpublished by a Library Steward. You can edit it and submit it for review again.`,
+      link: `/library/${item.id}`,
+    });
   }
 
   return updated;

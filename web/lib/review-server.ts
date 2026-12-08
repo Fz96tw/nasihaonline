@@ -1102,7 +1102,12 @@ export async function publishReviewItemToLibrary(itemId: string, actingUser: Use
         where: { id: item.publishedKnowledgeItemId },
         select: { status: true },
       });
-      const nextStatus = existing.status === KnowledgeStatus.rejected ? KnowledgeStatus.pending_review : existing.status;
+      // A rejected or unpublished Library copy is resubmitted for review by
+      // re-publishing from the closed review, same as editing it directly.
+      const nextStatus =
+        existing.status === KnowledgeStatus.rejected || existing.status === KnowledgeStatus.unpublished
+          ? KnowledgeStatus.pending_review
+          : existing.status;
 
       await tx.knowledgeItemCategory.deleteMany({ where: { knowledgeItemId: item.publishedKnowledgeItemId } });
       await tx.knowledgeItemTag.deleteMany({ where: { knowledgeItemId: item.publishedKnowledgeItemId } });

@@ -26,7 +26,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
   // draft; updateKnowledgeItem itself rejects mode: "draft" against a
   // non-draft row, and ignores licenseConsented/visibility/invitedUserIds
   // once the row is no longer a draft (same create-only fields as before).
-  const mode = formData.get("action") === "draft" ? "draft" : "submit";
+  // "save" keeps an unpublished item unpublished — strictly validated like
+  // "submit", since the item was complete when it went live.
+  const action = formData.get("action");
+  const mode = action === "draft" ? "draft" : action === "save" ? "save" : "submit";
   const schema = mode === "draft" ? draftKnowledgeItemSchema : updateKnowledgeItemSchema;
   let invitedUserIds: unknown = [];
   const invitedUserIdsRaw = formData.get("invitedUserIds");

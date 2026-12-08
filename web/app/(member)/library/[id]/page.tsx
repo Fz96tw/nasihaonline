@@ -27,6 +27,7 @@ import { BackLink } from "@/components/back-link";
 import { ResourcePreview } from "@/components/library/resource-preview";
 import { LibraryFlagButton } from "@/components/library/library-flag-button";
 import { DeleteLibraryItemButton } from "@/components/library/delete-library-item-button";
+import { UnpublishLibraryItemButton } from "@/components/library/unpublish-library-item-button";
 import { LibraryDiscussionLink } from "@/components/library/library-discussion-link";
 import { LibraryViewCounter } from "@/components/library/library-view-counter";
 import { ManageLibraryInvitees } from "@/components/library/manage-invitees";
@@ -60,11 +61,16 @@ const PREVIEW_NOTE: Record<string, { label: string; text: string }> = {
     label: "Not published",
     text: "This resource was rejected. Edit it and resubmit to send it back for review.",
   },
+  [KnowledgeStatus.unpublished]: {
+    label: "Unpublished",
+    text: "Hidden from the Library, search and the feed, along with its discussion. Edit it and submit it for review to republish.",
+  },
 };
 
 const SAVED_MESSAGE: Record<string, string> = {
   [KnowledgeStatus.draft]: "Draft saved.",
   [KnowledgeStatus.pending_review]: "Submitted for review.",
+  [KnowledgeStatus.unpublished]: "Changes saved.",
 };
 
 function metaDescription(text: string): string {
@@ -315,6 +321,9 @@ export default async function LibraryItemDetailPage({
           <Button asChild size="sm" variant="outline">
             <Link href={`/library/${item.id}/edit`}>Edit Resource</Link>
           </Button>
+        )}
+        {canEdit && !isPreview && (
+          <UnpublishLibraryItemButton itemId={item.id} title={item.title} isOwnItem={item.contributor.id === user?.id} />
         )}
         {canEdit && (
           <DeleteLibraryItemButton

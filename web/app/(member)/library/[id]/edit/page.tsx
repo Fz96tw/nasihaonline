@@ -13,6 +13,8 @@ const STATUS_NOTE: Record<KnowledgeStatus, string> = {
   [KnowledgeStatus.published]: "This resource is live in the Library — changes are visible immediately.",
   [KnowledgeStatus.flagged]: "This resource is live but flagged for review — changes are visible immediately.",
   [KnowledgeStatus.rejected]: "This resource was rejected — saving changes will resend it for review.",
+  [KnowledgeStatus.unpublished]:
+    "This resource is unpublished — only you can see it. Save changes to keep working on it, or submit it for review to republish.",
 };
 
 export const metadata: Metadata = {

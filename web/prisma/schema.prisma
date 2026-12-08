@@ -1922,12 +1922,17 @@ model GuestHelloMessage {
 // searchable/browsable; `pending_review` is visible to the submitter and to
 // Stewards/admins; `flagged` items stay visible per the "community flagging,
 // not formal peer review" model until a Steward removes them.
+// `unpublished` is a once-live item its contributor (or a Steward) took
+// back down: hidden like a draft, but it keeps its stored visibility,
+// invitees, earned hours and discussion thread, and republishing goes back
+// through pending_review like any resubmission.
 enum KnowledgeStatus {
   draft
   pending_review
   published
   flagged
   rejected
+  unpublished
 }
 
 // Drives the "recorded lecture uses youtubeUrl instead of a

@@ -136,6 +136,10 @@ export function SubmitResourceForm({
   // creation — so those fields behave exactly like brand-new-item mode
   // (rendered + required) for as long as the item stays a draft.
   const isFirstSubmission = !existingItem || existingItem.status === KnowledgeStatus.draft;
+  // A once-live item taken back down (see unpublishKnowledgeItem): edited
+  // like any submitted item (stored visibility/invitees kept), but saving
+  // keeps it hidden — only "Submit for Review" sends it back to a Steward.
+  const isUnpublished = existingItem?.status === KnowledgeStatus.unpublished;
   // Visibility the item was saved with — undefined for a first submission.
   const storedVisibility = existingItem && !isFirstSubmission ? existingItem.visibility : undefined;
   const strictSchema = useMemo(
@@ -289,7 +293,9 @@ export function SubmitResourceForm({
     // lenient so neither button is ever blocked mid-edit — "Submit for
     // Review"/"Save Changes" instead runs the real strict schema here, by
     // hand, only when that's the button that was actually clicked.
-    if (action === "submit") {
+    // An unpublished item was complete when it went live, and the server
+    // checks it strictly on every save, so check it here first too.
+    if (action === "submit" || isUnpublished) {
       const result = strictSchema.safeParse(values);
       if (!result.success) {
         for (const issue of result.error.issues) {
@@ -309,7 +315,9 @@ export function SubmitResourceForm({
     try {
       const csrfToken = await getCsrfToken();
       const formData = new FormData();
-      formData.append("action", action === "preview" ? "draft" : action);
+      // "save" = keep an unpublished item hidden (strictly validated);
+      // "draft" = a real draft's lenient save. Preview saves the same way.
+      formData.append("action", action === "submit" ? "submit" : isUnpublished ? "save" : "draft");
       formData.append("title", values.title);
       if (values.body) formData.append("body", values.body);
       formData.append("contentType", values.contentType);
@@ -472,13 +480,13 @@ export function SubmitResourceForm({
         </WizardShell>
 
         {error && <p className="text-sm text-destructive">{error}</p>}
-        {draftSaved && <p className="text-sm text-success">Draft saved.</p>}
+        {draftSaved && <p className="text-sm text-success">{isUnpublished ? "Changes saved." : "Draft saved."}</p>}
 
         <div className="flex flex-wrap items-center gap-3">
           <Button type="button" variant="ghost" disabled={submitting} onClick={handleCancel}>
             Cancel
           </Button>
-          {isFirstSubmission && (
+          {(isFirstSubmission || isUnpublished) && (
             <Button
               type="submit"
               variant="outline"
@@ -487,10 +495,14 @@ export function SubmitResourceForm({
                 pendingActionRef.current = "draft";
               }}
             >
-              {submitting && pendingActionRef.current === "draft" ? "Saving…" : "Save Draft"}
+              {submitting && pendingActionRef.current === "draft"
+                ? "Saving…"
+                : isUnpublished
+                  ? "Save Changes"
+                  : "Save Draft"}
             </Button>
           )}
-          {isFirstSubmission && (
+          {(isFirstSubmission || isUnpublished) && (
             <Button
               type="submit"
               variant="outline"
@@ -515,7 +527,7 @@ export function SubmitResourceForm({
             >
               {submitting && pendingActionRef.current === "submit"
                 ? "Saving…"
-                : isFirstSubmission
+                : isFirstSubmission || isUnpublished
                   ? "Submit for Review"
                   : "Save Changes"}
             </Button>

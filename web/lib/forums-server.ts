@@ -170,13 +170,14 @@ function isEventThreadVisible(event: EventThreadAccess, viewerId: string | undef
 // detail page — Steward/admin retain theirs regardless, same blanket
 // moderation visibility as every other Library read path.
 export type KnowledgeItemThreadAccess = {
+  status: KnowledgeStatus;
   visibility: KnowledgeVisibility;
   contributorId: string;
   invitees: { userId: string }[];
 } | null;
 
 export const KNOWLEDGE_ITEM_THREAD_ACCESS_SELECT = {
-  select: { visibility: true, contributorId: true, invitees: { select: { userId: true } } },
+  select: { status: true, visibility: true, contributorId: true, invitees: { select: { userId: true } } },
 } as const;
 
 function isKnowledgeItemThreadVisible(
@@ -184,8 +185,16 @@ function isKnowledgeItemThreadVisible(
   viewerId: string | undefined,
   isPrivileged: boolean,
 ): boolean {
-  if (!item || item.visibility !== KnowledgeVisibility.restricted) return true;
+  if (!item) return true;
   if (isPrivileged) return true;
+  // The discussion goes down with its item: while the item isn't live
+  // (unpublished, or removed by a Steward → rejected) only its contributor
+  // (and Stewards/admins, above) can see the thread. It's kept intact, so it
+  // comes back with its replies when the item is republished.
+  if (item.status !== KnowledgeStatus.published && item.status !== KnowledgeStatus.flagged) {
+    return !!viewerId && item.contributorId === viewerId;
+  }
+  if (item.visibility !== KnowledgeVisibility.restricted) return true;
   if (!viewerId) return false;
   return item.contributorId === viewerId || item.invitees.some((invitee) => invitee.userId === viewerId);
 }
@@ -1857,10 +1866,21 @@ export async function getTrendingForumThreads(
               },
               {
                 OR: [
+                  // Same rule as isKnowledgeItemThreadVisible, in SQL.
                   { knowledgeItemId: null },
-                  { knowledgeItem: { visibility: { not: KnowledgeVisibility.restricted } } },
+                  {
+                    knowledgeItem: {
+                      status: { in: [KnowledgeStatus.published, KnowledgeStatus.flagged] },
+                      visibility: { not: KnowledgeVisibility.restricted },
+                    },
+                  },
                   { knowledgeItem: { contributorId: userId } },
-                  { knowledgeItem: { invitees: { some: { userId } } } },
+                  {
+                    knowledgeItem: {
+                      status: { in: [KnowledgeStatus.published, KnowledgeStatus.flagged] },
+                      invitees: { some: { userId } },
+                    },
+                  },
                 ],
               },
             ],
