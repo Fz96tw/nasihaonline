@@ -120,7 +120,9 @@ export function SubmitResourceForm({
   // Which button was actually clicked — read synchronously inside onSubmit
   // (a ref, not state, since RHF's handleSubmit fires in the same
   // click→submit cycle a state update wouldn't be visible in yet).
-  const pendingActionRef = useRef<"draft" | "submit">("submit");
+  // "preview" saves exactly like "draft", then opens the item's own page,
+  // which renders a not-yet-live item as a preview for its contributor.
+  const pendingActionRef = useRef<"draft" | "preview" | "submit">("submit");
   // "Save Draft" on an existing draft stays on this same page (no
   // navigation, so the SavedBanner-on-redirect convention every other save
   // in this app uses doesn't fire) — this is the only in-component
@@ -206,17 +208,15 @@ export function SubmitResourceForm({
 
   // Cancel leaves without saving: back through history when there is any (the
   // contributor may have arrived from the Library, search or a notification),
-  // else to the item's own page when it's published/flagged (the only statuses
-  // its public detail page shows), otherwise to the contributor's list. Any
-  // saved draft is left as it is; deleting one is the separate Delete button.
+  // else to the item's own page (a live item's detail page, or the preview of
+  // a draft/pending/rejected one). Any saved draft is left as it is; deleting
+  // one is the separate Delete button.
   function leaveWithoutSaving() {
     leavingRef.current = true;
     if (window.history.length > 1) {
       router.back();
     } else {
-      const detailVisible =
-        existingItem && (existingItem.status === KnowledgeStatus.published || existingItem.status === KnowledgeStatus.flagged);
-      router.push(detailVisible ? `/library/${existingItem.id}` : existingItem ? "/library/mine" : "/library");
+      router.push(existingItem ? `/library/${existingItem.id}` : "/library");
     }
   }
 
@@ -309,7 +309,7 @@ export function SubmitResourceForm({
     try {
       const csrfToken = await getCsrfToken();
       const formData = new FormData();
-      formData.append("action", action);
+      formData.append("action", action === "preview" ? "draft" : action);
       formData.append("title", values.title);
       if (values.body) formData.append("body", values.body);
       formData.append("contentType", values.contentType);
@@ -349,6 +349,18 @@ export function SubmitResourceForm({
         );
       }
 
+      if (action === "preview") {
+        const id = existingItem?.id ?? ((await res.json().catch(() => null)) as { id: string } | null)?.id;
+        if (!id) throw new Error("Draft saved, but the preview couldn't be opened. Find it under My Submissions.");
+        leavingRef.current = true;
+        // A brand-new item replaces /library/new so Back doesn't land on an
+        // empty create form; an existing draft keeps its edit page in history.
+        if (existingItem) router.push(`/library/${id}?saved=1`);
+        else router.replace(`/library/${id}?saved=1`);
+        router.refresh();
+        return;
+      }
+
       if (action === "draft" && existingItem) {
         // Stays on this page, so what was just saved becomes the new "unchanged" baseline.
         savedRef.current = { file, hero: heroImage, removeHero: removeHeroImage };
@@ -377,22 +389,15 @@ export function SubmitResourceForm({
       }
 
       if (existingItem) {
-        // A draft's real first submission, or a rejected item's
-        // resubmission, flips status to pending_review server-side (see
-        // updateKnowledgeItem's nextStatus logic) — the public detail page
-        // only ever shows published/flagged items and 404s on anything
-        // else, even for the item's own contributor. Send those back to
-        // the edit page instead; only an already-published item (a plain
-        // "Save Changes" edit that doesn't change status) is safe to send
-        // to its own detail page.
-        const willBePendingReview =
-          existingItem.status === KnowledgeStatus.draft || existingItem.status === KnowledgeStatus.rejected;
+        // Every status lands on the item's own page: a live item's detail
+        // page, or — for a draft's first submission / a rejected item's
+        // resubmission, which flip to pending_review server-side (see
+        // updateKnowledgeItem's nextStatus logic) — its contributor-only
+        // preview with a "Pending review" banner.
         // Replace (not push) so this edit page's history entry doesn't
         // linger for BackLink's router.back() on the details page to land
         // on — same rationale as WritePostForm/EditThreadForm.
-        router.replace(
-          willBePendingReview ? `/library/${existingItem.id}/edit?saved=1` : `/library/${existingItem.id}?saved=1`,
-        );
+        router.replace(`/library/${existingItem.id}?saved=1`);
       } else {
         router.push("/library/mine");
       }
@@ -483,6 +488,18 @@ export function SubmitResourceForm({
               }}
             >
               {submitting && pendingActionRef.current === "draft" ? "Saving…" : "Save Draft"}
+            </Button>
+          )}
+          {isFirstSubmission && (
+            <Button
+              type="submit"
+              variant="outline"
+              disabled={submitting || imageUploading}
+              onClick={() => {
+                pendingActionRef.current = "preview";
+              }}
+            >
+              {submitting && pendingActionRef.current === "preview" ? "Saving…" : "Save & Preview"}
             </Button>
           )}
           {/* A new item (or a draft) is submitted for review from the Review step

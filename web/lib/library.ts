@@ -132,6 +132,13 @@ export type KnowledgeItemDetail = Omit<LibraryCard, "categories"> & {
 };
 
 /**
+ * A not-yet-live item (draft/pending_review/rejected) as its contributor
+ * previews it on /library/[id] — same shape as KnowledgeItemDetail except
+ * that a draft may not have picked a level yet.
+ */
+export type KnowledgeItemPreview = Omit<KnowledgeItemDetail, "level"> & { level: KnowledgeLevel | null };
+
+/**
  * Full per-person invited-member roster for a restricted item's detail page
  * (Restricted Knowledge Library Submissions, Objective 05) — mirrors
  * EventRosterMember, minus the RSVP-derived `status` field: there's no

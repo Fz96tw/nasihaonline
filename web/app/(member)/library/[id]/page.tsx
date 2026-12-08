@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { ShareButton } from "@/components/shared/share-button";
 import {
+  getKnowledgeItemPreviewById,
   getKnowledgeItemRoster,
   getPublishedKnowledgeItemById,
   getPublishedKnowledgeItemsByContributor,
@@ -44,6 +45,28 @@ function formatDate(iso: string) {
 
 const META_DESCRIPTION_MAX = 160;
 
+// Shown above a not-yet-live item's preview (its contributor, or a Steward,
+// viewing it before it's published) — see getKnowledgeItemPreviewById.
+const PREVIEW_NOTE: Record<string, { label: string; text: string }> = {
+  [KnowledgeStatus.draft]: {
+    label: "Draft preview",
+    text: "Only you can see this. It's how the resource will look once it's submitted and published.",
+  },
+  [KnowledgeStatus.pending_review]: {
+    label: "Pending review",
+    text: "A Steward is reviewing this resource. Other members will see it here once it's published.",
+  },
+  [KnowledgeStatus.rejected]: {
+    label: "Not published",
+    text: "This resource was rejected. Edit it and resubmit to send it back for review.",
+  },
+};
+
+const SAVED_MESSAGE: Record<string, string> = {
+  [KnowledgeStatus.draft]: "Draft saved.",
+  [KnowledgeStatus.pending_review]: "Submitted for review.",
+};
+
 function metaDescription(text: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   return flat.length > META_DESCRIPTION_MAX ? `${flat.slice(0, META_DESCRIPTION_MAX - 1).trimEnd()}…` : flat;
@@ -55,7 +78,12 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
   // Signed-out (null) gets the public-only gate, so a crawler sees real
   // metadata for exactly the items it can read and "not found" otherwise.
   const item = await getPublishedKnowledgeItemById(params.id, user?.id ?? null, isPrivileged);
-  if (!item) return { title: "Resource not found", robots: { index: false } };
+  if (!item) {
+    const preview = user ? await getKnowledgeItemPreviewById(params.id, user.id, isPrivileged) : null;
+    return preview
+      ? { title: `Preview: ${preview.title} — Knowledge Library`, robots: { index: false } }
+      : { title: "Resource not found", robots: { index: false } };
+  }
   const description = metaDescription(item.description);
   const path = `/library/${item.id}`;
   return {
@@ -82,9 +110,11 @@ export async function generateMetadata({ params }: { params: { id: string } }): 
  * the item passes PUBLIC_KNOWLEDGE_ITEM_WHERE (SEO objective 789ae42a;
  * they get a read-only view), members-gated otherwise; replacing the browse
  * grid's old preview modal. Originally member-only detail page, replacing the browse
- * grid's old preview modal. Published/flagged only — pending_review and
- * rejected items 404 here, even for their own contributor (they use
- * /library/[id]/edit to see those). Mirrors /blog/[slug]'s depth (author
+ * grid's old preview modal. Published/flagged items for readers; a
+ * draft/pending_review/rejected item renders as a preview for its own
+ * contributor (or a Steward) only — with a status banner and without the
+ * social parts (discussion, views, share, flag, more-by) — and 404s for
+ * everyone else. Mirrors /blog/[slug]'s depth (author
  * byline, badges, edit/flag actions) but swaps Blog's native comments for
  * an on-demand link into the Library Discussions forum, since KnowledgeItem
  * has no body/comment model of its own.
@@ -101,18 +131,20 @@ export default async function LibraryItemDetailPage({
   const viewerId = user?.id ?? null;
 
   const isPrivileged = user?.role === Role.moderator || user?.role === Role.admin;
-  const item = await getPublishedKnowledgeItemById(params.id, viewerId, isPrivileged);
+  const published = await getPublishedKnowledgeItemById(params.id, viewerId, isPrivileged);
+  const item = published ?? (user ? await getKnowledgeItemPreviewById(params.id, user.id, isPrivileged) : null);
   if (!item) notFound();
+  const isPreview = !published;
   const q = searchParams.q?.trim() || undefined;
 
   const authorProfile = await getDirectoryMemberById(item.contributor.id);
   const canEdit = !!user && (user.id === item.contributor.id || isPrivileged);
   const isRestricted = item.visibility === KnowledgeVisibility.restricted;
-  const roster = isRestricted && user ? await getKnowledgeItemRoster(item.id) : null;
+  const roster = isRestricted && user && !isPreview ? await getKnowledgeItemRoster(item.id) : null;
   const isInvited = roster?.some((member) => member.userId === user?.id) ?? false;
   const isPrivilegedOverride = !!user && isPrivileged && isRestricted && item.contributor.id !== user.id && !isInvited;
 
-  const thread = item.forumThreadId
+  const thread = item.forumThreadId && !isPreview
     ? await getForumThreadDetail(LIBRARY_FORUM_SLUG, item.forumThreadId, viewerId ?? undefined, isPrivileged)
     : null;
   const allMentionableMembers = thread ? await getMentionableMembers() : [];
@@ -126,7 +158,7 @@ export default async function LibraryItemDetailPage({
   // directory profile: that's the same signal the byline uses to stay
   // unlinked, and "View all" would have nowhere to go. Fetches one past the
   // cap to know whether a "View all" link is warranted.
-  const moreByFetched = authorProfile
+  const moreByFetched = authorProfile && !isPreview
     ? await getPublishedKnowledgeItemsByContributor(item.contributor.id, viewerId, isPrivileged, {
         excludeId: item.id,
         limit: MORE_BY_LIMIT + 1,
@@ -178,8 +210,25 @@ export default async function LibraryItemDetailPage({
 
   return (
     <main className="mx-auto max-w-3xl px-8 py-16">
-      <BackLink fallbackHref={user ? "/library" : "/"} className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline" />
-      <SavedBanner />
+      <BackLink
+        fallbackHref={isPreview ? "/library/mine" : user ? "/library" : "/"}
+        className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
+      />
+      <SavedBanner message={isPreview ? SAVED_MESSAGE[item.status] : undefined} />
+
+      {isPreview && PREVIEW_NOTE[item.status] && (
+        <div className="mb-6 flex flex-col gap-3 rounded-lg border border-warning/40 bg-warning/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="text-sm">
+            <p className="font-semibold text-foreground">{PREVIEW_NOTE[item.status].label}</p>
+            <p className="text-muted-foreground">{PREVIEW_NOTE[item.status].text}</p>
+          </div>
+          <Button asChild size="sm" className="shrink-0">
+            <Link href={`/library/${item.id}/edit`}>
+              {item.status === KnowledgeStatus.pending_review ? "Edit" : "Continue editing"}
+            </Link>
+          </Button>
+        </div>
+      )}
 
       {isPrivilegedOverride && user && (
         <RestrictedAccessNotice role={user.role} ownerName={item.contributor.name ?? "the contributor"} />
@@ -201,7 +250,7 @@ export default async function LibraryItemDetailPage({
           </Badge>
         ))}
         <Badge variant="neutral">{CONTENT_TYPE_LABELS[item.contentType]}</Badge>
-        <Badge variant="neutral">{LEVEL_LABELS[item.level]}</Badge>
+        {item.level && <Badge variant="neutral">{LEVEL_LABELS[item.level]}</Badge>}
         {item.status === KnowledgeStatus.flagged && <Badge variant="danger">Flagged</Badge>}
         {item.contentType === KnowledgeContentType.case_study && item.deidentificationConfirmed && (
           <Badge variant="info">De-identification confirmed</Badge>
@@ -242,10 +291,10 @@ export default async function LibraryItemDetailPage({
             </>
           )}
         </div>
-        <LibraryViewCounter itemId={item.id} initialViews={item.viewCount} record={!!user} />
+        {!isPreview && <LibraryViewCounter itemId={item.id} initialViews={item.viewCount} record={!!user} />}
       </div>
 
-      {item.contentType !== KnowledgeContentType.blog_post && !item.body?.trim() && (
+      {item.contentType !== KnowledgeContentType.blog_post && !item.body?.trim() && item.description && (
         <p className="mb-8 whitespace-pre-wrap text-base leading-relaxed text-muted-foreground">
           <HighlightText text={item.description} query={q} />
         </p>
@@ -276,9 +325,11 @@ export default async function LibraryItemDetailPage({
           />
         )}
         {user && item.status === KnowledgeStatus.published && <LibraryFlagButton itemId={item.id} initialFlagged={false} />}
-        {user && !item.forumThreadId && <LibraryDiscussionLink itemId={item.id} initialThreadId={item.forumThreadId} />}
+        {user && !isPreview && !item.forumThreadId && (
+          <LibraryDiscussionLink itemId={item.id} initialThreadId={item.forumThreadId} />
+        )}
         {/* Signed-out readers can pass a public item along too. */}
-        {isKnowledgeItemPubliclyReadable(item) && <ShareButton path={`/library/${item.id}`} title={item.title} />}
+        {!isPreview && isKnowledgeItemPubliclyReadable(item) && <ShareButton path={`/library/${item.id}`} title={item.title} />}
       </div>
 
       {!user && (

@@ -40,6 +40,7 @@ import {
   postedAt,
   type KnowledgeCategoryOption,
   type KnowledgeItemDetail,
+  type KnowledgeItemPreview,
   type KnowledgeItemForEdit,
   type KnowledgeItemRosterMember,
   type KnowledgeTagOption,
@@ -968,11 +969,44 @@ export async function getPublicKnowledgeItemSitemapEntries(): Promise<{ id: stri
   return items.map((item) => ({ id: item.id, lastModified: item.updatedAt }));
 }
 
+const KNOWLEDGE_ITEM_DETAIL_SELECT = {
+  ...LIBRARY_CARD_SELECT,
+  // Overrides LIBRARY_CARD_SELECT's plain {name, slug} categories
+  // select — only the detail page needs each category's Community too.
+  categories: { select: { category: { select: { name: true, slug: true, community: { select: { name: true } } } } } },
+  body: true,
+  deidentificationConfirmed: true,
+  tags: { select: { tag: { select: { name: true, slug: true } } } },
+  forumThread: { select: { id: true, _count: { select: { posts: true } } } },
+  contributionEvent: { select: { id: true } },
+  _count: { select: { views: true } },
+} satisfies Prisma.KnowledgeItemSelect;
+
+function toKnowledgeItemDetail(
+  item: Prisma.KnowledgeItemGetPayload<{ select: typeof KNOWLEDGE_ITEM_DETAIL_SELECT }>,
+): KnowledgeItemDetail {
+  return {
+    ...toLibraryCard(item),
+    categories: item.categories.map(({ category }) => ({
+      name: category.name,
+      slug: category.slug,
+      communityName: category.community.name,
+    })),
+    body: item.body,
+    deidentificationConfirmed: item.deidentificationConfirmed,
+    tags: item.tags.map(({ tag }) => tag),
+    forumThreadId: item.forumThread?.id ?? null,
+    forumReplyCount: item.forumThread ? item.forumThread._count.posts - 1 : null,
+    viewCount: item._count.views,
+    hasEarnedHours: item.contributionEvent !== null,
+  };
+}
+
 /**
  * /library/[id] (§4.9) — the detail page's data load. Published/flagged
- * only, same visibility gate as getPublishedKnowledgeItems — a
- * pending_review/rejected item 404s here too, even for its own
- * contributor (they use /library/[id]/edit to see it instead).
+ * only, same visibility gate as getPublishedKnowledgeItems. A
+ * draft/pending_review/rejected item isn't returned here — the page falls
+ * back to getKnowledgeItemPreviewById for its contributor (or a Steward).
  * forumThread's post count includes the auto-authored opening post, so
  * forumReplyCount subtracts one, same derivation as
  * getMemberEventById's forumReplyCount.
@@ -1001,36 +1035,33 @@ export async function getPublishedKnowledgeItemById(
                 }),
           }),
     },
-    select: {
-      ...LIBRARY_CARD_SELECT,
-      // Overrides LIBRARY_CARD_SELECT's plain {name, slug} categories
-      // select — only the detail page needs each category's Community too.
-      categories: { select: { category: { select: { name: true, slug: true, community: { select: { name: true } } } } } },
-      body: true,
-      deidentificationConfirmed: true,
-      tags: { select: { tag: { select: { name: true, slug: true } } } },
-      forumThread: { select: { id: true, _count: { select: { posts: true } } } },
-      contributionEvent: { select: { id: true } },
-      _count: { select: { views: true } },
-    },
+    select: KNOWLEDGE_ITEM_DETAIL_SELECT,
   });
-  if (!item) return null;
+  return item ? toKnowledgeItemDetail(item) : null;
+}
 
-  return {
-    ...toLibraryCard(item),
-    categories: item.categories.map(({ category }) => ({
-      name: category.name,
-      slug: category.slug,
-      communityName: category.community.name,
-    })),
-    body: item.body,
-    deidentificationConfirmed: item.deidentificationConfirmed,
-    tags: item.tags.map(({ tag }) => tag),
-    forumThreadId: item.forumThread?.id ?? null,
-    forumReplyCount: item.forumThread ? item.forumThread._count.posts - 1 : null,
-    viewCount: item._count.views,
-    hasEarnedHours: item.contributionEvent !== null,
-  };
+/**
+ * /library/[id]'s preview of a not-yet-live item (draft, pending_review or
+ * rejected) — only for its own contributor, or a Steward/admin, the same
+ * people who can open /library/[id]/edit. Everyone else still gets a 404,
+ * so an unpublished item stays invisible to other members and crawlers.
+ * `level` (and `description`) may still be unset on a draft, so unlike
+ * KnowledgeItemDetail the level is nullable here.
+ */
+export async function getKnowledgeItemPreviewById(
+  id: string,
+  userId: string,
+  isPrivileged: boolean,
+): Promise<KnowledgeItemPreview | null> {
+  const item = await db.knowledgeItem.findFirst({
+    where: {
+      id,
+      status: { in: [KnowledgeStatus.draft, KnowledgeStatus.pending_review, KnowledgeStatus.rejected] },
+      ...(isPrivileged ? {} : { contributorId: userId }),
+    },
+    select: KNOWLEDGE_ITEM_DETAIL_SELECT,
+  });
+  return item ? { ...toKnowledgeItemDetail(item), level: item.level } : null;
 }
 
 /**

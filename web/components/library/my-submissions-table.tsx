@@ -16,10 +16,6 @@ function dateInfo(item: MySubmission) {
   return activityDate({ isDraft: item.status === KnowledgeStatus.draft, ...item });
 }
 
-function isViewable(status: KnowledgeStatus) {
-  return status === KnowledgeStatus.published || status === KnowledgeStatus.flagged;
-}
-
 /** Shared by /library/mine and /my-posts's Library tab — a member's own submissions, at any status. */
 export function MySubmissionsTable({ submissions }: { submissions: MySubmission[] }) {
   // Save as Draft initiative — a quick "Drafts" filter so an abandoned
@@ -67,13 +63,11 @@ export function MySubmissionsTable({ submissions }: { submissions: MySubmission[
             {visibleSubmissions.map((item) => (
               <TableRow key={item.id}>
                 <TableCell className="font-medium">
-                  {isViewable(item.status) ? (
-                    <Link href={`/library/${item.id}`} className="hover:underline">
-                      {item.title}
-                    </Link>
-                  ) : (
-                    item.title
-                  )}
+                  {/* Every status opens /library/[id] — a draft/pending/rejected
+                    item renders there as a preview for its own contributor. */}
+                  <Link href={`/library/${item.id}`} className="hover:underline">
+                    {item.title}
+                  </Link>
                 </TableCell>
                 <TableCell className="text-muted-foreground">{CONTENT_TYPE_LABELS[item.contentType]}</TableCell>
                 <TableCell className="text-muted-foreground">
