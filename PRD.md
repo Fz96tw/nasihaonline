@@ -155,6 +155,7 @@ Each domain below states: purpose, functional requirements grounded in the proto
 ### 4.3 Profile
 
 - **First-sign-in profile completion, soft nudge:** since `/join` only collects identity-minimum fields (§3.1), a newly-approved member lands directly on the What's New feed (`/whats-new`) on their very first sign-in (there is no separate welcome splash; the first sign-in still triggers the existing welcome shout-out, §4.10) and is nudged to finish their Profile (career stage, country/region, title/specialty, availability, and expertise/topics-to-learn). Unlike the original design, this is not a hard gate: the member can browse and use every other member page immediately, with a persistent (non-dismissible-until-complete) banner naming the still-missing fields and linking to `/profile` shown on every page until they're all saved — replaced an earlier hard-redirect version after new members reported it as too strict a barrier to browsing before finishing their profile. The nudge applies only to members whose account was created after the original `/join` field-reduction shipped (`User.requiresProfileOnboarding`) — members who joined under the old full-application flow are grandfathered and never nudged on profile completeness, since their `Profile` rows were never backfilled with that historical data.
+- **Welcome tile alongside the banner (new, §4.19):** the banner stays as specified above. In addition, a new member whose profile is incomplete gets the "Welcome: finish your profile" Your Nasiha tile up to 3 times (first visit, then ≥3 days later, then ≥7 days after that), explaining *why* the profile matters, while the banner keeps naming *what* is missing. While the banner is showing, the "People to meet" card (§4.19) is suppressed, because matching needs profile data. Grandfathered members (no `requiresProfileOnboarding`) are never shown the banner or the welcome tile. If their `interestAreas` is empty, they get a separate "Add your interests" tile, at most twice and 14 days apart.
 - Fields (from prototype `/profile`): full name, email, country/region, bio, title/specialty, career stage, areas of expertise (free text list), topics want to learn (free text list), avatar.
 - **Profile photo upload (new):** a member may upload a profile photo. When set, it replaces the initials-based avatar everywhere an avatar is rendered — nav identity, profile hero, and, notably, the **Member Directory card thumbnail next to the member's name** (§4.5). When no photo is uploaded, the existing initials + brand-color fallback (from the prototype) is used, so photo upload is optional, not required at application/approval time.
   - Storage: MinIO `avatars/` bucket (already defined in system-design.md's File Storage Strategy), metadata (URL, upload date) on `Profile`; served via signed URL per the existing storage rules.
@@ -328,6 +329,8 @@ Not visible in the HTML prototype's UI chrome but required per system-design.md;
 - Channels: in-app (homegrown `Notification` feed + read/unread API, no third-party notification vendor — see §8) + email (Resend). Digest batching runs as a BullMQ scheduled job (§10, Phase 6) rather than a vendor's built-in digest engine, so a notification-orchestration platform like Novu wouldn't be pulling its weight here.
 - **"Mark all read" vs. "clear read" (new):** two distinct bell actions. "Mark all read" only sets `readAt` on every unread notification — the rows stay. "Clear read" hard-deletes every already-read notification (`readAt` not null) for that member, pruning the bell's list and freeing the rows; it never touches unread notifications, so nothing is deleted before the member has actually seen it.
 - Entities: `Notification`, `NotificationPreference` (must allow per-type opt-out, except Board Announcements), `Announcement` (new — board-authored broadcast content: title, body, author, sent-at; a Board Announcement notification references one of these).
+- **Your Nasiha tiles overlap the bell on purpose (§4.19):** "waiting on you" items (Knowledge Hours to confirm, a pending meeting request, pending review volunteers) still raise their normal notification. They also pop up **once** as a Your Nasiha tile the next time the member lands on What's New, as the version they can act on. A tile is not a notification: it has no `Notification` row and no email, and dismissing it doesn't mark the notification read.
+- **Knowledge Exchange types (Phase 2, §4.20):** `help_request_match` (a new request matches your profile; capped per helper), `help_offer_received` (to the requester), and `help_offer_accepted` (to the helper). Each has a per-type opt-out in `/settings`.
 
 ### 4.11 Admin
 
@@ -410,6 +413,12 @@ Two more forums are seeded alongside these seven — **Events Discussion** (§4.
 
 **IA:** `/forums`, `/forums/[category]`, `/forums/[category]/[threadId]`.
 
+**Need help forum (new, §4.19):** a dedicated **Need help** forum (`slug: need-help`, `categoryId: null`), the public way to ask the community for help.
+- **Posting:** it's reached from the Need help? → "Ask the community" choice, which opens `/post/new?forum=need-help`. `/post/new` gains a `?forum=<slug>` param that pre-selects the "Post to" chip. Posting to Need help **requires a category** (`ForumThreadCategory`), since the forum itself has no field.
+- **Visibility:** Need help threads are **visible to every member, whatever their "only my communities" setting**. The category is used only to match the thread to members with relevant interests or expertise, never to hide it.
+- **What's New:** a Need help thread renders as **"{name} is asking for help"**, with a **Help wanted** badge and a **Help out** reply action, keyed off the forum slug with no new field. A new **Help wanted** filter pill (`?type=help`, between Forum and Peer Review) narrows the feed to these threads, and in Phase 2 to Knowledge Exchange requests too. The threads still appear under the Forum pill and in the unfiltered feed.
+- **Resolved state:** deferred. Add `ForumThread.resolvedAt` once volume needs it.
+
 **Public thread pages (2026-11-06, §11.22):** `/forums/[category]/[threadId]` is readable by signed-out visitors and search crawlers, read-only (no reply/edit/delete/flag/follow controls, author names not linked to the Directory), with a join/sign-in prompt in place of the reply composer — except: the Clinical Discussions forum, inactive forums, member-initiated `invited` threads (Inbox group messages included, §4.7), removed threads, threads on invite-only events, and Library Discussions threads whose item isn't itself publicly readable (§4.9). Those 404 for signed-out visitors. Threads in community-gated forums (a forum with a category) are public too; a signed-in member outside that community gets the same read-only view, with a prompt to join the community to reply (replying, flagging and editing still require community membership). `/forums` and `/forums/[category]` browse pages stay member-only.
 
 ### 4.14 Donations
@@ -470,6 +479,8 @@ Not scoped for MVP — tracked here so it isn't lost, and to flag the infrastruc
 ### 4.17 Circles
 
 A **circle** is a small, opt-in discussion space any member can create around an interest (e.g. a chess circle, a journal reading group, a study group). Circles may sit inside a community (§4.9, `communityId` set) or stand alone (`communityId` null). Messages posted in a circle reach **only the circle's members** — this is what distinguishes a circle from a forum category (§4.13), where everything is visible to the whole membership.
+
+**Build status (2026-12-10):** specified but not built. There are no circle fields on `ForumThread` and no `/circles` routes or queries. The "New circle for you" Your Nasiha tile (§4.19) is blocked until circles ship.
 
 **Implementation: a circle is a restricted `ForumThread`.** No separate discussion system is built. A circle is a standalone `ForumThread` (§4.13: no `eventId`/`knowledgeItemId`) with `visibility: invited` plus an `isCircle` flag. Its title is the circle name; its top-level `ForumPost` rows (`parentPostId` null) are the circle's *messages*; nested posts are *replies* to a message (and count as messages for feed and activity purposes). Flagging, editing, removal, pasted images, `@` mentions (§4.13) and the shared moderation queue (§4.15) all apply unchanged. The circle's members are its `ForumThreadInvitee` rows plus its **owner**. The owner is recorded in `ForumThread.circleOwnerId` (set to the creator on approval or direct creation) and is not an invitee row; ownership can move to another member (see Ownership and owner departure), while `authorId` stays the original creator for attribution.
 
@@ -553,6 +564,66 @@ Admin-curated links to public articles from around the web, promoted to members 
 - **One carousel row in the main feed:** so a burst of releases can't crowd out member posts, the unfiltered What's New feed shows no per-article rows; instead a single "From the Web" row holds the 10 newest published articles (those the member's "only my communities" setting allows), newest first, as a carousel — each slide shows the headline overlaid on the image (up to 4 lines over a dark gradient), then the publisher, community tag, blurb, open count and reply count; tapping a slide opens the article (no separate "Read on…" link), and the Discuss button beside the slide dots follows the slide in view — ending in a "See all" slide that opens the "From the Web" filter pill. The row takes the newest article's publish time, so each new release lifts it back to the top and member activity then pushes it down; it appears once, never repeated on later pages. The carousel advances by itself every 3 seconds and loops; a swipe, arrow or dot click pauses that for 5 seconds, and it also holds while hovered, focused, off screen, in a background tab, or when the member prefers reduced motion, and stops for good once the member taps a link on the page or anything in the row other than the arrows and dots (so it never holds up the navigation that follows). The "From the Web" pill and feed search still list one row per article (the pill is the full archive), and discussion replies keep their own rows.
 - **Discussion:** Discuss lazily creates the article's one thread (any member, idempotent) in the seeded **From the Web** forum, which — like Library Discussions (§4.13) — is hidden from `/forums` and only holds these threads; they can't be edited, moved or deleted on their own. A reply bumps the article's `lastActivityAt` and surfaces as a separate reply row in What's New, same as a Library item's discussion (§4.9). Unpublishing an approved article hides its thread (replies kept) until it's re-approved. Like other auto-created discussion threads, it is publicly readable but only indexed by search engines once it has a reply (§11.22).
 
+### 4.19 Your Nasiha tiles (Community Engagement, Phase 1)
+
+What's New stays the post-sign-in landing page. When something has happened that concerns the member, it **floats a single "Your Nasiha" tile into the center of the screen**, as an interruption that is rare enough to be worth it. Full spec: `docs/community-engagement-revamp.md` §3.
+
+- **Placement and behavior:**
+  - `/whats-new` only, plain browse view (no search or type filter);
+  - centered, over a light scrim, floating in about 1s after load;
+  - built on the shadcn `Dialog`: focus moves to the tile and comes back when it closes, Esc closes it, and reduced motion gets a fade only;
+  - **one tile per visit** and **at most 3 per day**. If several events are pending, the tile shows the most important one with a "+N more in Your Nasiha" link.
+- **Dismissal:** ×, a click on the scrim, Esc, or **a swipe in any direction** on touch screens. The tile carries `data-no-swipe`, so swiping it never moves the What's New panes.
+- **Which cards pop up, by priority:**
+  1. waiting on you: Knowledge Hours to confirm, a meeting request to answer, review volunteers to answer;
+  2. your RSVP'd or hosted event starts within 24h;
+  3. someone could use your help: a new Need help thread (§4.13) or open peer-review call matching your interests or expertise. For experts this moves up to priority 2;
+  4. new circle for you (blocked until circles exist, §4.17);
+  5. onboarding: welcome / finish your profile (§4.3), introduce yourself, add your interests;
+  6. the "New: Need help / Can help" launch tile.
+
+  "People to meet" (possible mentors for students and early-career members, members seeking guidance for experts) is a standing suggestion and **never pops up**; it appears only in the Your Nasiha list. Unread messages and this week's events are not cards: the inbox badge and the "This week" strip already cover them.
+- **Event tiles pop up once.** Each `cardKey` includes the item's id, so each new item pops up once. Once dismissed or acted on, it never pops up again, on any device. "New since last visit" is measured against `User.lastWhatsNewVisitAt`.
+- **Onboarding and launch tiles repeat on a spaced schedule** until the member completes the step, clicks "Don't remind me", or the window ends:
+
+  | Tile | Showings | Window |
+  |---|---|---|
+  | Welcome / finish your profile | up to 3 (first visit, +3 days, +7 days) | until the profile is complete |
+  | Introduce yourself | up to 3 (first visit after the profile is complete, +3 days, +7 days) | until they post, or 30 days after signup |
+  | Add your interests (grandfathered members with none) | up to 2, 14 days apart | until they add one |
+  | Need help / Can help launch | up to 2, a week apart | 60 days from `SiteSettings.helpButtonsLaunchedAt` |
+
+  These tiles have the lowest priority, so a real event always wins. A new member sees welcome → intro before the launch tile.
+- **Your Nasiha list:** a button with a count at the end of the What's New filter row. It opens a popover (a bottom sheet on mobile) with:
+  - **Need help?** and **Can help?** at the top, styled as primary by career stage;
+  - every eligible card;
+  - a link to `/dashboard`.
+
+  Dismissing a pop-up leaves its card in the list until it's resolved. The + (compose) menu gains **Get help** and **Offer help** entries.
+- **Need help? / Can help? in Phase 1** link to existing flows:
+  - **Need help?** Find a mentor (`/members?openTo=mentoring`, a new filter param), request a peer review, request a 1-1 meeting, or ask the community (the Need help forum, §4.13).
+  - **Can help?** Open review calls, members seeking guidance (`/members?openTo=being_mentored`), or mark yourself as open to mentoring.
+- **Entities:** `EngagementCardState` (`userId`, `cardKey`, outcome `dismissed`/`opted_out`/`acted`, `hiddenFromList`, `showCount`, `lastShownAt`), `User.lastWhatsNewVisitAt`, `SiteSettings.helpButtonsLaunchedAt`. The one-per-visit flag and the daily cap are per device (`sessionStorage` / cookie).
+- **Measurement:** Umami events for tile shown, clicked and dismissed (by method), list opened, need-help and can-help. A dismiss rate above about 70%, or more than about 3–4 tiles per member per week, means tightening which cards may pop up.
+
+### 4.20 Knowledge Exchange (Community Engagement, Phase 2)
+
+An **open help request**: a member describes a need without addressing anyone in particular, matching members offer to help, and the requester accepts. It is the general version of Peer Review's volunteer flow (`ReviewItem.seekingReviewers` + `ReviewVolunteerOffer`), and it reuses that shape. Full spec: `docs/community-engagement-revamp.md` §4. Not started until Phase 1's Need help / Can help usage shows demand.
+
+- **Post** at `/exchange/new`: title, description, interest areas (at least 1), optional skills, and format (virtual / in person / online review), with the usual no-identifiable-details confirmation. "Also post to the community" creates a linked Need help forum thread (§4.13), which serves as the request's public discussion.
+- **Match:** up to 10 Directory-eligible members are notified (`help_request_match`). Overlap on interests and skills is ranked by `openTo: mentoring`, then `expert` career stage, then overlap count. No helper gets more than 3 match notifications a week.
+- **Offer → accept:** a helper offers, with an optional note (`help_offer_received`). The requester accepts one or more offers (`help_offer_accepted`). Each acceptance opens either a **meeting request**, with Knowledge Hours through the existing `meeting_request` source and attendance auto-credit, or an **inbox thread**. An offer by itself earns nothing.
+- **Close:** the requester closes the request manually, or it auto-closes after 30 days without activity. Pending offers then move to `declined`, without a notification.
+- **Surfaces:**
+  - `/exchange`, with Need help (my requests) and Can help (matching requests first) tabs;
+  - a `help_request` feed item under the Help wanted pill, with the "is asking for help" row style;
+  - Your Nasiha cards "Someone needs your expertise" and "offers on your request" (both pop up);
+  - the Need help? / Can help? buttons retarget to `/exchange`;
+  - a relaunch tile (`launch:knowledge-exchange`);
+  - "Helped N members" on profiles.
+- **Not included:** signed-out visibility, invite-only requests, and Knowledge Hours for offering.
+- **Entities:** `HelpRequest` (status `open`/`closed`, `seekingOffers`, `lastActivityAt`), `HelpOffer` (`pending`/`accepted`/`declined`/`withdrawn`, optional `meetingRequestId`).
+
 ## 5. Information Architecture / Routing
 
 ### Public
@@ -589,6 +660,10 @@ Admin-curated links to public articles from around the web, promoted to members 
 /circles               Browse circles and My circles (§4.17)
 /circles/[threadId]    Circle page: members-only message board (§4.17)
 /settings            Notification/digest preferences, password change, data export/deletion request (§4.15)
+/whats-new           Post-sign-in landing feed; carries the Your Nasiha tile and the Your Nasiha list button (§4.19)
+/exchange            Knowledge Exchange: Need help / Can help tabs (Phase 2, §4.20)
+/exchange/new        Post a help request (§4.20)
+/exchange/[id]       Help request detail + offers (§4.20)
 ```
 
 ### Admin
@@ -686,6 +761,8 @@ announcements
 - No `transferred` transaction type on `contribution_ledger` (§4.4) — removed for a direct conflict with the Charter's prohibition on transferring credits between members.
 - `donations` (§4.14) has **no foreign key or join to `contribution_ledger` or `users.tier`** — this is a structural guarantee that donating never confers Knowledge Hours or tier advantage, not just a UI convention.
 - `code_of_conduct_violations` introduces a new `User` state (`suspended`), distinct from `tier` — suspension blocks login/access but does not delete or alter historical ledger/content records (§4.15).
+
+- `engagement_card_states` (§4.19, new) holds one row per `(user_id, card_key)` with outcome `dismissed`/`opted_out`/`acted`, `hidden_from_list`, `show_count` and `last_shown_at`. `users` gains `last_whats_new_visit_at` and `site_settings` gains `help_buttons_launched_at`. `help_requests` and `help_offers` (§4.20, Phase 2) mirror `review_items.seeking_reviewers` and `review_volunteer_offers`, with `help_offers.meeting_request_id` set when acceptance opens a meeting request.
 
 ### 7.2 Search indexes (Meilisearch)
 
@@ -790,6 +867,18 @@ The plan below regroups work so each phase ships a coherent, demonstrable slice 
 
 25. ~~**Changing a Library item's visibility after submission:** `KnowledgeItem.visibility` was create-only (copied from `Event.visibility`), so a contributor who published as restricted by mistake had no way to open it up, and admins couldn't fix it either.~~ **Resolved (2026-11-25):** visibility is editable after submission in both directions, from the edit form, by the contributor, a Steward or an admin, with a warning shown before saving (§4.9). Events keep create-only visibility.
 26. ~~**Unpublishing a Library item:** once published, an item could only be deleted (losing its discussion) or narrowed to restricted — there was no way to take it down temporarily.~~ **Resolved (2026-12-08):** a new `unpublished` status (§4.9). Decisions: the discussion thread is kept but hidden while the item is down and returns with it; earned Knowledge Hours stay and republishing earns none; republishing requires Steward re-review. A separate status rather than reusing `draft`, so the item keeps its stored visibility and invitees instead of re-entering the first-submission flow.
+27. **Community engagement revamp (§4.19/§4.20) — open decisions.**
+    - (a) *Name:* "Your Nasiha" (recommended) or "Community Hub".
+    - (b) *Frequency limits:* one tile per visit and 3 per day. Recommended: keep them, and review tiles per member per week after a month.
+    - (c) *Tiles on other pages* (Library, Forums, Directory). Recommended: not in Phase 1.
+    - (d) *Peer Review vs. Knowledge Exchange:* recommended to keep them separate and cross-link them.
+    - (e) *Match notification cap* (10 per request, 3 per helper per week). Recommended: start strict.
+    - (f) *Friend tier in Knowledge Exchange.* Recommended: they can neither post nor offer, consistent with the Directory (§4.5).
+    - (g) *Communities for help requests:* recommended to derive them from interest areas.
+    - (h) *Resolved state for Need help threads* (`ForumThread.resolvedAt`): deferred until volume needs it.
+    - (i) *"Only my communities" for Need help threads:* **resolved**, visible to everyone (§4.13). Verify during build that no community gate leaks in via `ForumThreadCategory`.
+
+    Spec: `docs/community-engagement-revamp.md` §6.
 
 ---
 
@@ -869,6 +958,12 @@ MVP is considered feature-complete when:
 - [x] A "From the Web" article with no feed or link-preview image gets the first suitable photo from the article body; admins can replace an article's image (upload or image link) or remove it from the review queue, and the feed shows the change at once (§4.18).
 - [x] The unfiltered What's New feed shows all "From the Web" articles in one auto-advancing carousel row (10 newest, newest first, ending in a "See all" slide to the per-article pill view) that moves back to the top whenever a new article is published; swiping pauses auto-advance for 5 seconds (§4.18).
 - [x] Approved "From the Web" articles join a release queue and are published at most N per community (plus a shared "General" slot) per rolling week, spaced 7/N days apart, oldest first; admins set N, can Post now, and see the queue with release estimates in a Scheduled tab; republishing a previously published article restores its original feed position (§4.18).
+- [ ] On the plain What's New view, an applicable event floats a single centered Your Nasiha tile in about 1s after load, at most one per visit and 3 per day, with "+N more" when several are pending. It can be dismissed by ×, scrim click, Esc or a swipe in any direction, without moving the What's New panes. Focus moves into the tile and comes back on close (§4.19).
+- [ ] A dismissed or acted-on event tile never pops up again on any device, a new item of the same kind does, and the card stays in the Your Nasiha list until it is resolved. "People to meet" never pops up (§4.19).
+- [ ] The welcome, introduce-yourself, add-your-interests and Need help / Can help launch tiles repeat on their spaced schedules, stop on completion, on "Don't remind me" or at the end of their window, and never outrank an event tile (§4.19).
+- [ ] Need help? / Can help? are reachable from the Your Nasiha list and the + menu, and are styled as primary by career stage (§4.19).
+- [ ] "Ask the community" opens `/post/new?forum=need-help` with the Need help forum pre-selected and a category required. The thread shows in What's New as "{name} is asking for help" with a Help wanted badge, is listed by the Help wanted pill, is visible to every member regardless of "only my communities", and is matched to members with relevant interests by the "Someone could use your help" tile (§4.13/§4.19).
+- [ ] (Phase 2) A member can post a help request. Up to 10 matching members are notified (at most 3 per helper per week), helpers offer, and accepting an offer opens a meeting request or inbox thread. Knowledge Hours accrue only through the existing meeting/self-report rules (§4.20).
 - [ ] All member and admin routes enforce server-side auth + RBAC.
 - [ ] All pages implement loading/empty/error states per ui-system.md.
 - [ ] Mobile breakpoints match the responsive rules in ui-system.md (§6 above).
