@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { type FeedItem, type FeedItemType, type FeedCursor, encodeFeedCursor } from "@/lib/feed";
+import { type FeedItem, type FeedFilter, type FeedCursor, encodeFeedCursor } from "@/lib/feed";
 import { FeedRow } from "@/components/feed/feed-row";
 import { Button } from "@/components/ui/button";
 
@@ -28,7 +28,7 @@ export function FeedList({
    * "N remaining".
    */
   totalCount?: number;
-  activeType?: FeedItemType;
+  activeType?: FeedFilter;
   /** Active search query (What's New feed's inline search box), threaded into "Load more" pagination. */
   q?: string;
   /** "Search only my communities" toggle, threaded into "Load more" pagination. */

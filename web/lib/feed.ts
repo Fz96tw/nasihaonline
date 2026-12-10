@@ -24,6 +24,29 @@ export function isFeedItemType(value: string | null | undefined): value is FeedI
   return value != null && (FEED_TYPES as string[]).includes(value);
 }
 
+/**
+ * The "Help wanted" pill (§4.13/§4.19) — a pseudo-type, not a FeedItemType:
+ * `?type=help` narrows the feed to forum_thread rows in the Need help forum
+ * (and, in Phase 2, help_request rows). Those threads still show under the
+ * Forum pill and in the unfiltered feed.
+ */
+export const HELP_FEED_FILTER = "help";
+export const HELP_FEED_FILTER_LABEL = "Help wanted";
+
+/** A What's New type filter: a real feed type, or the Help wanted pseudo-type. */
+export type FeedFilter = FeedItemType | typeof HELP_FEED_FILTER;
+
+export function isFeedFilter(value: string | null | undefined): value is FeedFilter {
+  return value === HELP_FEED_FILTER || isFeedItemType(value);
+}
+
+/** The getFeedPage arguments a filter maps to. */
+export function feedFilterQuery(filter: FeedFilter | undefined): { types?: FeedItemType[]; helpOnly?: boolean } {
+  if (!filter) return {};
+  if (filter === HELP_FEED_FILTER) return { types: ["forum_thread"], helpOnly: true };
+  return { types: [filter] };
+}
+
 /** One slide of a FeedItem's carousel: an image, or a YouTube video shown as a click-to-play facade (autoplaying muted only when it is the first slide). */
 export type FeedGallerySlide =
   | { kind: "image"; url: string; /** The item's hero/cover image — rendered as a fixed cropped banner (16:9 mobile, 2:1 sm+) rather than fit-to-frame. */ banner?: boolean }
@@ -52,6 +75,8 @@ export const ARTICLE_BUNDLE_ID_PREFIX = "from-the-web:";
 export type FeedItem = {
   type: FeedItemType;
   id: string;
+  /** Forum threads in the Need help forum (§4.13): the row reads "{name} is asking for help", with a Help wanted badge and a Help out action. */
+  helpRequest?: boolean;
   title: string;
   excerpt: string;
   href: string;

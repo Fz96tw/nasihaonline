@@ -45,7 +45,7 @@ import { buildFeedAuthor, type FeedAuthorSource } from "@/lib/feed-author";
 import { ORGANIZATION_AVATAR_URL } from "@/lib/system-user-id";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { CURATED_ARTICLE_PLACEHOLDER_IMAGE, curatedArticleOpenHref, getCuratedArticleImageUrl } from "@/lib/curated-articles";
-import { FROM_THE_WEB_FORUM_SLUG } from "@/lib/forums";
+import { FROM_THE_WEB_FORUM_SLUG, NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 
 const DEFAULT_PAGE_SIZE = 20;
 /** Articles in the What's New "From the Web" carousel row (§4.18). */
@@ -268,12 +268,16 @@ export async function getFeedPage(params: {
    * for browse mode (no `q`); omit/undefined for the ordinary feed.
    */
   authorIds?: string[];
+  /** The Help wanted pill (§4.19): only forum threads in the Need help forum. Pair with types: ["forum_thread"]. */
+  helpOnly?: boolean;
 }): Promise<{
   items: FeedItem[];
   nextCursor: FeedCursor | null;
   hasMore: boolean;
   totalCount?: number;
   countsByType?: Partial<Record<FeedItemType, number>>;
+  /** Search mode only: matching Need help threads, so the Help wanted pill shows only when it has matches. */
+  helpCount?: number;
 }> {
   const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE;
   // Every domain fetches one row past the page so the merged list can tell
@@ -488,6 +492,7 @@ export async function getFeedPage(params: {
     // matched, via the single bumped row.
     ...(before ? (query ? { lastActivityAt: beforeRange } : { createdAt: beforeRange }) : {}),
     ...(forumHitIds ? { id: { in: forumHitIds } } : {}),
+    ...(params.helpOnly ? { forum: { slug: NEED_HELP_FORUM_SLUG } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] }
       : {}),
@@ -975,13 +980,18 @@ export async function getFeedPage(params: {
           return [...byApproved, ...byActivity.filter((article) => !seen.has(article.id))];
         });
   const articleCountPromise = query ? db.externalArticle.count({ where: articleOwnWhere }) : Promise.resolve(0);
+  const helpCountPromise =
+    query && forumHitIds?.length !== 0
+      ? db.forumThread.count({ where: { ...forumWhere, forum: { slug: NEED_HELP_FORUM_SLUG } } })
+      : Promise.resolve(0);
 
   const [
     [events, libraryItems, forumThreads, announcements, surveys, seekingReviewItems, inboxRaw],
     [eventCount, libraryCount, forumCount, announcementCount, surveyCount, reviewCount],
     articles,
     articleCount,
-  ] = await Promise.all([itemsPromise, countsPromise, articlesPromise, articleCountPromise]);
+    helpCount,
+  ] = await Promise.all([itemsPromise, countsPromise, articlesPromise, articleCountPromise, helpCountPromise]);
 
   // Each browsed/followed thread's opening post, for the thread's own
   // "New thread" row — the `posts` select above is newest-first (take: 1),
@@ -1415,6 +1425,7 @@ export async function getFeedPage(params: {
         return {
           type: "forum_thread",
           id,
+          ...(thread.forum.slug === NEED_HELP_FORUM_SLUG ? { helpRequest: true } : {}),
           title: thread.title,
           excerpt: isReply
             ? `Replied to a thread in ${thread.forum.name}`
@@ -1701,7 +1712,7 @@ export async function getFeedPage(params: {
         .reduce((sum, [, count]) => sum + count, 0)
     : undefined;
 
-  return { items, nextCursor, hasMore, totalCount, countsByType };
+  return { items, nextCursor, hasMore, totalCount, countsByType, helpCount: query ? helpCount : undefined };
 }
 
 export type AnnouncementDetail = {

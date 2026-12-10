@@ -2,11 +2,17 @@
 
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { BookPlus, CalendarPlus, ClipboardCheck, MessageSquarePlus, PenLine, Plus, Send } from "lucide-react";
+import { BookPlus, CalendarPlus, ClipboardCheck, HandHeart, HandHelping, MessageSquarePlus, PenLine, Plus, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
+import type { HelpMode } from "@/lib/engagement-cards";
+import { useYourNasiha } from "@/components/your-nasiha/your-nasiha-provider";
 
-const ACTIONS: { label: string; href: string; icon: LucideIcon }[] = [
+// Get help / Offer help (§4.19) open the same Need help? / Can help? choices
+// as the Your Nasiha list, so they carry a mode instead of an href.
+const ACTIONS: ({ label: string; icon: LucideIcon } & ({ href: string } | { help: HelpMode }))[] = [
+  { label: "Get help", help: "need", icon: HandHelping },
+  { label: "Offer help", help: "can", icon: HandHeart },
   { label: "Create a post", href: "/post/new", icon: MessageSquarePlus },
   { label: "Write a blog", href: "/library/new?type=blog_post", icon: PenLine },
   { label: "Add to library", href: "/library/new", icon: BookPlus },
@@ -18,6 +24,11 @@ const ACTIONS: { label: string; href: string; icon: LucideIcon }[] = [
 const FROSTED =
   "border border-white/40 bg-primary/10 shadow-lg shadow-primary/10 backdrop-blur-md backdrop-saturate-150 dark:border-white/15 dark:bg-primary/20";
 
+const actionClasses = cn(
+  FROSTED,
+  "flex items-center gap-2 rounded-full py-2 pl-3 pr-4 text-sm font-medium text-foreground transition-transform [@media(hover:hover)]:hover:scale-105 motion-reduce:transition-none",
+);
+
 /**
  * Floating frosted "compose" button on What's New. Fans out into the main
  * post/create actions so a member who wants to write a post can pick
@@ -25,6 +36,9 @@ const FROSTED =
  */
 export function ComposeFab() {
   const [open, setOpen] = useState(false);
+  const yourNasiha = useYourNasiha();
+  // Get help / Offer help need the Your Nasiha provider (What's New).
+  const actions = yourNasiha ? ACTIONS : ACTIONS.filter((action) => "href" in action);
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -50,26 +64,34 @@ export function ComposeFab() {
   return (
     <div ref={rootRef} className="fixed bottom-5 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-8 sm:right-8">
       <ul className="flex flex-col items-end gap-2" aria-hidden={!open}>
-        {ACTIONS.map((action, index) => (
+        {actions.map((action, index) => (
           <li
             key={action.label}
             className={cn(
               "transition-all duration-200 ease-out motion-reduce:transition-none",
               open ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
             )}
-            style={{ transitionDelay: open ? `${(ACTIONS.length - 1 - index) * 40}ms` : "0ms" }}
+            style={{ transitionDelay: open ? `${(actions.length - 1 - index) * 40}ms` : "0ms" }}
           >
-            <Link
-              href={action.href}
-              tabIndex={open ? 0 : -1}
-              className={cn(
-                FROSTED,
-                "flex items-center gap-2 rounded-full py-2 pl-3 pr-4 text-sm font-medium text-foreground transition-transform hover:scale-105 motion-reduce:transition-none",
-              )}
-            >
-              <action.icon className="h-4 w-4" aria-hidden="true" />
-              {action.label}
-            </Link>
+            {"href" in action ? (
+              <Link href={action.href} tabIndex={open ? 0 : -1} className={actionClasses}>
+                <action.icon className="h-4 w-4" aria-hidden="true" />
+                {action.label}
+              </Link>
+            ) : (
+              <button
+                type="button"
+                tabIndex={open ? 0 : -1}
+                className={actionClasses}
+                onClick={() => {
+                  setOpen(false);
+                  yourNasiha?.openHelpDialog(action.help, "compose");
+                }}
+              >
+                <action.icon className="h-4 w-4" aria-hidden="true" />
+                {action.label}
+              </button>
+            )}
           </li>
         ))}
       </ul>

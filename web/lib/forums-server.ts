@@ -18,7 +18,7 @@ import { findMentionedMembers } from "@/lib/mentions";
 import { getSystemUserIds } from "@/lib/system-user";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { DIRECTORY_TIERS } from "@/lib/members";
-import { CLINICAL_DISCUSSIONS_SLUG, EVENTS_FORUM_SLUG, FROM_THE_WEB_FORUM_SLUG, LIBRARY_FORUM_SLUG } from "@/lib/forums";
+import { CLINICAL_DISCUSSIONS_SLUG, EVENTS_FORUM_SLUG, FROM_THE_WEB_FORUM_SLUG, LIBRARY_FORUM_SLUG, NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { isIndexableForumThread } from "@/lib/forum-indexing";
 import { ensureCommunityMembership, getMemberCommunityContext, type MemberCommunityContext } from "@/lib/profile-server";
 import {
@@ -926,6 +926,18 @@ export async function createForumThread(
   const isClinicalDiscussions = forum.slug === CLINICAL_DISCUSSIONS_SLUG;
   if (isClinicalDiscussions && !input.deidentificationConfirmed) {
     throw new ForumError(400, "You must confirm all patient information has been de-identified.");
+  }
+
+  // Need help (§4.13/§4.19): the forum has no field of its own, so the thread's
+  // category is what matches it to members who can help — required. And a help
+  // request is meant to reach as many helpers as possible, so never invite-only.
+  if (forum.slug === NEED_HELP_FORUM_SLUG) {
+    if (input.categoryIds.length === 0) {
+      throw new ForumError(400, "Choose at least one field (tag) so members who know it can find your request.");
+    }
+    if (input.visibility === ForumThreadVisibility.invited) {
+      throw new ForumError(400, "Need help posts are visible to every member. To ask specific members, send them a message.");
+    }
   }
 
   if (countPastedImageReferences(input.body, PastedImageOwnerType.forum_post) > MAX_PASTED_IMAGES_PER_BODY) {

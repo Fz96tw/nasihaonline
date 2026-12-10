@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { EVENTS_FORUM_SLUG } from "@/lib/forums";
+import { EVENTS_FORUM_SLUG, NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { getOrCreateWeeklyReflectionUser } from "@/lib/system-user";
 import { REFLECTION_QUOTES } from "./reflection-quotes-data";
@@ -476,6 +476,14 @@ const FORUMS: { name: string; description: string; displayOrder: number; slug?: 
     name: "From the Web",
     description: "Member discussions of articles from around the web, shared in What's New.",
     displayOrder: 9,
+  },
+  {
+    // Community engagement (§4.13/§4.19): "Ask the community" from Need help?
+    // posts here. No category, so every member sees it, like General.
+    name: "Need help",
+    description: "Ask members for help: a mentor, a second opinion, advice or a pointer in the right direction.",
+    displayOrder: 10,
+    slug: NEED_HELP_FORUM_SLUG,
   },
 ];
 

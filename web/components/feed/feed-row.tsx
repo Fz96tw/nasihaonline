@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Eye, Hand, Lock, MessageSquare, Newspaper, Play } from "lucide-react";
-import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
+import { ChevronLeft, ChevronRight, Eye, Hand, HandHelping, Lock, MessageSquare, Newspaper, Play } from "lucide-react";
+import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS, HELP_FEED_FILTER_LABEL } from "@/lib/feed";
 import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import { Avatar } from "@/components/ui/avatar";
@@ -266,6 +266,8 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
   // full-width below (like other feed types) and the corner square is
   // dropped to avoid showing two images for the same row.
   const isForumThread = item.type === "forum_thread";
+  // A Need help thread's own row (not a reply row to it).
+  const isHelpRequestRow = isForumThread && !!item.helpRequest && !item.isReply;
   const hasThreadYoutube = isForumThread && !item.bodyImageUrl && !!item.youtubeEmbedUrl && !!item.youtubeThumbnailUrl;
   const hasThreadImage = isForumThread && !!item.imageUrl && !item.bodyImageUrl && !hasThreadYoutube;
   // Library items opted into the title-overlay treatment (§ Library hero
@@ -306,10 +308,18 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
               <div className="flex items-center gap-2">
                 <span className="truncate text-base font-medium">
                   {item.author.name ? <HighlightText text={item.author.name} query={q} /> : "NASIHA Member"}
+                  {/* Need help threads (§4.13): "{name} is asking for help" on the thread's own row. */}
+                  {isHelpRequestRow && <span className="font-normal text-muted-foreground"> is asking for help</span>}
                 </span>
-                <Badge variant="neutral" className="flex-shrink-0">
-                  {FEED_TYPE_LABELS[item.type]}
-                </Badge>
+                {item.helpRequest ? (
+                  <Badge variant="warning" className="flex-shrink-0">
+                    {HELP_FEED_FILTER_LABEL}
+                  </Badge>
+                ) : (
+                  <Badge variant="neutral" className="flex-shrink-0">
+                    {FEED_TYPE_LABELS[item.type]}
+                  </Badge>
+                )}
                 {item.author.id && item.author.id !== currentUserId && (
                   // Sits inside the card's <Link>: swallow the click so
                   // following doesn't also navigate to the item.
@@ -556,6 +566,13 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
             )}
             {item.stats && (
               <div className="mt-2 flex items-center justify-end gap-3 text-xs text-muted-foreground">
+                {isHelpRequestRow && (
+                  // The row itself is the link, so this reads as its action rather than a nested link.
+                  <span className="mr-auto flex items-center gap-1 font-medium text-primary">
+                    <HandHelping className="h-3.5 w-3.5" aria-hidden="true" />
+                    Help out
+                  </span>
+                )}
                 <span className="flex items-center gap-1" title="Unique visitors">
                   <Eye className="h-3.5 w-3.5" />
                   {item.stats.views}

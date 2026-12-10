@@ -1,11 +1,23 @@
 import type { Metadata } from "next";
+import { Fragment, Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Rss } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { getFeedPage } from "@/lib/feed-server";
-import { FEED_TYPES, FEED_TYPE_LABELS, isFeedItemType } from "@/lib/feed";
+import {
+  FEED_TYPES,
+  FEED_TYPE_LABELS,
+  HELP_FEED_FILTER,
+  HELP_FEED_FILTER_LABEL,
+  feedFilterQuery,
+  isFeedFilter,
+  type FeedFilter,
+} from "@/lib/feed";
+import { YourNasihaProvider } from "@/components/your-nasiha/your-nasiha-provider";
+import { YourNasihaListButton } from "@/components/your-nasiha/your-nasiha-list";
+import { YourNasihaCards } from "@/components/your-nasiha/your-nasiha-cards";
 import { FeedList } from "@/components/feed/feed-list";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
@@ -42,7 +54,8 @@ export default async function WhatsNewPage({
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
-  const activeType = isFeedItemType(searchParams.type) ? searchParams.type : undefined;
+  // A real feed type, or the Help wanted pseudo-type (?type=help, §4.13/§4.19).
+  const activeType: FeedFilter | undefined = isFeedFilter(searchParams.type) ? searchParams.type : undefined;
   const q = searchParams.q?.trim() || undefined;
   // "Show only my communities" — explicit "1"/"0" in the URL (from clicking
   // the checkbox, or a link that preserves it) always wins; otherwise fall
@@ -74,10 +87,10 @@ export default async function WhatsNewPage({
   // single-type filter.
   const showWeekStrip = !q && (!activeType || activeType === "event");
   const weekStripDismissed = cookies().get(WEEK_STRIP_DISMISSED_COOKIE)?.value === "1";
-  const [{ items, nextCursor, hasMore, totalCount, countsByType }, weekStripEvents] = await Promise.all([
+  const [{ items, nextCursor, hasMore, totalCount, countsByType, helpCount }, weekStripEvents] = await Promise.all([
     getFeedPage({
       cursor: null,
-      types: activeType ? [activeType] : undefined,
+      ...feedFilterQuery(activeType),
       viewerId: user.id,
       viewerRole: user.role,
       q,
@@ -125,10 +138,15 @@ export default async function WhatsNewPage({
   // there's still an obvious way back to "All". FEED_TYPES itself stays
   // canonical/unfiltered everywhere else (feed-server.ts, the API route) —
   // this only changes what renders here.
+  // Help wanted follows the same search rule: shown only when it has matches
+  // (or is active). It rides on the Forum pill's slot, so it also needs Forum
+  // to be listed — in search mode a Need help match is always a Forum match.
+  const showHelpPill = !q || activeType === HELP_FEED_FILTER || (helpCount ?? 0) > 0;
   const visiblePillTypes = FEED_TYPES.filter((type) => {
     if (type === "inbox" && !q) return false;
     if (!countsByType) return true;
     if (type === activeType) return true;
+    if (type === "forum_thread" && activeType === HELP_FEED_FILTER) return true;
     return (countsByType[type] ?? 0) > 0;
   });
 
@@ -161,11 +179,21 @@ export default async function WhatsNewPage({
           All
         </Link>
         {visiblePillTypes.map((type) => (
-          <Link key={type} href={filterHref(type)} className={filterLinkClasses(activeType === type)}>
-            {FEED_TYPE_LABELS[type]}
-          </Link>
+          <Fragment key={type}>
+            <Link href={filterHref(type)} className={filterLinkClasses(activeType === type)}>
+              {FEED_TYPE_LABELS[type]}
+            </Link>
+            {/* Help wanted sits between Forum and Peer Review (§4.13). */}
+            {type === "forum_thread" && showHelpPill && (
+              <Link href={filterHref(HELP_FEED_FILTER)} className={filterLinkClasses(activeType === HELP_FEED_FILTER)}>
+                {HELP_FEED_FILTER_LABEL}
+              </Link>
+            )}
+          </Fragment>
         ))}
         <ThisWeekPill />
+        {/* Your Nasiha list (§4.19) — browse only, like the tile. */}
+        {!q && <YourNasihaListButton />}
       </div>
 
       <ThisWeekEventsStrip />
@@ -202,6 +230,7 @@ export default async function WhatsNewPage({
     );
 
   return (
+    <YourNasihaProvider careerStage={profile.careerStage} interestAreas={profile.interestAreas}>
     <main className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
       {showPanes ? (
         <WhatsNewPanes
@@ -220,6 +249,14 @@ export default async function WhatsNewPage({
         </>
       )}
       {!q && <ComposeFab />}
+      {/* Your Nasiha cards (§4.19): own Suspense boundary so a slow card query
+          never delays the feed. The pop-up tile only on the plain browse view. */}
+      {!q && (
+        <Suspense fallback={null}>
+          <YourNasihaCards user={user} showTile={!activeType} />
+        </Suspense>
+      )}
     </main>
+    </YourNasihaProvider>
   );
 }

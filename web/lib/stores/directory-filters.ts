@@ -24,6 +24,9 @@ type DirectoryFilterState = {
   toggleInterestArea: (area: InterestArea) => void;
   toggleOpenTo: (tag: OpenToTag) => void;
   setSelectedPlace: (key: string | null) => void;
+  // Replaces the filters with the ones a link asked for (/members?openTo=&interest=,
+  // linked from Your Nasiha's Need help? / Can help?, §4.19) — everything else reset.
+  applyLinkFilters: (filters: { interestAreas: InterestArea[]; openTo: OpenToTag[] }) => void;
   resetFilters: () => void;
 };
 
@@ -55,6 +58,8 @@ export const useDirectoryFilters = create<DirectoryFilterState>((set) => ({
         : [...state.openTo, tag],
     })),
   setSelectedPlace: (selectedPlace) => set({ selectedPlace }),
+  applyLinkFilters: ({ interestAreas, openTo }) =>
+    set({ search: "", tier: "all", skillIds: [], interestAreas, openTo, selectedPlace: null }),
   resetFilters: () =>
     set({ search: "", tier: "all", skillIds: [], interestAreas: [], openTo: [], selectedPlace: null }),
 }));

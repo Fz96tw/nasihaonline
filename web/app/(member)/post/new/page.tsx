@@ -18,7 +18,11 @@ export const metadata: Metadata = {
  * inactive and system forums) and submit creates an ordinary forum thread,
  * after which the member lands back on the feed.
  */
-export default async function NewPostPage() {
+/** The "Introduce yourself" tile's starter text (§4.19). */
+const INTRO_TITLE = "Hello from a new member";
+const INTRO_BODY = "Hi, I'm… I work in… I'm hoping to learn about…";
+
+export default async function NewPostPage({ searchParams }: { searchParams: { forum?: string; intro?: string } }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
@@ -29,9 +33,12 @@ export default async function NewPostPage() {
     getAllCommunities(),
     getOrCreateProfile(user.id),
   ]);
-  // Default destination: General (everyone), else the first community-less
+  // ?forum=<slug> pre-selects the "Post to" chip (e.g. Need help? → "Ask the
+  // community" links ?forum=need-help, §4.13) — only among forums the member
+  // can reach. Otherwise: General (everyone), else the first community-less
   // forum, else whatever the member can reach.
   const defaultForum =
+    (searchParams.forum ? forums.find((forum) => forum.slug === searchParams.forum) : undefined) ??
     forums.find((forum) => forum.slug === "general") ??
     forums.find((forum) => forum.communityId === null) ??
     forums[0];
@@ -48,6 +55,8 @@ export default async function NewPostPage() {
         categories={categories}
         communities={communities}
         myCommunityIds={profile.communities.map((c) => c.community.id)}
+        initialTitle={searchParams.intro === "1" ? INTRO_TITLE : ""}
+        initialBody={searchParams.intro === "1" ? INTRO_BODY : ""}
       />
     </main>
   );

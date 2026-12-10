@@ -19,7 +19,7 @@ import type { KnowledgeCategoryOption } from "@/lib/library";
 import { hasVideoToken } from "@/lib/linkify";
 import { QuickRecordingPicker, type QuickRecordingListItem } from "@/components/quick-recording-picker";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "@/lib/local-draft";
-import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
+import { CLINICAL_DISCUSSIONS_SLUG, NEED_HELP_FORUM_SLUG, type ForumCategory } from "@/lib/forums";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
 
 const DEFAULT_VALUES: CreateForumThreadValues = {
@@ -122,6 +122,8 @@ export function NewThreadForm({
   communities,
   myCommunityIds,
   variant = "forum",
+  initialTitle = "",
+  initialBody = "",
 }: {
   /**
    * "post" is the feed-style composer at /post/new: no forum/thread wording,
@@ -136,6 +138,9 @@ export function NewThreadForm({
   categories: KnowledgeCategoryOption[];
   communities: { id: string; name: string }[];
   myCommunityIds: string[];
+  /** Pre-filled text, e.g. the "Introduce yourself" starter (§4.19). A restored local draft still wins. */
+  initialTitle?: string;
+  initialBody?: string;
 }) {
   // The destination can be changed in-form, so forum-derived values are
   // state-driven rather than props. The draft key below stays pinned to the
@@ -145,6 +150,9 @@ export function NewThreadForm({
   const forumSlug = selectedForum.slug;
   const communityId = selectedForum.communityId;
   const requireDeidentification = forumSlug === CLINICAL_DISCUSSIONS_SLUG;
+  // Need help (§4.13): a category is required (it's how the request reaches
+  // members in that field) and the post is always visible to every member.
+  const isNeedHelp = forumSlug === NEED_HELP_FORUM_SLUG;
   const isPost = variant === "post";
   const noun = isPost ? "post" : "thread";
   const audienceName = communityId === null ? null : (communities.find((c) => c.id === communityId)?.name ?? null);
@@ -161,7 +169,7 @@ export function NewThreadForm({
 
   const form = useForm<CreateForumThreadValues>({
     resolver: zodResolver(createForumThreadSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: { ...DEFAULT_VALUES, title: initialTitle, body: initialBody },
     mode: "onTouched",
   });
 
@@ -209,6 +217,15 @@ export function NewThreadForm({
   }
 
   async function onSubmit(values: CreateForumThreadValues) {
+    // Checked here rather than in the shared Zod schema, so the rule can't
+    // silently block a submit when the destination changes mid-form.
+    if (isNeedHelp && values.categoryIds.length === 0) {
+      form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
+      return;
+    }
+    if (isNeedHelp && values.visibility === ForumThreadVisibility.invited) {
+      values = { ...values, visibility: ForumThreadVisibility.community, invitedUserIds: [] };
+    }
     if (requireDeidentification && !values.deidentificationConfirmed) {
       form.setError("deidentificationConfirmed", {
         message: "You must confirm all patient information has been de-identified.",
@@ -262,6 +279,7 @@ export function NewThreadForm({
           <ThreadDestinationPicker forums={forums} communities={communities} forumId={forumId} onSelectForum={selectForum} />
         )}
 
+        {!isNeedHelp && (
         <FormField
           control={form.control}
           name="visibility"
@@ -293,8 +311,15 @@ export function NewThreadForm({
             </FormItem>
           )}
         />
+        )}
 
-        {isRestricted && (
+        {isNeedHelp && (
+          <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
+            Every member can see and reply to Need help posts. Tag the field you need help in so members who know it are told about it.
+          </p>
+        )}
+
+        {isRestricted && !isNeedHelp && (
           <FormField
             control={form.control}
             name="invitedUserIds"
@@ -318,7 +343,16 @@ export function NewThreadForm({
             <FormItem>
               <FormLabel>{isPost ? "Headline" : "Title"}</FormLabel>
               <FormControl>
-                <Input placeholder={isPost ? "What do you want to share?" : "e.g. Approach to refractory hypertension"} {...field} />
+                <Input
+                  placeholder={
+                    isNeedHelp
+                      ? "What do you need help with?"
+                      : isPost
+                        ? "What do you want to share?"
+                        : "e.g. Approach to refractory hypertension"
+                  }
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -344,7 +378,7 @@ export function NewThreadForm({
           name="categoryIds"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{isPost ? "Tags (optional)" : "Topics (optional)"}</FormLabel>
+              <FormLabel>{isNeedHelp ? (isPost ? "Tags (required)" : "Topics (required)") : isPost ? "Tags (optional)" : "Topics (optional)"}</FormLabel>
               <ThreadTopicsCheckboxes
                 categories={categories}
                 communities={communities}

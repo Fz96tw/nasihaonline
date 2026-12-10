@@ -34,3 +34,29 @@ export function isPrimaryActionTarget(target: EventTarget | null): boolean {
   const el = target instanceof Element ? target.closest("button, a") : null;
   return el !== null && !el.closest("[data-live-secondary]");
 }
+
+// Your Nasiha tiles (PRD §4.19, docs/community-engagement-revamp.md §3.6).
+// Only the cardKey *type* (its prefix, never ids) and the career stage are sent.
+export type YourNasihaEvent =
+  | "tile-shown"
+  | "tile-clicked"
+  | "tile-dismissed"
+  | "tile-more-clicked"
+  | "list-opened"
+  | "need-help"
+  | "can-help";
+
+export function trackYourNasiha(
+  event: YourNasihaEvent,
+  data: { cardType?: string; careerStage?: string | null; method?: string; source?: string } = {},
+) {
+  const payload: Record<string, string> = { careerStage: data.careerStage ?? "early_career" };
+  if (data.cardType) payload.cardType = data.cardType;
+  if (data.method) payload.method = data.method;
+  if (data.source) payload.source = data.source;
+  try {
+    (window as UmamiWindow).umami?.track?.(`your-nasiha-${event}`, payload);
+  } catch {
+    // Analytics must never break the UI.
+  }
+}

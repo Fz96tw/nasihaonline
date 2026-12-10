@@ -341,7 +341,8 @@ export function ProfileForm({
               control={form.control}
               name="interestAreas"
               render={({ field }) => (
-                <FormItem>
+                // Anchor for /profile#interest-areas (Your Nasiha's "Add your interests", §4.19).
+                <FormItem id="interest-areas" className="scroll-mt-24">
                   <FormLabel>Interest Areas</FormLabel>
                   <FormControl>
                     <TagPicker
@@ -394,7 +395,8 @@ export function ProfileForm({
               control={form.control}
               name="openTo"
               render={({ field }) => (
-                <FormItem>
+                // Anchor for /profile#open-to (Your Nasiha's "Let members know you can help", §4.19).
+                <FormItem id="open-to" className="scroll-mt-24">
                   <FormLabel>Open to</FormLabel>
                   <FormDescription>
                     Let other members know why they might reach out to you. Shown on your profile and

@@ -37,6 +37,14 @@ export const FROM_THE_WEB_FORUM_SLUG = "from-the-web";
 // (inactive, so it never lists on /forums or accepts forum-composer
 // threads) by lib/inbox-groups-server.ts. ForumThread.isGroupMessage, not
 // this slug, is what every exclusion filter keys off.
+// Seeded forum slug (the "Need help" forum in prisma/seed.ts) — the public
+// way to ask the community for help (§4.13/§4.19). categoryId is null, so
+// it's open to every member regardless of "only my communities"; a thread
+// here must carry at least one Topic (ForumThreadCategory), used only to
+// match it to members with relevant interests. Feed rows and the Help
+// wanted pill key off this slug — there's no separate field.
+export const NEED_HELP_FORUM_SLUG = "need-help";
+
 export const GROUP_MESSAGES_FORUM_SLUG = "group-messages";
 export const GROUP_MESSAGES_FORUM_NAME = "Group Messages";
 

@@ -1,6 +1,6 @@
 # Community Engagement Revamp — "Your Nasiha" tiles + Knowledge Exchange
 
-**Status:** Accepted into `PRD.md` §4.19 (Phase 1) and §4.20 (Phase 2), 2026-12-10. Open decisions tracked in PRD §11.27
+**Status:** Accepted into `PRD.md` §4.19 (Phase 1) and §4.20 (Phase 2), 2026-12-10. Open decisions tracked in PRD §11.27. Phase 1 built 2026-12-10 (except the circle card); build decisions in `docs/community-engagement-phase1-decisions.md`
 **Date:** 2026-12-09
 **Supersedes:** the earlier chat notes in this file, and this spec's earlier drafts (an always-visible panel above the feed, then a corner tile). The notes also floated making `/dashboard` the landing page and renaming What's New to "Discussions"; that idea was rejected (see §8).
 

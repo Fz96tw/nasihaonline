@@ -605,6 +605,7 @@ What's New stays the post-sign-in landing page. When something has happened that
   - **Can help?** Open review calls, members seeking guidance (`/members?openTo=being_mentored`), or mark yourself as open to mentoring.
 - **Entities:** `EngagementCardState` (`userId`, `cardKey`, outcome `dismissed`/`opted_out`/`acted`, `hiddenFromList`, `showCount`, `lastShownAt`), `User.lastWhatsNewVisitAt`, `SiteSettings.helpButtonsLaunchedAt`. The one-per-visit flag and the daily cap are per device (`sessionStorage` / cookie).
 - **Measurement:** Umami events for tile shown, clicked and dismissed (by method), list opened, need-help and can-help. A dismiss rate above about 70%, or more than about 3–4 tiles per member per week, means tightening which cards may pop up.
+- **Build status (2026-12-10):** Phase 1 built, except the "New circle for you" card (blocked on circles, §4.17). The launch tile is started from **Admin → Community Engagement** (`/admin/community-engagement`), which sets `SiteSettings.helpButtonsLaunchedAt`; until then no launch tile shows. Implementation choices that go beyond this section are logged in `docs/community-engagement-phase1-decisions.md`.
 
 ### 4.20 Knowledge Exchange (Community Engagement, Phase 2)
 
@@ -878,6 +879,8 @@ The plan below regroups work so each phase ships a coherent, demonstrable slice 
     - (h) *Resolved state for Need help threads* (`ForumThread.resolvedAt`): deferred until volume needs it.
     - (i) *"Only my communities" for Need help threads:* **resolved**, visible to everyone (§4.13). Verify during build that no community gate leaks in via `ForumThreadCategory`.
 
+    Phase 1 (2026-12-10) was built with the recommended defaults for (a)–(c): the name "Your Nasiha", one tile per visit and 3 per day, and tiles on What's New only. Each is a single constant or label, so they're easy to change if the decision goes the other way. (d)–(g) are Phase 2 only.
+
     Spec: `docs/community-engagement-revamp.md` §6.
 
 ---
@@ -958,11 +961,11 @@ MVP is considered feature-complete when:
 - [x] A "From the Web" article with no feed or link-preview image gets the first suitable photo from the article body; admins can replace an article's image (upload or image link) or remove it from the review queue, and the feed shows the change at once (§4.18).
 - [x] The unfiltered What's New feed shows all "From the Web" articles in one auto-advancing carousel row (10 newest, newest first, ending in a "See all" slide to the per-article pill view) that moves back to the top whenever a new article is published; swiping pauses auto-advance for 5 seconds (§4.18).
 - [x] Approved "From the Web" articles join a release queue and are published at most N per community (plus a shared "General" slot) per rolling week, spaced 7/N days apart, oldest first; admins set N, can Post now, and see the queue with release estimates in a Scheduled tab; republishing a previously published article restores its original feed position (§4.18).
-- [ ] On the plain What's New view, an applicable event floats a single centered Your Nasiha tile in about 1s after load, at most one per visit and 3 per day, with "+N more" when several are pending. It can be dismissed by ×, scrim click, Esc or a swipe in any direction, without moving the What's New panes. Focus moves into the tile and comes back on close (§4.19).
-- [ ] A dismissed or acted-on event tile never pops up again on any device, a new item of the same kind does, and the card stays in the Your Nasiha list until it is resolved. "People to meet" never pops up (§4.19).
-- [ ] The welcome, introduce-yourself, add-your-interests and Need help / Can help launch tiles repeat on their spaced schedules, stop on completion, on "Don't remind me" or at the end of their window, and never outrank an event tile (§4.19).
-- [ ] Need help? / Can help? are reachable from the Your Nasiha list and the + menu, and are styled as primary by career stage (§4.19).
-- [ ] "Ask the community" opens `/post/new?forum=need-help` with the Need help forum pre-selected and a category required. The thread shows in What's New as "{name} is asking for help" with a Help wanted badge, is listed by the Help wanted pill, is visible to every member regardless of "only my communities", and is matched to members with relevant interests by the "Someone could use your help" tile (§4.13/§4.19).
+- [x] On the plain What's New view, an applicable event floats a single centered Your Nasiha tile in about 1s after load, at most one per visit and 3 per day, with "+N more" when several are pending. It can be dismissed by ×, scrim click, Esc or a swipe in any direction, without moving the What's New panes. Focus moves into the tile and comes back on close (§4.19).
+- [x] A dismissed or acted-on event tile never pops up again on any device, a new item of the same kind does, and the card stays in the Your Nasiha list until it is resolved. "People to meet" never pops up (§4.19).
+- [x] The welcome, introduce-yourself, add-your-interests and Need help / Can help launch tiles repeat on their spaced schedules, stop on completion, on "Don't remind me" or at the end of their window, and never outrank an event tile (§4.19).
+- [x] Need help? / Can help? are reachable from the Your Nasiha list and the + menu, and are styled as primary by career stage (§4.19).
+- [x] "Ask the community" opens `/post/new?forum=need-help` with the Need help forum pre-selected and a category required. The thread shows in What's New as "{name} is asking for help" with a Help wanted badge, is listed by the Help wanted pill, is visible to every member regardless of "only my communities", and is matched to members with relevant interests by the "Someone could use your help" tile (§4.13/§4.19).
 - [ ] (Phase 2) A member can post a help request. Up to 10 matching members are notified (at most 3 per helper per week), helpers offer, and accepting an offer opens a meeting request or inbox thread. Knowledge Hours accrue only through the existing meeting/self-report rules (§4.20).
 - [ ] All member and admin routes enforce server-side auth + RBAC.
 - [ ] All pages implement loading/empty/error states per ui-system.md.

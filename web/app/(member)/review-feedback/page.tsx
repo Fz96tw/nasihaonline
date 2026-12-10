@@ -18,7 +18,7 @@ export const metadata: Metadata = {
  * landing page, not a nested utility view), same /images/feedback.jpg
  * already used for this activity on the landing/get-involved tiles.
  */
-export default async function ReviewFeedbackPage() {
+export default async function ReviewFeedbackPage({ searchParams }: { searchParams: { tab?: string } }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
@@ -63,6 +63,9 @@ export default async function ReviewFeedbackPage() {
           currentUserId={user.id}
           currentUserName={user.name ?? "Member"}
           currentUserAvatarUrl={avatarUrl}
+          initialTab={
+            searchParams.tab === "seeking" || searchParams.tab === "shared" ? searchParams.tab : "mine"
+          }
         />
       </section>
     </main>

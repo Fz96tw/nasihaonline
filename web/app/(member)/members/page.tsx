@@ -7,12 +7,21 @@ import { getAllSkills } from "@/lib/skills-server";
 import { DirectoryFiltersBar } from "@/components/members/directory-filters-bar";
 import { DirectoryView } from "@/components/members/directory-view";
 import { ParallaxHeroImage } from "@/components/home/parallax-hero-image";
+import { DirectoryLinkFilters } from "@/components/members/directory-link-filters";
+import { InterestArea, OpenToTag } from "@/lib/generated/prisma/enums";
+
+/** Comma-separated enum values from a query param, keeping only valid ones. */
+function parseEnumList<T extends string>(value: string | undefined, allowed: Record<string, T>): T[] {
+  if (!value) return [];
+  const valid = new Set<string>(Object.values(allowed));
+  return Array.from(new Set(value.split(",").map((part) => part.trim()))).filter((part): part is T => valid.has(part));
+}
 
 export const metadata: Metadata = {
   title: "Member Directory",
 };
 
-export default async function MembersPage({ searchParams }: { searchParams: { pane?: string } }) {
+export default async function MembersPage({ searchParams }: { searchParams: { pane?: string; openTo?: string; interest?: string } }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
@@ -23,8 +32,16 @@ export default async function MembersPage({ searchParams }: { searchParams: { pa
     getMyPeople(user.id),
   ]);
 
+  // ?openTo= and ?interest= pre-apply Directory filters (§4.19's Need help? /
+  // Can help? links). Only when one is present, so a plain /members visit keeps
+  // whatever filters the member last had.
+  const linkOpenTo = parseEnumList(searchParams.openTo, OpenToTag);
+  const linkInterests = parseEnumList(searchParams.interest, InterestArea);
+  const hasLinkFilters = linkOpenTo.length > 0 || linkInterests.length > 0;
+
   return (
     <main className="min-h-screen">
+      {hasLinkFilters && <DirectoryLinkFilters interestAreas={linkInterests} openTo={linkOpenTo} />}
       <section className="relative overflow-hidden px-8 py-16 text-center text-primary-foreground">
         <ParallaxHeroImage src="/images/members3.jpg" priority />
         <div className="absolute inset-0 -z-10 bg-[rgba(10,20,70,.4)]" />

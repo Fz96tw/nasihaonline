@@ -151,6 +151,12 @@ const ADMIN_SECTIONS = [
     group: "Communications",
   },
   {
+    href: "/admin/community-engagement",
+    title: "Community Engagement",
+    description: "Start or stop the Your Nasiha launch tile for Need help / Can help.",
+    group: "Communications",
+  },
+  {
     href: "/admin/email-notifications",
     title: "Email Notifications",
     description: "Turn member-wide broadcast emails on or off to manage send quota.",
