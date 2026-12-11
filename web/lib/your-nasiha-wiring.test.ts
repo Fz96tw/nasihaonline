@@ -37,7 +37,7 @@ describe("card engine storage and API (1.1)", () => {
     assert.match(text, /UNIQUE INDEX "engagement_card_states_userId_cardKey_key"/);
   });
 
-  test("[AC:a10d4d96:ac_7] the outcome route needs a session and only ever writes the signed-in member's own row", () => {
+  test("[INV:engagement-state-own-row] [AC:a10d4d96:ac_7] the outcome route needs a session and only ever writes the signed-in member's own row", () => {
     const route = read("app/api/me/engagement-cards/route.ts");
     assert.match(route, /await requireUser\(\)/);
     assert.match(route, /recordEngagementCardAction\(user\.id, parsed\.data\.cardKey, parsed\.data\.action\)/);
@@ -98,7 +98,7 @@ describe("pop-up tile (1.2)", () => {
     }
   });
 
-  test("[AC:130282a9:ac_9] Your Nasiha analytics send only the card-type prefix and career stage, never ids", () => {
+  test("[INV:analytics-no-personal-data] [AC:130282a9:ac_9] Your Nasiha analytics send only the card-type prefix and career stage, never ids", () => {
     const analytics = read("lib/analytics.ts");
     const fn = analytics.slice(analytics.indexOf("export function trackYourNasiha"));
     const body = fn.slice(0, fn.indexOf("\n}\n"));
@@ -196,5 +196,67 @@ describe("+ menu never blocks the filter pills (1.9)", () => {
     const choices = read("components/your-nasiha/help-choices.tsx");
     assert.equal(choices.match(/<HelpChoicesList mode=\{mode\}/g)?.length, 2);
     assert.match(choices, /helpChoices\(mode, interestAreas\)\.map/);
+  });
+});
+
+describe("error cases (Phase 1)", () => {
+  const before = (src: string, a: string, b: string) => {
+    const i = src.indexOf(a);
+    const j = src.indexOf(b);
+    assert.ok(i >= 0, `missing ${a}`);
+    assert.ok(j >= 0, `missing ${b}`);
+    assert.ok(i < j, `${a} should come before ${b}`);
+  };
+
+  test("[INV:engagement-state-own-row] error case: the outcome route answers 401 without a session and 400 on a bad body, before writing anything", () => {
+    const route = read("app/api/me/engagement-cards/route.ts");
+    before(route, "await requireUser()", "safeParse(");
+    before(route, "if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })", "await recordEngagementCardAction(");
+    assert.match(route, /if \(error instanceof AuthError\) return authErrorResponse\(error\)/);
+    assert.match(route, /await request\.json\(\)\.catch\(\(\) => null\)/);
+    assert.match(read("lib/auth.ts"), /if \(!user\) throw new AuthError\(401\)/);
+  });
+
+  test("error case: a failed card-outcome write is swallowed, so the tile still closes and its button still navigates", () => {
+    const actions = read("components/your-nasiha/card-actions.ts");
+    assert.match(actions, /export function postCardAction\([^)]*\): void \{\s*void \(async \(\) => \{\s*try \{/);
+    assert.match(actions, /\} catch \{/);
+    for (const path of ["components/your-nasiha/your-nasiha-tile.tsx", "components/your-nasiha/your-nasiha-list.tsx"]) {
+      const src = read(path);
+      assert.match(src, /postCardAction\(/, path);
+      assert.doesNotMatch(src, /await postCardAction|postCardAction\([^)]*\)\.then/, path);
+    }
+  });
+
+  test("[INV:your-nasiha-never-breaks-feed] error case: if the cards fail to load, the list still offers Need help? / Can help? and Open dashboard", () => {
+    assert.match(read("components/your-nasiha/your-nasiha-cards.tsx"), /loadCardsOrNone\(/);
+    const list = read("components/your-nasiha/your-nasiha-list.tsx");
+    // The help buttons come before the cards-or-empty branch, Open dashboard after it: neither depends on cards.
+    before(list, "<HelpButtons careerStage={careerStage}", "{cards && cards.length > 0 ? (");
+    before(list, "You're all caught up.", "Open dashboard");
+  });
+
+  test("error case: only an admin can start or stop the launch tile, and a bad body is refused before anything is written", () => {
+    const route = read("app/api/admin/community-engagement/route.ts");
+    before(route, "await requireRole([Role.admin])", "bodySchema.safeParse(");
+    before(route, "{ status: 400 }", "db.$transaction(");
+    assert.match(route, /if \(error instanceof AuthError\) return authErrorResponse\(error\)/);
+    assert.match(route, /const bodySchema = z\.object\(\{ helpButtonsLaunched: z\.boolean\(\) \}\)/);
+  });
+
+  test("error case: the page dim is rendered by its dropdown, so navigating away can't leave it stuck", () => {
+    const dim = read("components/ui/page-dim.tsx");
+    // A React portal is removed with the component that renders it; nothing is appended to the DOM by hand.
+    assert.match(dim, /if \(!hasMounted \|\| !show\) return null;\s*return createPortal\(/);
+    assert.doesNotMatch(dim, /appendChild|insertBefore|useEffect|classList/);
+  });
+
+  test("error case: the closed + menu passes taps through even before its script has loaded", () => {
+    const fab = read("components/feed/compose-fab.tsx");
+    // Server-rendered markup already has these classes: static strings, and the menu starts closed.
+    assert.match(fab, /const \[open, setOpen\] = useState\(false\)/);
+    assert.match(fab, /className="pointer-events-none fixed bottom-5/);
+    assert.match(fab, /<ul className="pointer-events-none /);
+    assert.match(fab, /open \? "pointer-events-auto [^"]*" : "pointer-events-none /);
   });
 });

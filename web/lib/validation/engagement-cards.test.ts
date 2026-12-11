@@ -4,15 +4,24 @@ import { describe, test } from "node:test";
 import { engagementCardActionSchema } from "./engagement-cards.ts";
 
 describe("engagementCardActionSchema", () => {
-  test("[AC:a10d4d96:ac_7] a body naming another member is reduced to the card key and action (no user id gets through)", () => {
+  test("[INV:engagement-state-own-row] [AC:a10d4d96:ac_7] a body naming another member is reduced to the card key and action (no user id gets through)", () => {
     const result = engagementCardActionSchema.safeParse({ cardKey: "next-event:a:b", action: "dismissed", userId: "someone-else" });
     assert.ok(result.success);
     assert.deepEqual(result.data, { cardKey: "next-event:a:b", action: "dismissed" });
   });
 
-  test("[AC:a10d4d96:ac_7] refuses unknown actions and malformed keys", () => {
+  test("[INV:engagement-state-own-row] [AC:a10d4d96:ac_7] refuses unknown actions and malformed keys", () => {
     assert.equal(engagementCardActionSchema.safeParse({ cardKey: "next-event:a", action: "delete" }).success, false);
     assert.equal(engagementCardActionSchema.safeParse({ cardKey: "no prefix", action: "acted" }).success, false);
     assert.equal(engagementCardActionSchema.safeParse({}).success, false);
+  });
+
+  test("[INV:engagement-state-own-row] error case: a non-JSON body, an over-long or odd key, or a wrong-typed action is refused", () => {
+    // The route turns an unparseable body into null before validating.
+    assert.equal(engagementCardActionSchema.safeParse(null).success, false);
+    assert.equal(engagementCardActionSchema.safeParse({ cardKey: `help-thread:${"a".repeat(250)}`, action: "acted" }).success, false);
+    assert.equal(engagementCardActionSchema.safeParse({ cardKey: "help-thread:a b", action: "acted" }).success, false);
+    assert.equal(engagementCardActionSchema.safeParse({ cardKey: "help-thread:a", action: 1 }).success, false);
+    assert.equal(engagementCardActionSchema.safeParse({ cardKey: ["help-thread:a"], action: "acted" }).success, false);
   });
 });

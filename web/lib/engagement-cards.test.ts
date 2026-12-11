@@ -153,7 +153,7 @@ describe("isOnboardingDue", () => {
 });
 
 describe("helpers", () => {
-  test("[AC:130282a9:ac_9] cardKeyType keeps only the prefix (never ids) for analytics", () => {
+  test("[INV:analytics-no-personal-data] [AC:130282a9:ac_9] cardKeyType keeps only the prefix (never ids) for analytics", () => {
     assert.equal(cardKeyType("meeting-request:ck123:ck456"), "meeting-request");
     assert.equal(cardKeyType("onboarding:profile"), "onboarding");
   });
@@ -179,7 +179,7 @@ describe("helpers", () => {
 });
 
 describe("loadCardsOrNone", () => {
-  test("[AC:130282a9:ac_8] a failing card load yields no cards instead of throwing", async () => {
+  test("[INV:your-nasiha-never-breaks-feed] [AC:130282a9:ac_8] a failing card load yields no cards instead of throwing", async () => {
     const logged: unknown[] = [];
     const result = await loadCardsOrNone(
       async () => {

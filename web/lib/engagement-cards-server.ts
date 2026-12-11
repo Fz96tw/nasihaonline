@@ -519,6 +519,20 @@ function isRepeatingKey(cardKey: string): boolean {
 }
 
 /**
+ * Two writes for the same card can race (a retry, two tabs): both miss the
+ * row, both insert, and the loser hits the (userId, cardKey) unique index.
+ * The row exists by then, so running the same upsert again just updates it.
+ */
+async function upsertCardState(args: Parameters<typeof db.engagementCardState.upsert>[0]): Promise<void> {
+  try {
+    await db.engagementCardState.upsert(args);
+  } catch (error) {
+    if (typeof error !== "object" || error === null || (error as { code?: string }).code !== "P2002") throw error;
+    await db.engagementCardState.upsert(args);
+  }
+}
+
+/**
  * Records what the member did with a card (§3.5). One row per (member, key):
  * - shown: onboarding/launch only — counts a showing for the spaced schedule;
  * - dismissed: never pops up again (onboarding: waits for its next showing);
@@ -532,7 +546,7 @@ export async function recordEngagementCardAction(userId: string, cardKey: string
   if (action === "shown") {
     if (!isRepeatingKey(cardKey)) return;
     const now = new Date();
-    await db.engagementCardState.upsert({
+    await upsertCardState({
       where,
       create: { userId, cardKey, outcome: EngagementCardOutcome.dismissed, showCount: 1, lastShownAt: now },
       update: { showCount: { increment: 1 }, lastShownAt: now },
@@ -541,12 +555,12 @@ export async function recordEngagementCardAction(userId: string, cardKey: string
   }
   if (action === "acted" || action === "opted_out") {
     const outcome = action === "acted" ? EngagementCardOutcome.acted : EngagementCardOutcome.opted_out;
-    await db.engagementCardState.upsert({ where, create: { userId, cardKey, outcome }, update: { outcome } });
+    await upsertCardState({ where, create: { userId, cardKey, outcome }, update: { outcome } });
     return;
   }
   const hiddenFromList = action === "hidden";
   // update never touches outcome, so a dismissal can't downgrade acted/opted_out.
-  await db.engagementCardState.upsert({
+  await upsertCardState({
     where,
     create: { userId, cardKey, outcome: EngagementCardOutcome.dismissed, hiddenFromList },
     update: hiddenFromList ? { hiddenFromList: true } : {},

@@ -23,6 +23,12 @@ describe("parseEnumList", () => {
   test("[AC:abba4bb3:ac_7] a mix keeps only the known values, deduped", () => {
     assert.deepEqual(parseEnumList("music, bogus ,music,law", INTERESTS), ["music", "law"]);
   });
+
+  test("error case: repeated, empty and padded values apply each known value once", () => {
+    assert.deepEqual(parseEnumList("mentoring,,mentoring, mentoring ,", OPEN_TO), ["mentoring"]);
+    assert.deepEqual(parseEnumList(",,,", OPEN_TO), []);
+    assert.deepEqual(parseEnumList(" , law ,LAW,", INTERESTS), ["law"]);
+  });
 });
 
 describe("pickDefaultForum", () => {

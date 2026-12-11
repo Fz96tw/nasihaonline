@@ -181,7 +181,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.equal(earlyCard?.priority, 3);
   });
 
-  it("[AC:a10d4d96:ac_5] review-call cards skip closed and invite-only items, the member's own, and ones they've volunteered for", async () => {
+  it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:a10d4d96:ac_5] review-call cards skip closed and invite-only items, the member's own, and ones they've volunteered for", async () => {
     const submitter = await member("rc5-submitter", {}, { careerStage: "student" });
     const viewer = await member("rc5-viewer", {}, { careerStage: "expert", interestAreas: ["fishing"] });
     const open = await reviewCall(submitter.id);
@@ -222,7 +222,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
 
   // --- 1.3 Directory ----------------------------------------------------------
 
-  it("[AC:abba4bb3:ac_6] the Directory list never includes members who opted out of it", async () => {
+  it("[INV:directory-opt-out-respected] [AC:abba4bb3:ac_6] the Directory list never includes members who opted out of it", async () => {
     const listed = await member("dir-listed", {}, { openTo: ["mentoring"], interestAreas: ["fishing"] });
     const unlisted = await member("dir-unlisted", {}, { openTo: ["mentoring"], interestAreas: ["fishing"], listInDirectory: false });
     const ids = (await members.getDirectoryMembers()).map((m) => m.id);
@@ -270,7 +270,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.ok(ids(all.items).includes(help.id));
   });
 
-  it("[AC:1c958414:ac_6] Need help threads reach members who only follow their own communities", async () => {
+  it("[INV:need-help-visible-to-all] [AC:1c958414:ac_6] Need help threads reach members who only follow their own communities", async () => {
     const author = await member("comm-author");
     const viewer = await member("comm-viewer", {}, { followsAllCommunities: false });
     const help = await needHelpThread(author.id, `Knots? ${suffix}`);
@@ -289,7 +289,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     }
   });
 
-  it("[AC:1c958414:ac_7] a matching member gets the help card for a new Need help thread; its author never does", async () => {
+  it("[INV:no-prompts-about-own-content] [AC:1c958414:ac_7] a matching member gets the help card for a new Need help thread; its author never does", async () => {
     const author = await member("help-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("help-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const unrelated = await member("help-unrelated", {}, { careerStage: "student", interestAreas: ["law"] });
@@ -304,7 +304,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
 
   // --- 1.5 People to meet ----------------------------------------------------
 
-  it("[AC:8c6ee936:ac_1] [AC:8c6ee936:ac_4] a student sees 'Possible mentors in {interest}' naming listed mentors, never unlisted ones or themself", async () => {
+  it("[INV:directory-opt-out-respected] [AC:8c6ee936:ac_1] [AC:8c6ee936:ac_4] a student sees 'Possible mentors in {interest}' naming listed mentors, never unlisted ones or themself", async () => {
     const viewer = await member("ptm-student", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking"], openTo: ["mentoring"] });
     const mentor = await member("ptm-mentor", {}, { interestAreas: ["camping_hiking"], openTo: ["mentoring"] });
     const hidden = await member("ptm-hidden", {}, { interestAreas: ["camping_hiking"], openTo: ["mentoring"], listInDirectory: false });
@@ -419,11 +419,132 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.notEqual(data.popupCard?.key, "onboarding:profile");
   });
 
-  it("[AC:a10d4d96:ac_7] recording an outcome only ever touches the given member's own row", async () => {
+  it("[INV:engagement-state-own-row] [AC:a10d4d96:ac_7] recording an outcome only ever touches the given member's own row", async () => {
     const a = await member("owner-a");
     const b = await member("owner-b");
     await cards.recordEngagementCardAction(a.id, "next-event:x:y", "dismissed");
     assert.equal(await db.engagementCardState.count({ where: { userId: b.id } }), 0);
     assert.equal(await db.engagementCardState.count({ where: { userId: a.id, cardKey: "next-event:x:y" } }), 1);
+  });
+
+  // --- Error cases (suggested 2026-12-11, pending acceptance) ------------------
+
+  it("[INV:content-visibility-everywhere] error case: a card disappears once its thread is removed or its meeting cancelled", async () => {
+    const author = await member("gone-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const helper = await member("gone-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const thread = await needHelpThread(author.id, `Lost lure ${suffix}`);
+    const threadKey = `help-thread:${thread.id}`;
+    const meeting = await db.meetingRequest.create({
+      data: {
+        senderId: author.id,
+        recipientId: helper.id,
+        topic: "Rods",
+        proposedTimes: [new Date(Date.now() + 2 * DAY)],
+        messages: { create: { senderId: author.id, action: "created", body: "hi" } },
+      },
+    });
+    let keys = await keysFor(helper);
+    assert.ok(keys.includes(threadKey), keys.join(", "));
+    assert.ok(keys.some((key) => key.startsWith(`meeting-request:${meeting.id}:`)), keys.join(", "));
+
+    await db.forumThread.update({ where: { id: thread.id }, data: { removed: true } });
+    await db.meetingRequest.update({ where: { id: meeting.id }, data: { status: "cancelled" } });
+    keys = await keysFor(helper);
+    assert.ok(!keys.includes(threadKey), keys.join(", "));
+    assert.ok(!keys.some((key) => key.startsWith(`meeting-request:${meeting.id}:`)), keys.join(", "));
+  });
+
+  it("[INV:engagement-state-own-row] error case: an outcome for an item that no longer exists is accepted and brings no card back", async () => {
+    const viewer = await member("gone-outcome");
+    const key = `help-thread:gone_${suffix}`;
+    for (const action of ["dismissed", "acted", "hidden"] as const) {
+      await cards.recordEngagementCardAction(viewer.id, key, action);
+    }
+    assert.ok(!(await keysFor(viewer)).includes(key));
+  });
+
+  it("[INV:engagement-state-own-row] error case: the same outcome posted twice at once (retry, two tabs) keeps one row and doesn't fail", async () => {
+    const viewer = await member("twice");
+    for (const action of ["dismissed", "acted", "shown"] as const) {
+      const key = action === "shown" ? "onboarding:interests" : `next-event:twice-${action}:${suffix}`;
+      await Promise.all([
+        cards.recordEngagementCardAction(viewer.id, key, action),
+        cards.recordEngagementCardAction(viewer.id, key, action),
+      ]);
+      assert.equal(await db.engagementCardState.count({ where: { userId: viewer.id, cardKey: key } }), 1, `${action}: one row`);
+    }
+  });
+
+  it("error case: a Need help post naming a category that doesn't exist is refused and creates no thread", async () => {
+    const author = await member("bad-category");
+    const title = `Bad category ${suffix}`;
+    await assert.rejects(
+      forums.createForumThread(needHelpForumId, author.id, {
+        title,
+        body: "Help?",
+        deidentificationConfirmed: false,
+        visibility: "community",
+        invitedUserIds: [],
+        categoryIds: [`no-such-category-${suffix}`],
+      }),
+    );
+    assert.equal(await db.forumThread.count({ where: { title } }), 0);
+  });
+
+  it("[INV:content-visibility-everywhere] error case: a removed Need help thread leaves Help wanted, the feed and everyone's help cards", async () => {
+    const author = await member("removed-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const helper = await member("removed-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const thread = await needHelpThread(author.id, `Removed request ${suffix}`);
+    const inFeed = async (helpOnly: boolean) =>
+      (await feed.getFeedPage({ cursor: null, ...(helpOnly ? { types: ["forum_thread" as const], helpOnly: true } : {}), viewerId: helper.id, pageSize: 50 })).items.some(
+        (item) => item.id === thread.id,
+      );
+    assert.ok(await inFeed(true));
+    assert.ok(await inFeed(false));
+    assert.ok((await keysFor(helper)).includes(`help-thread:${thread.id}`));
+
+    await db.forumThread.update({ where: { id: thread.id }, data: { removed: true } });
+    assert.ok(!(await inFeed(true)));
+    assert.ok(!(await inFeed(false)));
+    assert.ok(!(await keysFor(helper)).includes(`help-thread:${thread.id}`));
+  });
+
+  it("[INV:directory-opt-out-respected] error case: with nobody listed to name there's no People to meet card, never an empty one", async () => {
+    const viewer = await member("ptm-nobody", {}, { ...completeProfile, careerStage: "student", interestAreas: ["philosophy"] });
+    // Same filters as the card: listed, active-tier, not suspended, open to mentoring, sharing the interest.
+    const candidates = await db.profile.count({
+      where: {
+        userId: { not: viewer.id },
+        listInDirectory: true,
+        user: { tier: { in: ["active", "associate", "student"] }, suspended: false },
+        openTo: { has: "mentoring" },
+        interestAreas: { has: "philosophy" },
+      },
+    });
+    const people = (await cards.getYourNasiha(viewer, null)).listCards.find((card) => card.key.startsWith("people:"));
+    if (candidates === 0) {
+      assert.equal(people, undefined);
+    } else {
+      assert.ok(people && people.lines.join("").trim().length > 0, "a People to meet card must name someone");
+    }
+    // Someone who isn't open to mentoring doesn't count either.
+    await member("ptm-nobody-peer", {}, { interestAreas: ["philosophy"], openTo: [] });
+    const again = (await cards.getYourNasiha(viewer, null)).listCards.find((card) => card.key.startsWith("people:"));
+    assert.equal(again === undefined, candidates === 0);
+  });
+
+  it("[INV:directory-opt-out-respected] error case: a member who leaves the Directory or is suspended is no longer named on the next load", async () => {
+    const viewer = await member("ptm-later", {}, { ...completeProfile, careerStage: "student", interestAreas: ["photography"] });
+    const leaver = await member("ptm-leaver", {}, { interestAreas: ["photography"], openTo: ["mentoring"] });
+    const suspended = await member("ptm-suspended", {}, { interestAreas: ["photography"], openTo: ["mentoring"] });
+    const named = async () => (await cards.getYourNasiha(viewer, null)).listCards.find((card) => card.key.startsWith("people:"))?.lines.join(" ") ?? "";
+    let line = await named();
+    assert.ok(line.includes(leaver.name!) && line.includes(suspended.name!), line);
+
+    await db.profile.update({ where: { userId: leaver.id }, data: { listInDirectory: false } });
+    await db.user.update({ where: { id: suspended.id }, data: { suspended: true } });
+    line = await named();
+    assert.ok(!line.includes(leaver.name!), line);
+    assert.ok(!line.includes(suspended.name!), line);
   });
 });
