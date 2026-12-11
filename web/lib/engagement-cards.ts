@@ -204,3 +204,24 @@ export function helpChoices(mode: HelpMode, interestAreas: string[]): HelpChoice
 export function primaryHelpMode(careerStage: string | null | undefined): HelpMode {
   return careerStage === "expert" ? "can" : "need";
 }
+
+/** What the What's New page needs from the card engine. */
+export type YourNasihaCardsResult = { listCards: EngagementCard[]; popupCard: EngagementCard | null };
+
+/**
+ * Runs the card load, or returns no cards if it throws. Your Nasiha is an
+ * extra on top of the feed: a failing card query (or visit stamp) must never
+ * take What's New down with it, so the error is logged and the member just
+ * sees no tile and an empty list.
+ */
+export async function loadCardsOrNone(
+  load: () => Promise<YourNasihaCardsResult>,
+  log: (message: string, error: unknown) => void = console.error,
+): Promise<YourNasihaCardsResult> {
+  try {
+    return await load();
+  } catch (error) {
+    log("[your-nasiha] loading cards failed; showing none", error);
+    return { listCards: [], popupCard: null };
+  }
+}

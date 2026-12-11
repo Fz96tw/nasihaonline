@@ -6,6 +6,7 @@ import {
   cardKeyType,
   helpChoices,
   isOnboardingDue,
+  loadCardsOrNone,
   parseDailyCount,
   primaryHelpMode,
   selectListCards,
@@ -171,5 +172,26 @@ describe("helpers", () => {
     const [mentor] = helpChoices("need", ["music", "law"]);
     assert.equal(mentor.href, "/members?openTo=mentoring&interest=music%2Claw");
     assert.ok(helpChoices("need", []).some((choice) => choice.href === "/post/new?forum=need-help"));
+  });
+});
+
+describe("loadCardsOrNone", () => {
+  test("[AC:130282a9:ac_8] a failing card load yields no cards instead of throwing", async () => {
+    const logged: unknown[] = [];
+    const result = await loadCardsOrNone(
+      async () => {
+        throw new Error("db down");
+      },
+      (_message, error) => logged.push(error),
+    );
+    assert.deepEqual(result, { listCards: [], popupCard: null });
+    assert.equal(logged.length, 1);
+  });
+
+  test("passes a successful load through unchanged", async () => {
+    const cards = [card({ key: "next-event:a:b" })];
+    const result = await loadCardsOrNone(async () => ({ listCards: cards, popupCard: cards[0] }));
+    assert.equal(result.popupCard?.key, "next-event:a:b");
+    assert.equal(result.listCards.length, 1);
   });
 });
