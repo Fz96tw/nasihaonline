@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { LayoutDashboard, Sparkles, X } from "lucide-react";
+import { PageDim } from "@/components/ui/page-dim";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 import { trackYourNasiha } from "@/lib/analytics";
@@ -177,11 +178,14 @@ export function YourNasihaListButton() {
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger asChild>{trigger}</PopoverTrigger>
+      {/* Dims the page behind the open list, like the tile's scrim and the phone bottom sheet. */}
+      <PageDim show={open} />
       <PopoverContent
         align="end"
         collisionPadding={12}
         // Never taller than the space below the button; the whole list scrolls.
-        className="max-h-[min(640px,var(--radix-popover-content-available-height))] w-[360px] overflow-y-auto rounded-[10px] p-4"
+        // z-[60]: above the PageDim scrim (z-50).
+        className="z-[60] max-h-[min(640px,var(--radix-popover-content-available-height))] w-[360px] overflow-y-auto rounded-[10px] p-4"
         data-no-swipe
       >
         <p className="mb-3 text-sm font-semibold">Your Nasiha</p>

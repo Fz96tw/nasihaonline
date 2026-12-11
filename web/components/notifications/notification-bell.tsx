@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Bell } from "lucide-react";
+import { PageDim } from "@/components/ui/page-dim";
 import { Button } from "@/components/ui/button";
 import {
   DropdownMenu,
@@ -63,6 +64,7 @@ export function NotificationBell() {
   const router = useRouter();
   const [items, setItems] = useState<NotificationListItem[]>([]);
   const [unreadCount, setUnreadCount] = useState(0);
+  const [menuOpen, setMenuOpen] = useState(false);
   // setInterval fires on schedule regardless of whether the previous
   // refresh() resolved. Without cancelling the stale request first, a slow
   // response lets ticks pile up as separate in-flight fetches, which can
@@ -129,7 +131,16 @@ export function NotificationBell() {
   }
 
   return (
-    <DropdownMenu onOpenChange={(open) => open && refresh()}>
+    <>
+    {/* Dims the page while the notifications menu is open. */}
+    <PageDim show={menuOpen} />
+    <DropdownMenu
+      open={menuOpen}
+      onOpenChange={(open) => {
+        setMenuOpen(open);
+        if (open) refresh();
+      }}
+    >
       <DropdownMenuTrigger asChild>
         <Button variant="ghost" size="icon" className="relative h-9 w-9 lg:h-10 lg:w-10" aria-label="Notifications">
           <Bell className="h-4 w-4 lg:h-[18px] lg:w-[18px]" />
@@ -144,7 +155,7 @@ export function NotificationBell() {
           ) : null}
         </Button>
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-80">
+      <DropdownMenuContent align="end" className="z-[60] w-80">
         <div className="flex items-center justify-between gap-2 px-2 py-1.5">
           <DropdownMenuLabel className="p-0">Notifications</DropdownMenuLabel>
           <div className="flex items-center gap-2">
@@ -197,5 +208,6 @@ export function NotificationBell() {
         )}
       </DropdownMenuContent>
     </DropdownMenu>
+    </>
   );
 }
