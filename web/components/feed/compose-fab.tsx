@@ -62,14 +62,22 @@ export function ComposeFab() {
   }, [open]);
 
   return (
-    <div ref={rootRef} className="fixed bottom-5 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-8 sm:right-8">
-      <ul className="flex flex-col items-end gap-2" aria-hidden={!open}>
+    // pointer-events-none on the wrapper and list: their boxes span the whole
+    // (invisible, when closed) menu column above the button, which would
+    // otherwise swallow taps on whatever is under it, e.g. the right-hand
+    // What's New filter pills on a short phone screen. Only the button and,
+    // while open, the menu items take taps.
+    <div
+      ref={rootRef}
+      className="pointer-events-none fixed bottom-5 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-8 sm:right-8"
+    >
+      <ul className="pointer-events-none flex flex-col items-end gap-2" aria-hidden={!open}>
         {actions.map((action, index) => (
           <li
             key={action.label}
             className={cn(
               "transition-all duration-200 ease-out motion-reduce:transition-none",
-              open ? "translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
+              open ? "pointer-events-auto translate-y-0 opacity-100" : "pointer-events-none translate-y-3 opacity-0",
             )}
             style={{ transitionDelay: open ? `${(actions.length - 1 - index) * 40}ms` : "0ms" }}
           >
@@ -103,7 +111,7 @@ export function ComposeFab() {
         aria-label={open ? "Close compose menu" : "Compose"}
         className={cn(
           FROSTED,
-          "relative flex h-14 w-14 items-center justify-center rounded-full text-primary transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
+          "pointer-events-auto relative flex h-14 w-14 items-center justify-center rounded-full text-primary transition-transform hover:scale-105 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring motion-reduce:transition-none",
         )}
       >
         {!open && (
