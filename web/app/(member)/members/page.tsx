@@ -9,13 +9,7 @@ import { DirectoryView } from "@/components/members/directory-view";
 import { ParallaxHeroImage } from "@/components/home/parallax-hero-image";
 import { DirectoryLinkFilters } from "@/components/members/directory-link-filters";
 import { InterestArea, OpenToTag } from "@/lib/generated/prisma/enums";
-
-/** Comma-separated enum values from a query param, keeping only valid ones. */
-function parseEnumList<T extends string>(value: string | undefined, allowed: Record<string, T>): T[] {
-  if (!value) return [];
-  const valid = new Set<string>(Object.values(allowed));
-  return Array.from(new Set(value.split(",").map((part) => part.trim()))).filter((part): part is T => valid.has(part));
-}
+import { parseEnumList } from "@/lib/query-params";
 
 export const metadata: Metadata = {
   title: "Member Directory",
@@ -35,8 +29,8 @@ export default async function MembersPage({ searchParams }: { searchParams: { pa
   // ?openTo= and ?interest= pre-apply Directory filters (§4.19's Need help? /
   // Can help? links). Only when one is present, so a plain /members visit keeps
   // whatever filters the member last had.
-  const linkOpenTo = parseEnumList(searchParams.openTo, OpenToTag);
-  const linkInterests = parseEnumList(searchParams.interest, InterestArea);
+  const linkOpenTo = parseEnumList(searchParams.openTo, Object.values(OpenToTag));
+  const linkInterests = parseEnumList(searchParams.interest, Object.values(InterestArea));
   const hasLinkFilters = linkOpenTo.length > 0 || linkInterests.length > 0;
 
   return (

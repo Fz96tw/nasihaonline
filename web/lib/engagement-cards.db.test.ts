@@ -84,7 +84,7 @@ describe("Your Nasiha cards (DB-backed)", { skip }, () => {
     ).id;
   });
 
-  it("a Need help post requires a category and can't be invite-only", async () => {
+  it("[AC:1c958414:ac_3] a Need help post requires a category and can't be invite-only", async () => {
     const base = { title: "Help", body: "Please", deidentificationConfirmed: false, visibility: "community" as const, invitedUserIds: [] };
     await assert.rejects(forums.createForumThread(needHelpForumId, asker.id, { ...base, categoryIds: [] }), /at least one field/i);
     await assert.rejects(
@@ -98,7 +98,7 @@ describe("Your Nasiha cards (DB-backed)", { skip }, () => {
     );
   });
 
-  it("builds a waiting meeting-request card and a matching help card, and pops up the meeting request", async () => {
+  it("[AC:a10d4d96:ac_2] [AC:1c958414:ac_7] builds a waiting meeting-request card and a matching help card, and pops up the meeting request", async () => {
     await forums.createForumThread(needHelpForumId, asker.id, {
       title: "Which metronome app?",
       body: "Looking for advice",
@@ -128,7 +128,7 @@ describe("Your Nasiha cards (DB-backed)", { skip }, () => {
     assert.equal(help?.popup, false);
   });
 
-  it("dismissing keeps the card listed but stops the pop-up; acted is not downgraded", async () => {
+  it("[AC:a10d4d96:ac_3] [AC:130282a9:ac_7] [AC:abba4bb3:ac_4] dismissing keeps the card listed but stops the pop-up; acted is not downgraded", async () => {
     const before = await cards.getYourNasiha(helper, new Date(Date.now() - 60 * 60 * 1000));
     const meetingKey = before.popupCard!.key;
     await cards.recordEngagementCardAction(helper.id, meetingKey, "dismissed");
@@ -146,7 +146,7 @@ describe("Your Nasiha cards (DB-backed)", { skip }, () => {
     assert.ok(!hidden.listCards.some((card) => card.key === meetingKey));
   });
 
-  it("counts onboarding showings and honours Don't remind me", async () => {
+  it("[AC:deced157:ac_3] [AC:deced157:ac_5] counts onboarding showings and honours Don't remind me", async () => {
     await cards.recordEngagementCardAction(asker.id, "onboarding:interests", "shown");
     await cards.recordEngagementCardAction(asker.id, "onboarding:interests", "shown");
     let row = await db.engagementCardState.findUnique({ where: { userId_cardKey: { userId: asker.id, cardKey: "onboarding:interests" } } });
@@ -166,7 +166,7 @@ describe("Your Nasiha cards (DB-backed)", { skip }, () => {
     assert.equal(row?.outcome, "opted_out");
   });
 
-  it("stamps the What's New visit at most every 30 minutes", async () => {
+  it("[AC:a10d4d96:ac_6] stamps the What's New visit at most every 30 minutes", async () => {
     const fresh = (await db.user.findUniqueOrThrow({ where: { id: helper.id } })) as Member;
     assert.equal(await cards.recordWhatsNewVisit(fresh), null);
     const stamped = (await db.user.findUniqueOrThrow({ where: { id: helper.id } })) as Member;

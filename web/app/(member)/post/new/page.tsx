@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { pickDefaultForum } from "@/lib/query-params";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getForumCategories } from "@/lib/forums-server";
@@ -37,11 +38,7 @@ export default async function NewPostPage({ searchParams }: { searchParams: { fo
   // community" links ?forum=need-help, §4.13) — only among forums the member
   // can reach. Otherwise: General (everyone), else the first community-less
   // forum, else whatever the member can reach.
-  const defaultForum =
-    (searchParams.forum ? forums.find((forum) => forum.slug === searchParams.forum) : undefined) ??
-    forums.find((forum) => forum.slug === "general") ??
-    forums.find((forum) => forum.communityId === null) ??
-    forums[0];
+  const defaultForum = pickDefaultForum(forums, searchParams.forum);
   if (!defaultForum) redirect("/whats-new");
 
   return (

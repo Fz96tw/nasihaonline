@@ -18,6 +18,7 @@ import {
 import { YourNasihaProvider } from "@/components/your-nasiha/your-nasiha-provider";
 import { YourNasihaListButton } from "@/components/your-nasiha/your-nasiha-list";
 import { YourNasihaCards } from "@/components/your-nasiha/your-nasiha-cards";
+import { yourNasihaTileAllowed } from "@/lib/engagement-cards";
 import { FeedList } from "@/components/feed/feed-list";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
@@ -253,7 +254,7 @@ export default async function WhatsNewPage({
           never delays the feed. The pop-up tile only on the plain browse view. */}
       {!q && (
         <Suspense fallback={null}>
-          <YourNasihaCards user={user} showTile={!activeType} />
+          <YourNasihaCards user={user} showTile={yourNasihaTileAllowed(q, activeType)} />
         </Suspense>
       )}
     </main>

@@ -164,6 +164,40 @@ export function localDateStamp(now: Date): string {
   return `${y}-${m}-${d}`;
 }
 
+/**
+ * The per-device limits (one tile per visit, at most TILE_DAILY_CAP a day by
+ * local date): whether a tile may show now and, if so, the cookie value that
+ * records it.
+ */
+export function claimTileSlotDecision(
+  alreadyShownThisVisit: boolean,
+  dailyCookie: string | null | undefined,
+  today: string,
+): { show: false } | { show: true; cookieValue: string } {
+  if (alreadyShownThisVisit) return { show: false };
+  const shownToday = parseDailyCount(dailyCookie, today);
+  if (shownToday >= TILE_DAILY_CAP) return { show: false };
+  return { show: true, cookieValue: `${today}:${shownToday + 1}` };
+}
+
+/** The tile pops up only on What's New's plain browse view: no search, no type filter. */
+export function yourNasihaTileAllowed(query: string | null | undefined, typeFilter: string | null | undefined): boolean {
+  return !query && !typeFilter;
+}
+
+/** A swipe past this share of the tile's width/height, or a fast flick, dismisses it. */
+export const SWIPE_DISTANCE_RATIO = 0.3;
+/** px per ms. */
+export const SWIPE_FLICK_SPEED = 0.6;
+
+/** What a finished touch drag on the tile does: fly off and dismiss, or spring back. Works in any direction. */
+export function swipeOutcome(drag: { dx: number; dy: number; width: number; height: number; elapsedMs: number }): "dismiss" | "spring-back" {
+  const { dx, dy, width, height } = drag;
+  const speed = Math.hypot(dx, dy) / Math.max(1, drag.elapsedMs);
+  const farEnough = Math.abs(dx) > width * SWIPE_DISTANCE_RATIO || Math.abs(dy) > height * SWIPE_DISTANCE_RATIO;
+  return farEnough || speed > SWIPE_FLICK_SPEED ? "dismiss" : "spring-back";
+}
+
 /** How many tiles the cookie says were shown today (0 when the cookie is from another day or malformed). */
 export function parseDailyCount(cookieValue: string | undefined | null, today: string): number {
   if (!cookieValue) return 0;

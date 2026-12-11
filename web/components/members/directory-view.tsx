@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { matchesDirectoryFilters } from "@/lib/directory-match";
 import { useQuery } from "@tanstack/react-query";
 import { X } from "lucide-react";
 import { DirectoryGrid } from "@/components/members/directory-grid";
@@ -134,15 +135,7 @@ export function DirectoryView({
     for (const id of paneIds) {
       result[id] = paneMembers[id].filter((member) => {
         if (id !== ALL_PANE && !matchesSearch(member, debouncedSearch)) return false;
-        if (tier !== "all" && member.tier !== tier) return false;
-        if (skillIds.length > 0 && !member.skills.some((skill) => skillIds.includes(skill.id))) return false;
-        if (
-          interestAreas.length > 0 &&
-          !member.interestAreas.some((area) => interestAreas.includes(area))
-        )
-          return false;
-        if (openTo.length > 0 && !member.openTo.some((tag) => openTo.includes(tag))) return false;
-        return true;
+        return matchesDirectoryFilters(member, { tier, skillIds, interestAreas, openTo });
       });
     }
     return result;

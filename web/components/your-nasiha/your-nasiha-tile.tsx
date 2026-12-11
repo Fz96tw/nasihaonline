@@ -7,12 +7,12 @@ import { X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { trackYourNasiha } from "@/lib/analytics";
 import {
-  TILE_DAILY_CAP,
   TILE_DAILY_COOKIE,
   TILE_VISIT_STORAGE_KEY,
   cardKeyType,
+  claimTileSlotDecision,
   localDateStamp,
-  parseDailyCount,
+  swipeOutcome,
   type EngagementCard,
 } from "@/lib/engagement-cards";
 import { postCardAction } from "@/components/your-nasiha/card-actions";
@@ -23,9 +23,6 @@ import { cn } from "@/lib/utils";
 
 /** The tile floats in this long after the page loads, so the feed paints first. */
 const APPEAR_DELAY_MS = 1000;
-/** A swipe past this share of the tile's width/height, or a fast flick, dismisses it. */
-const SWIPE_DISTANCE_RATIO = 0.3;
-const SWIPE_FLICK_SPEED = 0.6; // px per ms
 /** Movement before a touch counts as a drag rather than a tap. */
 const DRAG_SLOP_PX = 8;
 
@@ -42,12 +39,14 @@ function readCookie(name: string): string | null {
  */
 function claimTileSlot(): boolean {
   try {
-    if (sessionStorage.getItem(TILE_VISIT_STORAGE_KEY)) return false;
-    const today = localDateStamp(new Date());
-    const shownToday = parseDailyCount(readCookie(TILE_DAILY_COOKIE), today);
-    if (shownToday >= TILE_DAILY_CAP) return false;
+    const decision = claimTileSlotDecision(
+      !!sessionStorage.getItem(TILE_VISIT_STORAGE_KEY),
+      readCookie(TILE_DAILY_COOKIE),
+      localDateStamp(new Date()),
+    );
+    if (!decision.show) return false;
     sessionStorage.setItem(TILE_VISIT_STORAGE_KEY, "1");
-    document.cookie = `${TILE_DAILY_COOKIE}=${today}:${shownToday + 1}; path=/; max-age=${2 * 24 * 60 * 60}; samesite=lax`;
+    document.cookie = `${TILE_DAILY_COOKIE}=${decision.cookieValue}; path=/; max-age=${2 * 24 * 60 * 60}; samesite=lax`;
     return true;
   } catch {
     // Storage blocked (private mode etc.): fail closed rather than pop up on every visit.
@@ -156,10 +155,8 @@ export function YourNasihaTile({ card, moreCount }: { card: EngagementCard; more
     const rect = dragRef.current?.getBoundingClientRect();
     const width = rect?.width ?? 1;
     const height = rect?.height ?? 1;
-    const elapsed = Math.max(1, performance.now() - state.t);
-    const speed = Math.hypot(dx, dy) / elapsed;
-    const farEnough = Math.abs(dx) > width * SWIPE_DISTANCE_RATIO || Math.abs(dy) > height * SWIPE_DISTANCE_RATIO;
-    if (event.type === "pointerup" && (farEnough || speed > SWIPE_FLICK_SPEED)) {
+    const outcome = swipeOutcome({ dx, dy, width, height, elapsedMs: performance.now() - state.t });
+    if (event.type === "pointerup" && outcome === "dismiss") {
       // Fly off the way it was going, then close.
       const scale = 1.5 * Math.max(window.innerWidth, window.innerHeight) / Math.max(1, Math.hypot(dx, dy));
       setOffset({ x: dx * scale, y: dy * scale, animate: true, flying: true });
