@@ -168,11 +168,12 @@ model User {
 
   gameRuns GameRun[]
 
-  // Your Nasiha tiles (§4.19) — per-card dismiss/acted state, and the last
-  // What's New visit (bumped at most every 30 minutes) that "new since your
-  // last visit" cards (review calls, Need help threads) are measured against.
-  engagementCardStates EngagementCardState[]
-  lastWhatsNewVisitAt  DateTime?
+  // Spotlight (§4.19) — per-card seen/acted state, and the deck's pacing:
+  // when the last deck showed (at most one per local day, on any device) and
+  // how many decks in a row were closed without tapping anything (backoff).
+  engagementCardStates   EngagementCardState[]
+  spotlightShownAt       DateTime?
+  spotlightIgnoredStreak Int                   @default(0)
 
   @@map("users")
 }
@@ -404,8 +405,8 @@ model SiteSettings {
   // members' AI-assistant connections. Off = every /mcp call is refused at
   // once (OAuth grants stay in place). Ships off; turned on at launch.
   mcpEnabled                          Boolean         @default(false)
-  // Your Nasiha (§4.19) — when the Need help / Can help buttons were switched
-  // on. The launch tile runs for 60 days from here; null = no launch tile.
+  // Spotlight (§4.19) — when the Need help / Can help buttons were launched.
+  // The launch card runs for 60 days from here; null = no launch card.
   helpButtonsLaunchedAt               DateTime?
   updatedAt                           DateTime        @updatedAt
 
@@ -3397,27 +3398,27 @@ model McpCallLog {
 
 enum EngagementCardOutcome {
   dismissed
-  // Onboarding/launch tiles' "Don't remind me".
+  // Onboarding/launch cards' "Don't remind me".
   opted_out
   acted
 }
 
-// One row per (member, cardKey) once a Your Nasiha card has been shown
-// (onboarding tiles), dismissed, opted out of or acted on. Kept in the DB, not
-// a cookie, so a tile dismissed on the phone doesn't pop up on the laptop.
-// cardKey embeds the item's id (e.g. "meeting-request:{id}"), so a new item of
-// the same kind gets a fresh key and can pop up once.
+// One row per (member, cardKey) once a Spotlight card has been seen in a deck,
+// shown (onboarding cards), opted out of or acted on. Kept in the DB, not a
+// cookie, so a card seen on the phone doesn't come back on the laptop.
+// cardKey embeds the newest item's id or the ISO week (e.g. "help:{id}",
+// "people:2026-W50"), so new content gets a fresh key and a new card.
 model EngagementCardState {
-  id             String                @id @default(cuid())
-  userId         String
-  user           User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
-  cardKey        String
-  outcome        EngagementCardOutcome
-  hiddenFromList Boolean               @default(false)
-  // Onboarding schedule only: how many times the tile has popped up, and when.
-  showCount      Int                   @default(0)
-  lastShownAt    DateTime?
-  updatedAt      DateTime              @updatedAt
+  id          String                @id @default(cuid())
+  userId      String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cardKey     String
+  // dismissed = a Spotlight card was seen (or an onboarding card shown).
+  outcome     EngagementCardOutcome
+  // Onboarding schedule only: how many decks the card has been in, and when.
+  showCount   Int                   @default(0)
+  lastShownAt DateTime?
+  updatedAt   DateTime              @updatedAt
 
   @@unique([userId, cardKey])
   @@index([userId])

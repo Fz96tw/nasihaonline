@@ -5,11 +5,14 @@ import Link from "next/link";
 import { BookPlus, CalendarPlus, ClipboardCheck, HandHeart, HandHelping, MessageSquarePlus, PenLine, Plus, Send } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { cn } from "@/lib/utils";
-import type { HelpMode } from "@/lib/engagement-cards";
-import { useYourNasiha } from "@/components/your-nasiha/your-nasiha-provider";
+import type { HelpMode } from "@/lib/help-choices";
+import { LAUNCH_CARD_KEY } from "@/lib/spotlight";
+import { trackSpotlight } from "@/lib/analytics";
+import { HelpChoicesDialog } from "@/components/help/help-choices";
+import { postCardAction } from "@/components/spotlight/card-actions";
 
-// Get help / Offer help (§4.19) open the same Need help? / Can help? choices
-// as the Your Nasiha list, so they carry a mode instead of an href.
+// Get help / Offer help (§4.19) open the Need help? / Can help? choices in a
+// dialog, so they carry a mode instead of an href.
 const ACTIONS: ({ label: string; icon: LucideIcon } & ({ href: string } | { help: HelpMode }))[] = [
   { label: "Get help", help: "need", icon: HandHelping },
   { label: "Offer help", help: "can", icon: HandHeart },
@@ -34,11 +37,20 @@ const actionClasses = cn(
  * post/create actions so a member who wants to write a post can pick
  * an audience and category up front (/post/new).
  */
-export function ComposeFab() {
+export function ComposeFab({ help }: { help?: { interestAreas: string[]; careerStage: string | null } } = {}) {
   const [open, setOpen] = useState(false);
-  const yourNasiha = useYourNasiha();
-  // Get help / Offer help need the Your Nasiha provider (What's New).
-  const actions = yourNasiha ? ACTIONS : ACTIONS.filter((action) => "href" in action);
+  const [helpMode, setHelpMode] = useState<HelpMode | null>(null);
+  // Get help / Offer help need the member's interests (passed by What's New).
+  const actions = help ? ACTIONS : ACTIONS.filter((action) => "href" in action);
+
+  function openHelp(mode: HelpMode) {
+    setOpen(false);
+    setHelpMode(mode);
+    trackSpotlight(mode === "need" ? "need-help" : "can-help", { careerStage: help?.careerStage, source: "compose" });
+    // Clicking either ends the Spotlight launch card (the server ignores this
+    // outside the launch window).
+    postCardAction(LAUNCH_CARD_KEY, "acted");
+  }
   const rootRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -61,12 +73,13 @@ export function ComposeFab() {
     };
   }, [open]);
 
+  // pointer-events-none on the wrapper and list: their boxes span the whole
+  // (invisible, when closed) menu column above the button, which would
+  // otherwise swallow taps on whatever is under it, e.g. the right-hand
+  // What's New filter pills on a short phone screen. Only the button and,
+  // while open, the menu items take taps.
   return (
-    // pointer-events-none on the wrapper and list: their boxes span the whole
-    // (invisible, when closed) menu column above the button, which would
-    // otherwise swallow taps on whatever is under it, e.g. the right-hand
-    // What's New filter pills on a short phone screen. Only the button and,
-    // while open, the menu items take taps.
+    <>
     <div
       ref={rootRef}
       className="pointer-events-none fixed bottom-5 right-4 z-40 flex flex-col items-end gap-3 sm:bottom-8 sm:right-8"
@@ -91,10 +104,7 @@ export function ComposeFab() {
                 type="button"
                 tabIndex={open ? 0 : -1}
                 className={actionClasses}
-                onClick={() => {
-                  setOpen(false);
-                  yourNasiha?.openHelpDialog(action.help, "compose");
-                }}
+                onClick={() => openHelp(action.help)}
               >
                 <action.icon className="h-4 w-4" aria-hidden="true" />
                 {action.label}
@@ -126,5 +136,15 @@ export function ComposeFab() {
         />
       </button>
     </div>
+    {help && (
+      <HelpChoicesDialog
+        mode={helpMode}
+        interestAreas={help.interestAreas}
+        onOpenChange={(next) => {
+          if (!next) setHelpMode(null);
+        }}
+      />
+    )}
+    </>
   );
 }

@@ -1,0 +1,610 @@
+// DB-backed acceptance tests for the Spotlight deck and the Need help forum
+// (PRD §4.13, §4.19): which cards a member gets and what they show, what they
+// never show, seen/acted/opt-out state, the deck's pacing, and the Need help
+// forum in the feed. Each test title carries the Planwright criterion it
+// proves. Runs only against a scratch/test database, like the other
+// .db.test.ts files:
+//   REFLECTION_TEST_DATABASE_URL=postgresql://…/some_scratch_db npm run test:db
+// Every row it creates is removed in after().
+import assert from "node:assert/strict";
+import { after, before, describe, it } from "node:test";
+
+const url = process.env.REFLECTION_TEST_DATABASE_URL;
+const dbName = url ? new URL(url).pathname.slice(1) : "";
+const skip = !url
+  ? "set REFLECTION_TEST_DATABASE_URL to a scratch database to run"
+  : !/scratch|test/i.test(dbName)
+    ? `refusing to run against "${dbName}": database name must contain "scratch" or "test"`
+    : false;
+
+if (url && !skip) {
+  process.env.DATABASE_URL = url;
+  delete process.env.RESEND_API_KEY;
+}
+
+const DAY = 24 * 60 * 60 * 1000;
+
+describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
+  let db: typeof import("@/lib/db").db;
+  let sp: typeof import("@/lib/spotlight-server");
+  let forums: typeof import("@/lib/forums-server");
+  let feed: typeof import("@/lib/feed-server");
+  let members: typeof import("@/lib/members-server");
+  type Member = Parameters<typeof import("@/lib/spotlight-server").getSpotlight>[0];
+  type Card = import("@/lib/spotlight").SpotlightCard;
+
+  const suffix = `${Date.now()}`;
+  const threadIds: string[] = [];
+  const createdCommunityIds: string[] = [];
+  const createdCategoryIds: string[] = [];
+  let fishingCategoryId: string;
+  let gatedCategoryId: string;
+  let needHelpForumId: string;
+  let otherForumId: string;
+  let gatedForumId: string;
+  let skillId: string;
+  let savedLaunchedAt: Date | null = null;
+  let settingsExisted = false;
+
+  // A profile that passes isProfileComplete.
+  const completeProfile = {
+    countryRegion: "Canada",
+    titleSpecialty: "Engineer",
+    availability: ["virtual_meeting" as const],
+    expertiseAreas: ["Fly tying"],
+    learningTopics: "Rivers",
+  };
+
+  async function member(
+    key: string,
+    data: Record<string, unknown> = {},
+    profile: Record<string, unknown> = {},
+    opts: { skill?: boolean } = {},
+  ): Promise<Member> {
+    const user = await db.user.create({
+      data: {
+        clerkUserId: `test_spot_${key}_${suffix}`,
+        email: `spot-${key}-${suffix}@example.test`,
+        name: `SPOT ${key} ${suffix}`,
+        role: "member",
+        tier: "active",
+        ...data,
+        profile: {
+          create: {
+            listInDirectory: true,
+            followsAllCommunities: true,
+            ...profile,
+            ...(opts.skill ? { skills: { create: { skillId } } } : {}),
+          },
+        },
+      },
+    });
+    return user as Member;
+  }
+
+  const fresh = async (user: Member) => (await db.user.findUniqueOrThrow({ where: { id: user.id } })) as Member;
+  const candidates = async (user: Member) => (await sp.getSpotlightCandidates(await fresh(user))).candidates;
+  const keysFor = async (user: Member) => (await candidates(user)).map((card) => card.key);
+  const cardOf = async (user: Member, kind: Card["kind"]) => (await candidates(user)).find((card) => card.kind === kind);
+  const itemIds = (card: Card | undefined) => card?.items.map((item) => item.id) ?? [];
+  const deckFor = async (user: Member) => (await sp.getSpotlight(await fresh(user))).cards;
+
+  async function reviewCall(submitterId: string, overrides: Record<string, unknown> = {}) {
+    return db.reviewItem.create({
+      data: {
+        title: `Review call ${suffix} ${Math.random()}`,
+        description: "Please review",
+        contentType: "article",
+        level: "all_levels",
+        submitterId,
+        seekingReviewers: true,
+        categories: { create: { categoryId: fishingCategoryId } },
+        ...overrides,
+      },
+    });
+  }
+
+  async function thread(forumId: string, authorId: string, title: string, extra: Record<string, unknown> = {}) {
+    const created = await forums.createForumThread(forumId, authorId, {
+      title,
+      body: "Any advice?",
+      deidentificationConfirmed: false,
+      visibility: "community",
+      invitedUserIds: [],
+      categoryIds: [fishingCategoryId],
+      ...extra,
+    });
+    threadIds.push(created.id);
+    return created;
+  }
+  const needHelpThread = (authorId: string, title: string) => thread(needHelpForumId, authorId, title);
+
+  /** Removes every member this file creates (and their rows), including ones an interrupted earlier run left behind. */
+  async function sweepTestMembers() {
+    const ids = (await db.user.findMany({ where: { clerkUserId: { startsWith: "test_spot_" } }, select: { id: true } })).map((u) => u.id);
+    if (ids.length === 0) return;
+    await db.reviewItem.deleteMany({ where: { submitterId: { in: ids } } });
+    await db.notification.deleteMany({ where: { recipientId: { in: ids } } });
+    await db.meetingRequest.deleteMany({ where: { OR: [{ senderId: { in: ids } }, { recipientId: { in: ids } }] } });
+    await db.forumPost.deleteMany({ where: { authorId: { in: ids } } });
+    await db.forumThread.deleteMany({ where: { authorId: { in: ids } } });
+    await db.user.deleteMany({ where: { id: { in: ids } } });
+  }
+
+  async function setLaunchedAt(value: Date | null) {
+    await db.siteSettings.upsert({ where: { id: 1 }, update: { helpButtonsLaunchedAt: value }, create: { id: 1, helpButtonsLaunchedAt: value } });
+  }
+
+  before(async () => {
+    ({ db } = await import("@/lib/db"));
+    sp = await import("@/lib/spotlight-server");
+    forums = await import("@/lib/forums-server");
+    feed = await import("@/lib/feed-server");
+    members = await import("@/lib/members-server");
+    await sweepTestMembers();
+
+    // Category names match INTEREST_AREA_LABELS ("Fishing" for fishing), which is what matching relies on.
+    const community = await db.community.create({ data: { name: `SPOT community ${suffix}`, slug: `spot-community-${suffix}` } });
+    createdCommunityIds.push(community.id);
+    const existing = await db.knowledgeCategory.findUnique({ where: { name: "Fishing" } });
+    if (existing) {
+      fishingCategoryId = existing.id;
+    } else {
+      fishingCategoryId = (await db.knowledgeCategory.create({ data: { name: "Fishing", slug: `spot-fishing-${suffix}`, communityId: community.id } })).id;
+      createdCategoryIds.push(fishingCategoryId);
+    }
+    // A community-gated forum, in a community nobody in this file follows by choice.
+    const gatedCommunity = await db.community.create({ data: { name: `SPOT gated ${suffix}`, slug: `spot-gated-${suffix}` } });
+    createdCommunityIds.push(gatedCommunity.id);
+    gatedCategoryId = (
+      await db.knowledgeCategory.create({ data: { name: `SPOT Gated ${suffix}`, slug: `spot-gated-cat-${suffix}`, communityId: gatedCommunity.id } })
+    ).id;
+    createdCategoryIds.push(gatedCategoryId);
+    gatedForumId = (
+      await db.forum.create({
+        data: { name: `SPOT Gated forum ${suffix}`, slug: `spot-gated-forum-${suffix}`, description: "test", categoryId: gatedCategoryId },
+      })
+    ).id;
+
+    skillId = (await db.skill.create({ data: { name: `SPOT Skill ${suffix}`, slug: `spot-skill-${suffix}` } })).id;
+
+    needHelpForumId = (
+      await db.forum.upsert({
+        where: { slug: "need-help" },
+        update: { active: true },
+        create: { name: "Need help", slug: "need-help", description: "test" },
+      })
+    ).id;
+    otherForumId = (
+      await db.forum.create({ data: { name: `SPOT General ${suffix}`, slug: `spot-general-${suffix}`, description: "test" } })
+    ).id;
+
+    const settings = await db.siteSettings.findUnique({ where: { id: 1 }, select: { helpButtonsLaunchedAt: true } });
+    settingsExisted = !!settings;
+    savedLaunchedAt = settings?.helpButtonsLaunchedAt ?? null;
+    await setLaunchedAt(null);
+  });
+
+  after(async () => {
+    if (!db) return;
+    if (settingsExisted) await setLaunchedAt(savedLaunchedAt);
+    else await db.siteSettings.deleteMany({ where: { id: 1 } });
+    await db.forumThread.deleteMany({ where: { id: { in: threadIds } } });
+    await db.forumThread.deleteMany({ where: { forumId: { in: [otherForumId, gatedForumId] } } });
+    await db.forum.deleteMany({ where: { id: { in: [otherForumId, gatedForumId] } } });
+    await sweepTestMembers();
+    await db.skill.deleteMany({ where: { id: skillId } });
+    await db.knowledgeCategory.deleteMany({ where: { id: { in: createdCategoryIds } } });
+    await db.community.deleteMany({ where: { id: { in: createdCommunityIds } } });
+  });
+
+  // --- 1.10 Spotlight ---------------------------------------------------------
+
+  it("[AC:6a458de9:ac_1] nothing the bell already notifies becomes a card: meeting requests, review volunteers, events", async () => {
+    const other = await member("bell-other", {}, { careerStage: "student" });
+    const viewer = await member("bell-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["fishing"] });
+    await db.meetingRequest.create({
+      data: {
+        senderId: other.id,
+        recipientId: viewer.id,
+        topic: "Casting",
+        proposedTimes: [new Date(Date.now() + 2 * DAY)],
+        messages: { create: { senderId: other.id, action: "created", body: "hi" } },
+      },
+    });
+    const own = await reviewCall(viewer.id);
+    await db.reviewVolunteerOffer.create({ data: { reviewItemId: own.id, userId: other.id } });
+
+    const kinds = new Set(["onboarding", "launch", "help", "unanswered", "people", "new-members"]);
+    for (const card of await candidates(viewer)) {
+      assert.ok(kinds.has(card.kind), card.key);
+      assert.doesNotMatch(card.key, /^(meeting-request|review-offers|pending-confirmations|next-event):/);
+    }
+  });
+
+  it("[AC:6a458de9:ac_4] the deck puts a due onboarding card first, then help, unanswered, people and new members, at most 4", async () => {
+    const asker = await member("deck-asker", {}, { careerStage: "student" });
+    // No interest areas (so the add-your-interests card is due); "Fishing" expertise and the test skill still match.
+    const withNudge = await member("deck-nudge", {}, { careerStage: "student", expertiseAreas: ["Fishing"] }, { skill: true });
+    const noNudge = await member("deck-plain", {}, { careerStage: "student", interestAreas: ["fishing"] }, { skill: true });
+    await member("deck-peer", { createdAt: new Date(Date.now() - 60 * DAY) }, { interestAreas: ["fishing"] }, { skill: true });
+    await needHelpThread(asker.id, `Deck help ${suffix}`);
+    await thread(otherForumId, asker.id, `Deck question ${suffix}`);
+    await member("deck-newbie", {}, { interestAreas: ["fishing"] }, { skill: true });
+
+    assert.deepEqual(
+      (await deckFor(withNudge)).map((card) => card.kind),
+      ["onboarding", "help", "unanswered", "people"],
+    );
+    assert.deepEqual(
+      (await deckFor(noNudge)).map((card) => card.kind),
+      ["help", "unanswered", "people", "new-members"],
+    );
+  });
+
+  it("[AC:6a458de9:ac_4] with nothing to show there is no deck, never an empty card", async () => {
+    // Friend tier (no people cards), no interests, skills or expertise (nothing to match), and the only nudge opted out of.
+    const viewer = await member("deck-empty", { tier: "friend" }, { careerStage: "student", expertiseAreas: [] });
+    await sp.recordEngagementCardAction(viewer.id, "onboarding:interests", "opted_out");
+    assert.deepEqual(await deckFor(viewer), []);
+    for (const card of await candidates(viewer)) {
+      if (card.kind !== "onboarding" && card.kind !== "launch") assert.ok(card.items.length > 0, card.key);
+    }
+  });
+
+  it("[INV:no-prompts-about-own-content] [AC:6a458de9:ac_6] a seen card never comes back; a newer request makes a new card", async () => {
+    const asker = await member("seen-asker", {}, { careerStage: "student" });
+    const viewer = await member("seen-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const first = await needHelpThread(asker.id, `Seen first ${suffix}`);
+    const before = (await deckFor(viewer)).find((card) => card.kind === "help");
+    assert.equal(before?.key, `help:${first.id}`);
+
+    await sp.recordEngagementCardAction(viewer.id, before!.key, "seen");
+    assert.ok(!(await deckFor(viewer)).some((card) => card.key === before!.key), "seen card is gone");
+
+    const second = await needHelpThread(asker.id, `Seen second ${suffix}`);
+    const after = (await deckFor(viewer)).find((card) => card.kind === "help");
+    assert.equal(after?.key, `help:${second.id}`);
+    assert.ok(itemIds(after).includes(second.id));
+  });
+
+  it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:6a458de9:ac_8] question cards skip own, removed, invite-only and community-gated threads", async () => {
+    const author = await member("vis-author", {}, { careerStage: "student" });
+    // Follows one other community only (a profile following none is healed to "all").
+    const viewer = await member("vis-viewer", {}, {
+      careerStage: "student",
+      interestAreas: ["fishing"],
+      followsAllCommunities: false,
+      communities: { create: { communityId: createdCommunityIds[0] } },
+    });
+    const open = await thread(otherForumId, author.id, `Visible question ${suffix}`);
+    const removed = await thread(otherForumId, author.id, `Removed question ${suffix}`);
+    await db.forumThread.update({ where: { id: removed.id }, data: { removed: true } });
+    const invited = await thread(otherForumId, author.id, `Invite-only question ${suffix}`, {
+      visibility: "invited",
+      invitedUserIds: [viewer.id],
+    });
+    const gated = await thread(gatedForumId, author.id, `Gated question ${suffix}`);
+    const own = await thread(otherForumId, viewer.id, `Own question ${suffix}`);
+    // A thread someone else already answered isn't "unanswered".
+    const answered = await thread(otherForumId, author.id, `Answered question ${suffix}`);
+    await forums.createForumPost(answered.id, viewer.id, { body: "Try a fly", parentId: null, deidentificationConfirmed: false });
+    const fresher = await thread(otherForumId, author.id, `Newest visible ${suffix}`);
+
+    const card = await cardOf(viewer, "unanswered");
+    const ids = itemIds(card);
+    assert.ok(ids.includes(fresher.id) || ids.includes(open.id), ids.join(", "));
+    for (const hidden of [removed, invited, gated, own, answered]) assert.ok(!ids.includes(hidden.id), `thread ${hidden.id} must not show`);
+  });
+
+  it("[INV:directory-opt-out-respected] [AC:6a458de9:ac_8] people cards never name unlisted, suspended, Friend-tier members or the member themself", async () => {
+    const viewer = await member("ppl-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking"] }, { skill: true });
+    const old = { createdAt: new Date(Date.now() - 60 * DAY) };
+    const listed = await member("ppl-listed", old, { interestAreas: ["camping_hiking"], openTo: ["mentoring"] }, { skill: true });
+    const unlisted = await member("ppl-unlisted", old, { interestAreas: ["camping_hiking"], listInDirectory: false }, { skill: true });
+    const suspended = await member("ppl-suspended", { ...old, suspended: true }, { interestAreas: ["camping_hiking"] }, { skill: true });
+    const friend = await member("ppl-friend", { ...old, tier: "friend" }, { interestAreas: ["camping_hiking"] }, { skill: true });
+
+    const people = await cardOf(viewer, "people");
+    const ids = itemIds(people);
+    assert.ok(ids.includes(listed.id), ids.join(", "));
+    for (const hidden of [unlisted, suspended, friend, viewer]) assert.ok(!ids.includes(hidden.id), `${hidden.name} must not be named`);
+    const item = people!.items.find((entry) => entry.id === listed.id);
+    assert.equal(item?.href, `/members/${listed.id}`);
+    assert.match(item?.subtitle ?? "", /Shares /);
+    assert.match(item?.subtitle ?? "", /Open to mentoring/);
+    assert.match(people!.key, /^people:\d{4}-W\d{2}$/);
+  });
+
+  it("[INV:directory-opt-out-respected] [AC:6a458de9:ac_8] new-member cards name recent, listed members who share an interest, never unlisted ones", async () => {
+    const viewer = await member("nm-viewer", {}, { ...completeProfile, careerStage: "expert", interestAreas: ["photography"] }, { skill: true });
+    const hidden = await member("nm-hidden", {}, { interestAreas: ["photography"], listInDirectory: false }, { skill: true });
+    const newbie = await member("nm-newbie", {}, { interestAreas: ["photography"] }, { skill: true });
+    const card = await cardOf(viewer, "new-members");
+    assert.equal(card?.key, `new-members:${newbie.id}`);
+    assert.ok(itemIds(card).includes(newbie.id));
+    assert.ok(!itemIds(card).includes(hidden.id));
+    // The same person isn't on the people card too.
+    assert.ok(!itemIds(await cardOf(viewer, "people")).includes(newbie.id));
+  });
+
+  it("[INV:directory-opt-out-respected] [AC:6a458de9:ac_8] no people cards while the profile banner shows, or for Friend-tier members", async () => {
+    await member("ppl-banner-peer", { createdAt: new Date(Date.now() - 60 * DAY) }, { interestAreas: ["camping_hiking"] }, { skill: true });
+    const banner = await member("ppl-banner", { requiresProfileOnboarding: true }, { careerStage: "student", interestAreas: ["camping_hiking"] }, { skill: true });
+    const friend = await member("ppl-friendviewer", { tier: "friend" }, { ...completeProfile, interestAreas: ["camping_hiking"] }, { skill: true });
+    for (const viewer of [banner, friend]) {
+      const kinds = (await candidates(viewer)).map((card) => card.kind);
+      assert.ok(!kinds.includes("people") && !kinds.includes("new-members"), kinds.join(", "));
+    }
+  });
+
+  it("[AC:6a458de9:ac_3] a shown deck is stamped on the member's own row; closing without tapping grows the streak, tapping resets it", async () => {
+    const viewer = await member("pace");
+    const other = await member("pace-other");
+    await sp.recordSpotlightDeckEvent(viewer.id, "shown");
+    let row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
+    assert.ok(row.spotlightShownAt && Date.now() - row.spotlightShownAt.getTime() < 60_000);
+    // Any other device reads the same stamp.
+    assert.equal((await sp.getSpotlight(row as Member)).lastShownAt, row.spotlightShownAt!.toISOString());
+
+    for (let i = 0; i < 3; i++) await sp.recordSpotlightDeckEvent(viewer.id, "closed", false);
+    row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
+    assert.equal(row.spotlightIgnoredStreak, 3);
+    await sp.recordSpotlightDeckEvent(viewer.id, "closed", true);
+    row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
+    assert.equal(row.spotlightIgnoredStreak, 0);
+
+    const untouched = await db.user.findUniqueOrThrow({ where: { id: other.id } });
+    assert.equal(untouched.spotlightShownAt, null);
+    assert.equal(untouched.spotlightIgnoredStreak, 0);
+  });
+
+  // --- Help requests (ported from Phase 1) --------------------------------------
+
+  it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:a10d4d96:ac_5] help cards skip closed and invite-only review calls, the member's own, and ones they've volunteered for", async () => {
+    const submitter = await member("rc5-submitter", {}, { careerStage: "student" });
+    const viewer = await member("rc5-viewer", {}, { careerStage: "expert", interestAreas: ["fishing"] });
+    const closed = await reviewCall(submitter.id, { status: "closed" });
+    const inviteOnly = await reviewCall(submitter.id, { seekingReviewers: false });
+    const own = await reviewCall(viewer.id);
+    const volunteered = await reviewCall(submitter.id);
+    await db.reviewVolunteerOffer.create({ data: { reviewItemId: volunteered.id, userId: viewer.id } });
+    const open = await reviewCall(submitter.id);
+
+    const ids = itemIds(await cardOf(viewer, "help"));
+    assert.ok(ids.includes(open.id), ids.join(", "));
+    for (const excluded of [closed, inviteOnly, own, volunteered]) assert.ok(!ids.includes(excluded.id), `${excluded.id} should be excluded`);
+  });
+
+  it("[INV:no-prompts-about-own-content] [AC:1c958414:ac_7] a matching member gets the help card for a new Need help thread; its author and unrelated members never do", async () => {
+    const author = await member("help-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const helper = await member("help-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const unrelated = await member("help-unrelated", {}, { careerStage: "student", interestAreas: ["law"] });
+    const help = await needHelpThread(author.id, `Best bait? ${suffix}`);
+    const card = await cardOf(helper, "help");
+    assert.ok(itemIds(card).includes(help.id));
+    assert.equal(card?.items.find((item) => item.id === help.id)?.href, `/forums/need-help/${help.id}`);
+    assert.ok(!itemIds(await cardOf(author, "help")).includes(help.id));
+    assert.ok(!itemIds(await cardOf(unrelated, "help")).includes(help.id));
+  });
+
+  it("[INV:content-visibility-everywhere] [AC:1c958414:ac_10] error case: a removed Need help thread leaves Help wanted, the feed and everyone's help cards", async () => {
+    const author = await member("removed-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const helper = await member("removed-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const help = await needHelpThread(author.id, `Removed request ${suffix}`);
+    const inFeed = async (helpOnly: boolean) =>
+      (await feed.getFeedPage({ cursor: null, ...(helpOnly ? { types: ["forum_thread" as const], helpOnly: true } : {}), viewerId: helper.id, pageSize: 50 })).items.some(
+        (item) => item.id === help.id,
+      );
+    assert.ok(await inFeed(true));
+    assert.ok(await inFeed(false));
+    assert.ok(itemIds(await cardOf(helper, "help")).includes(help.id));
+
+    await db.forumThread.update({ where: { id: help.id }, data: { removed: true } });
+    assert.ok(!(await inFeed(true)));
+    assert.ok(!(await inFeed(false)));
+    assert.ok(!itemIds(await cardOf(helper, "help")).includes(help.id));
+  });
+
+  // --- Need help forum (1.4) ----------------------------------------------------
+
+  it("[AC:1c958414:ac_1] the Need help forum is listed on /forums with no community, and members can follow it", async () => {
+    const viewer = await member("forum-follow", {}, { followsAllCommunities: false });
+    const listed = (await forums.getForumCategories(viewer.id, false)).find((forum) => forum.slug === "need-help");
+    assert.ok(listed, "Need help should be listed");
+    assert.equal(listed.communityId, null);
+    assert.deepEqual(await forums.toggleForumFollow(needHelpForumId, viewer.id), { following: true });
+  });
+
+  it("[AC:1c958414:ac_3] a Need help post requires a category and can't be invite-only", async () => {
+    const asker = await member("nh-asker");
+    const helper = await member("nh-helper");
+    const base = { title: "Help", body: "Please", deidentificationConfirmed: false, visibility: "community" as const, invitedUserIds: [] };
+    await assert.rejects(forums.createForumThread(needHelpForumId, asker.id, { ...base, categoryIds: [] }), /at least one field/i);
+    await assert.rejects(
+      forums.createForumThread(needHelpForumId, asker.id, {
+        ...base,
+        visibility: "invited",
+        invitedUserIds: [helper.id],
+        categoryIds: [fishingCategoryId],
+      }),
+      /visible to every member/i,
+    );
+  });
+
+  it("[AC:1c958414:ac_4] [AC:1c958414:ac_5] a Need help thread is a help request in the feed; Help wanted lists only those, Forum and the full feed still include it", async () => {
+    const author = await member("feed-author");
+    const viewer = await member("feed-viewer");
+    const help = await needHelpThread(author.id, `Which reel? ${suffix}`);
+    const other = await thread(otherForumId, author.id, `Ordinary thread ${suffix}`, { categoryIds: [] });
+
+    const ids = (items: { id: string }[]) => items.map((item) => item.id);
+    const helpOnly = await feed.getFeedPage({ cursor: null, types: ["forum_thread"], helpOnly: true, viewerId: viewer.id, pageSize: 50 });
+    assert.ok(ids(helpOnly.items).includes(help.id));
+    assert.ok(!ids(helpOnly.items).includes(other.id));
+    for (const item of helpOnly.items) assert.equal(item.helpRequest, true, `${item.id} in Help wanted isn't a Need help thread`);
+
+    const forumPill = await feed.getFeedPage({ cursor: null, types: ["forum_thread"], viewerId: viewer.id, pageSize: 50 });
+    assert.ok(ids(forumPill.items).includes(help.id));
+    assert.ok(ids(forumPill.items).includes(other.id));
+    assert.equal(forumPill.items.find((item) => item.id === help.id)?.helpRequest, true);
+    assert.ok(!forumPill.items.find((item) => item.id === other.id)?.helpRequest);
+
+    const all = await feed.getFeedPage({ cursor: null, viewerId: viewer.id, pageSize: 50 });
+    assert.ok(ids(all.items).includes(help.id));
+  });
+
+  it("[INV:need-help-visible-to-all] [AC:1c958414:ac_6] Need help threads reach members who only follow their own communities", async () => {
+    const author = await member("comm-author");
+    const viewer = await member("comm-viewer", {}, { followsAllCommunities: false });
+    const help = await needHelpThread(author.id, `Knots? ${suffix}`);
+    const community = await db.community.create({ data: { name: `SPOT other ${suffix}`, slug: `spot-other-${suffix}` } });
+    try {
+      const page = await feed.getFeedPage({
+        cursor: null,
+        types: ["forum_thread"],
+        viewerId: viewer.id,
+        communityIds: [community.id],
+        pageSize: 50,
+      });
+      assert.ok(page.items.some((item) => item.id === help.id));
+    } finally {
+      await db.community.delete({ where: { id: community.id } });
+    }
+  });
+
+  it("[AC:1c958414:ac_9] error case: a Need help post naming a category that doesn't exist is refused and creates no thread", async () => {
+    const author = await member("bad-category");
+    const title = `Bad category ${suffix}`;
+    await assert.rejects(
+      forums.createForumThread(needHelpForumId, author.id, {
+        title,
+        body: "Help?",
+        deidentificationConfirmed: false,
+        visibility: "community",
+        invitedUserIds: [],
+        categoryIds: [`no-such-category-${suffix}`],
+      }),
+    );
+    assert.equal(await db.forumThread.count({ where: { title } }), 0);
+  });
+
+  it("[INV:directory-opt-out-respected] [AC:abba4bb3:ac_6] the Directory list never includes members who opted out of it", async () => {
+    const listed = await member("dir-listed", {}, { openTo: ["mentoring"], interestAreas: ["fishing"] });
+    const unlisted = await member("dir-unlisted", {}, { openTo: ["mentoring"], interestAreas: ["fishing"], listInDirectory: false });
+    const ids = (await members.getDirectoryMembers()).map((m) => m.id);
+    assert.ok(ids.includes(listed.id));
+    assert.ok(!ids.includes(unlisted.id));
+  });
+
+  // --- Onboarding and launch cards (1.6, now in the deck) ----------------------
+
+  it("[AC:deced157:ac_1] the welcome card is for new members with an incomplete profile, and stops once it's complete", async () => {
+    const incomplete = await member("ob-incomplete", { requiresProfileOnboarding: true }, { careerStage: "student" });
+    assert.ok((await keysFor(incomplete)).includes("onboarding:profile"));
+    await db.profile.update({ where: { userId: incomplete.id }, data: completeProfile });
+    assert.ok(!(await keysFor(incomplete)).includes("onboarding:profile"));
+  });
+
+  it("[AC:deced157:ac_2] the intro card starts once the profile is complete, and stops after posting or at 30 days", async () => {
+    const newcomer = await member("ob-intro", { requiresProfileOnboarding: true }, { careerStage: "student", interestAreas: ["fishing"] });
+    assert.ok(!(await keysFor(newcomer)).includes("onboarding:intro"), "not before the profile is complete");
+    await db.profile.update({ where: { userId: newcomer.id }, data: completeProfile });
+    assert.ok((await keysFor(newcomer)).includes("onboarding:intro"));
+    await thread(otherForumId, newcomer.id, `Hello ${suffix}`, { categoryIds: [] });
+    assert.ok(!(await keysFor(newcomer)).includes("onboarding:intro"), "stops after posting");
+
+    const old = await member("ob-intro-old", { requiresProfileOnboarding: true, createdAt: new Date(Date.now() - 31 * DAY) }, {
+      ...completeProfile,
+      careerStage: "student",
+    });
+    assert.ok(!(await keysFor(old)).includes("onboarding:intro"), "stops at 30 days");
+  });
+
+  it("[AC:deced157:ac_3] grandfathered members with interests never get the add-your-interests card", async () => {
+    const withInterests = await member("ob-has-interests", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const without = await member("ob-no-interests", {}, { careerStage: "student" });
+    assert.ok(!(await keysFor(withInterests)).includes("onboarding:interests"));
+    assert.ok((await keysFor(without)).includes("onboarding:interests"));
+  });
+
+  it("[AC:deced157:ac_7] [AC:deced157:ac_4] the launch card needs helpButtonsLaunchedAt and only runs for 60 days after it", async () => {
+    const viewer = await member("launch", {}, { ...completeProfile, careerStage: "student", interestAreas: ["fishing"] });
+    await setLaunchedAt(null);
+    assert.ok(!(await keysFor(viewer)).includes("launch:help-buttons"), "never without a launch date");
+    await setLaunchedAt(new Date(Date.now() - DAY));
+    assert.ok((await keysFor(viewer)).includes("launch:help-buttons"), "shows inside the window");
+    await setLaunchedAt(new Date(Date.now() - 61 * DAY));
+    assert.ok(!(await keysFor(viewer)).includes("launch:help-buttons"), "gone after 60 days");
+    await setLaunchedAt(null);
+  });
+
+  it("[AC:deced157:ac_4] clicking Need help? or Can help? (acted) ends the launch card, but only once the launch is running", async () => {
+    const early = await member("launch-early", {}, { ...completeProfile, careerStage: "student", interestAreas: ["fishing"] });
+    // Past the 30-day intro window, so no welcome/intro card holds the launch card back.
+    const viewer = await member("launch-acted", { createdAt: new Date(Date.now() - 60 * DAY) }, { ...completeProfile, careerStage: "student", interestAreas: ["fishing"] });
+    // A click before launch records nothing, so the card still shows once it starts.
+    await sp.recordEngagementCardAction(early.id, "launch:help-buttons", "acted");
+    assert.equal(await db.engagementCardState.count({ where: { userId: early.id } }), 0);
+    await setLaunchedAt(new Date(Date.now() - DAY));
+    try {
+      assert.ok((await deckFor(viewer)).some((card) => card.key === "launch:help-buttons"));
+      await sp.recordEngagementCardAction(viewer.id, "launch:help-buttons", "acted");
+      assert.ok(!(await deckFor(viewer)).some((card) => card.key === "launch:help-buttons"));
+    } finally {
+      await setLaunchedAt(null);
+    }
+  });
+
+  it("[AC:deced157:ac_5] Don't remind me is stored per member, so no device shows the card again", async () => {
+    const viewer = await member("optout", { requiresProfileOnboarding: true }, { careerStage: "student" });
+    assert.ok((await deckFor(viewer)).some((card) => card.key === "onboarding:profile"));
+    await sp.recordEngagementCardAction(viewer.id, "onboarding:profile", "opted_out");
+    // A fresh load is what any other device gets: the state comes from the DB, not the browser.
+    assert.ok(!(await deckFor(viewer)).some((card) => card.key === "onboarding:profile"));
+  });
+
+  it("[AC:deced157:ac_3] [AC:deced157:ac_5] counts onboarding showings, then waits for the next one on the schedule", async () => {
+    const viewer = await member("ob-count", {}, { careerStage: "student" });
+    await sp.recordEngagementCardAction(viewer.id, "onboarding:interests", "shown");
+    const row = await db.engagementCardState.findUniqueOrThrow({ where: { userId_cardKey: { userId: viewer.id, cardKey: "onboarding:interests" } } });
+    assert.equal(row.showCount, 1);
+    assert.ok(row.lastShownAt);
+    // Shown just now: the 14-day spacing keeps it out of the next deck.
+    assert.ok(!(await deckFor(viewer)).some((card) => card.key === "onboarding:interests"));
+  });
+
+  // --- Card state ---------------------------------------------------------------
+
+  it("[INV:engagement-state-own-row] [AC:a10d4d96:ac_7] recording an outcome only ever touches the given member's own row", async () => {
+    const a = await member("owner-a");
+    const b = await member("owner-b");
+    await sp.recordEngagementCardAction(a.id, "help:x", "seen");
+    assert.equal(await db.engagementCardState.count({ where: { userId: b.id } }), 0);
+    assert.equal(await db.engagementCardState.count({ where: { userId: a.id, cardKey: "help:x" } }), 1);
+  });
+
+  it("[INV:engagement-state-own-row] [AC:a10d4d96:ac_11] error case: an outcome for an item that no longer exists is accepted and brings no card back", async () => {
+    const viewer = await member("gone-outcome");
+    const key = `help:gone_${suffix}`;
+    for (const action of ["seen", "acted"] as const) await sp.recordEngagementCardAction(viewer.id, key, action);
+    assert.ok(!(await keysFor(viewer)).includes(key));
+  });
+
+  it("[INV:engagement-state-own-row] [AC:a10d4d96:ac_12] error case: the same outcome posted twice at once (retry, two tabs) keeps one row and doesn't fail", async () => {
+    const viewer = await member("twice");
+    for (const action of ["seen", "acted", "shown"] as const) {
+      const key = action === "shown" ? "onboarding:interests" : `help:twice-${action}-${suffix}`;
+      await Promise.all([sp.recordEngagementCardAction(viewer.id, key, action), sp.recordEngagementCardAction(viewer.id, key, action)]);
+      assert.equal(await db.engagementCardState.count({ where: { userId: viewer.id, cardKey: key } }), 1, `${action}: one row`);
+    }
+  });
+
+  it("[INV:engagement-state-own-row] a later seen never downgrades acted", async () => {
+    const viewer = await member("nodowngrade");
+    await sp.recordEngagementCardAction(viewer.id, "help:nd", "acted");
+    await sp.recordEngagementCardAction(viewer.id, "help:nd", "seen");
+    const row = await db.engagementCardState.findUniqueOrThrow({ where: { userId_cardKey: { userId: viewer.id, cardKey: "help:nd" } } });
+    assert.equal(row.outcome, "acted");
+  });
+});

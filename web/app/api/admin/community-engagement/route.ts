@@ -8,9 +8,9 @@ import { Role } from "@/lib/generated/prisma/enums";
 const bodySchema = z.object({ helpButtonsLaunched: z.boolean() });
 
 /**
- * PATCH /api/admin/community-engagement — starts (now) or stops the Your
- * Nasiha "New: Need help / Can help" launch tile (SiteSettings.
- * helpButtonsLaunchedAt, PRD §4.19). The tile runs for 60 days from the
+ * PATCH /api/admin/community-engagement — starts (now) or stops the
+ * Spotlight "New: Need help / Can help" launch card (SiteSettings.
+ * helpButtonsLaunchedAt, PRD §4.19). The card runs for 60 days from the
  * launch time, so the window starts when an admin switches it on, not when
  * the code ships. Logged to the admin Activity Log.
  */

@@ -4,13 +4,13 @@ import { LaunchTileForm } from "@/components/admin/launch-tile-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAdminPage } from "@/lib/admin-page";
 import { db } from "@/lib/db";
-import { LAUNCH_WINDOW_DAYS } from "@/lib/engagement-cards";
+import { LAUNCH_WINDOW_DAYS } from "@/lib/spotlight";
 
 export const metadata: Metadata = { title: "Community Engagement" };
 
 /**
- * /admin/community-engagement — Your Nasiha (PRD §4.19). For now one control:
- * the "New: Need help / Can help" launch tile, which runs for 60 days from
+ * /admin/community-engagement — Spotlight (PRD §4.19). For now one control:
+ * the "New: Need help / Can help" launch card, which runs for 60 days from
  * when an admin starts it.
  */
 export default async function AdminCommunityEngagementPage() {
@@ -27,17 +27,17 @@ export default async function AdminCommunityEngagementPage() {
         </Link>
         <h1 className="mt-2 text-3xl font-bold tracking-tight">Community Engagement</h1>
         <p className="text-muted-foreground">
-          Your Nasiha tiles pop up on What&apos;s New when something concerns a member. The Need help / Can help
-          buttons are always in the Your Nasiha list and the + menu.
+          The Spotlight deck pops up on What&apos;s New at most once a day with members, questions and help requests
+          in each member&apos;s field. The Need help / Can help buttons are always in the + menu.
         </p>
       </div>
 
       <Card>
         <CardHeader>
-          <CardTitle>Need help / Can help launch tile</CardTitle>
+          <CardTitle>Need help / Can help launch card</CardTitle>
           <CardDescription>
-            Introduces the new buttons to every member, at most twice and a week apart, for {LAUNCH_WINDOW_DAYS} days.
-            It always waits behind real events and a new member&apos;s welcome tiles.
+            Introduces the new buttons to every member as the first card of their Spotlight deck, at most twice and a
+            week apart, for {LAUNCH_WINDOW_DAYS} days. It waits behind a new member&apos;s welcome cards.
           </CardDescription>
         </CardHeader>
         <CardContent>

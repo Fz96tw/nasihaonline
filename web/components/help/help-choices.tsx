@@ -1,10 +1,10 @@
 "use client";
 
 import Link from "next/link";
-import { ArrowLeft, ChevronRight, HandHeart, HandHelping } from "lucide-react";
+import { ChevronRight, HandHeart, HandHelping } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@/components/ui/dialog";
-import { helpChoices, primaryHelpMode, type HelpMode } from "@/lib/engagement-cards";
+import { helpChoices, primaryHelpMode, type HelpMode } from "@/lib/help-choices";
 import { cn } from "@/lib/utils";
 
 const MODE_TITLE: Record<HelpMode, string> = { need: "Need help?", can: "Can help?" };
@@ -13,7 +13,7 @@ const MODE_DESCRIPTION: Record<HelpMode, string> = {
   can: "Answer review calls, guide members, or let members know you're available.",
 };
 
-/** The Need help? / Can help? pair (§3.4). Whichever fits the career stage is styled as primary. */
+/** The Need help? / Can help? pair (§4.19). Whichever fits the career stage is styled as primary. */
 export function HelpButtons({
   careerStage,
   onPick,
@@ -69,38 +69,7 @@ export function HelpChoicesList({
   );
 }
 
-/** Inline panel for the Your Nasiha list: a back button, the heading and the choices. */
-export function HelpChoicesPanel({
-  mode,
-  interestAreas,
-  onBack,
-  onNavigate,
-}: {
-  mode: HelpMode;
-  interestAreas: string[];
-  onBack: () => void;
-  onNavigate?: () => void;
-}) {
-  return (
-    <div className="flex flex-col gap-3">
-      <button
-        type="button"
-        onClick={onBack}
-        className="flex items-center gap-1 self-start text-sm text-muted-foreground [@media(hover:hover)]:hover:text-foreground"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Back
-      </button>
-      <div>
-        <h3 className="text-base font-semibold">{MODE_TITLE[mode]}</h3>
-        <p className="text-sm text-muted-foreground">{MODE_DESCRIPTION[mode]}</p>
-      </div>
-      <HelpChoicesList mode={mode} interestAreas={interestAreas} onNavigate={onNavigate} />
-    </div>
-  );
-}
-
-/** The same choices as a dialog, opened from the + menu and the launch tile. */
+/** The choices as a dialog, opened from the + menu and the Spotlight launch card. */
 export function HelpChoicesDialog({
   mode,
   interestAreas,

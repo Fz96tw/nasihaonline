@@ -1,0 +1,246 @@
+// Spotlight (PRD §4.19): deck assembly, the deck's daily pacing with backoff,
+// the onboarding repeat schedule, the mid-scroll trigger and the swipe rules,
+// plus the Need help? / Can help? choices. Pure functions only; the card
+// queries are covered by spotlight.db.test.ts.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+  CONTENT_KIND_ORDER,
+  DECK_MAX_CARDS,
+  TRIGGER_ROWS,
+  cardKeyType,
+  deckGapDays,
+  deckSwipeOutcome,
+  isDeckDue,
+  isOnboardingDue,
+  loadSpotlightOrNone,
+  nextIgnoredStreak,
+  scrolledPastRows,
+  selectDeck,
+  spotlightAllowed,
+  type EngagementCardStateLite,
+  type SpotlightCard,
+  type SpotlightCardKind,
+} from "./spotlight.ts";
+import { helpChoices, primaryHelpMode } from "./help-choices.ts";
+
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = new Date("2026-12-12T12:00:00");
+
+function card(kind: SpotlightCardKind, key: string, itemCount = 1): SpotlightCard {
+  return {
+    key,
+    kind,
+    eyebrow: "x",
+    title: key,
+    items: Array.from({ length: itemCount }, (_, i) => ({ id: `${key}-${i}`, title: `item ${i}`, href: "/x" })),
+  };
+}
+
+function state(cardKey: string, overrides: Partial<EngagementCardStateLite> = {}): EngagementCardStateLite {
+  return { cardKey, outcome: "dismissed", showCount: 0, lastShownAt: null, ...overrides };
+}
+
+const states = (...rows: EngagementCardStateLite[]) => new Map(rows.map((row) => [row.cardKey, row]));
+
+describe("deck assembly", () => {
+  const discovery = [
+    card("new-members", "new-members:u1"),
+    card("people", "people:2026-W50"),
+    card("unanswered", "unanswered:t1"),
+    card("help", "help:h1"),
+  ];
+
+  test("[AC:6a458de9:ac_4] a due onboarding card comes first, then help, unanswered, people, new members, at most 4", () => {
+    const deck = selectDeck([...discovery, card("onboarding", "onboarding:interests", 0)], states(), NOW);
+    assert.equal(deck.length, DECK_MAX_CARDS);
+    assert.deepEqual(
+      deck.map((c) => c.kind),
+      ["onboarding", "help", "unanswered", "people"],
+    );
+    assert.deepEqual(CONTENT_KIND_ORDER, ["help", "unanswered", "people", "new-members"]);
+    assert.deepEqual(
+      selectDeck(discovery, states(), NOW).map((c) => c.kind),
+      ["help", "unanswered", "people", "new-members"],
+    );
+  });
+
+  test("[AC:6a458de9:ac_4] a card with nothing to show is never included, and with no cards there is no deck", () => {
+    assert.deepEqual(
+      selectDeck([card("help", "help:empty", 0), card("people", "people:w", 2)], states(), NOW).map((c) => c.key),
+      ["people:w"],
+    );
+    assert.deepEqual(selectDeck([], states(), NOW), []);
+    assert.deepEqual(selectDeck([card("unanswered", "unanswered:none", 0)], states(), NOW), []);
+  });
+
+  test("[AC:6a458de9:ac_4] at most one onboarding or launch card per deck", () => {
+    const deck = selectDeck(
+      [card("onboarding", "onboarding:interests", 0), card("launch", "launch:help-buttons", 0), card("help", "help:h", 1)],
+      states(),
+      NOW,
+    );
+    assert.deepEqual(
+      deck.map((c) => c.key),
+      ["onboarding:interests", "help:h"],
+    );
+  });
+
+  test("[AC:6a458de9:ac_6] a card once seen is never in a deck again, while new content (a new key) is", () => {
+    const seen = states(state("help:h1"), state("people:2026-W50", { outcome: "acted" }));
+    assert.deepEqual(
+      selectDeck(discovery, seen, NOW).map((c) => c.key),
+      ["unanswered:t1", "new-members:u1"],
+    );
+    // A newer help request, or next week's matches, carry new keys.
+    assert.deepEqual(
+      selectDeck([card("help", "help:h2"), card("people", "people:2026-W51")], seen, NOW).map((c) => c.key),
+      ["help:h2", "people:2026-W51"],
+    );
+  });
+
+  test("[AC:deced157:ac_6] the launch card waits while a welcome/intro card still has showings left", () => {
+    const candidates = [card("onboarding", "onboarding:intro", 0), card("launch", "launch:help-buttons", 0)];
+    // The intro was just shown (not due again yet), so nothing from onboarding shows, and the launch card waits.
+    const justShown = states(state("onboarding:intro", { showCount: 1, lastShownAt: new Date(NOW.getTime() - DAY) }));
+    assert.deepEqual(selectDeck(candidates, justShown, NOW), []);
+    // Once the intro is opted out of, the launch card may show.
+    const optedOut = states(state("onboarding:intro", { outcome: "opted_out" }));
+    assert.deepEqual(
+      selectDeck(candidates, optedOut, NOW).map((c) => c.key),
+      ["launch:help-buttons"],
+    );
+  });
+
+  test("[AC:deced157:ac_4] a launch card whose Need help? / Can help? was clicked is gone", () => {
+    const clicked = states(state("launch:help-buttons", { outcome: "acted", showCount: 1, lastShownAt: new Date(NOW.getTime() - 30 * DAY) }));
+    assert.deepEqual(selectDeck([card("launch", "launch:help-buttons", 0)], clicked, NOW), []);
+  });
+});
+
+describe("onboarding schedule", () => {
+  const at = (days: number) => new Date(NOW.getTime() - days * DAY);
+
+  test("[AC:deced157:ac_1] follows the [0, 3, 7]-day profile schedule and stops after 3 showings", () => {
+    assert.equal(isOnboardingDue("onboarding:profile", undefined, NOW), true);
+    assert.equal(isOnboardingDue("onboarding:profile", state("onboarding:profile", { showCount: 1, lastShownAt: at(2) }), NOW), false);
+    assert.equal(isOnboardingDue("onboarding:profile", state("onboarding:profile", { showCount: 1, lastShownAt: at(3) }), NOW), true);
+    assert.equal(isOnboardingDue("onboarding:profile", state("onboarding:profile", { showCount: 2, lastShownAt: at(6) }), NOW), false);
+    assert.equal(isOnboardingDue("onboarding:profile", state("onboarding:profile", { showCount: 2, lastShownAt: at(7) }), NOW), true);
+    assert.equal(isOnboardingDue("onboarding:profile", state("onboarding:profile", { showCount: 3, lastShownAt: at(30) }), NOW), false);
+  });
+
+  test("[AC:deced157:ac_3] interests: 2 showings, 14 days apart", () => {
+    assert.equal(isOnboardingDue("onboarding:interests", state("onboarding:interests", { showCount: 1, lastShownAt: at(13) }), NOW), false);
+    assert.equal(isOnboardingDue("onboarding:interests", state("onboarding:interests", { showCount: 1, lastShownAt: at(14) }), NOW), true);
+    assert.equal(isOnboardingDue("onboarding:interests", state("onboarding:interests", { showCount: 2, lastShownAt: at(60) }), NOW), false);
+  });
+
+  test("[AC:deced157:ac_5] Don't remind me stops it for good, even when its next showing is due", () => {
+    assert.equal(
+      isOnboardingDue("onboarding:profile", state("onboarding:profile", { outcome: "opted_out", showCount: 1, lastShownAt: at(30) }), NOW),
+      false,
+    );
+  });
+
+  test("[AC:deced157:ac_2] clicking an onboarding card's button without finishing counts as one showing, not as done", () => {
+    assert.equal(isOnboardingDue("onboarding:intro", state("onboarding:intro", { outcome: "acted", showCount: 1, lastShownAt: at(3) }), NOW), true);
+  });
+});
+
+describe("deck pacing", () => {
+  const today = new Date("2026-12-12T09:00:00");
+
+  test("[AC:6a458de9:ac_3] at most one deck per local day: not again the same day, again the next", () => {
+    assert.equal(isDeckDue(null, 0, today), true);
+    assert.equal(isDeckDue(new Date("2026-12-12T00:05:00"), 0, new Date("2026-12-12T23:55:00")), false);
+    assert.equal(isDeckDue(new Date("2026-12-11T23:55:00"), 0, new Date("2026-12-12T00:05:00")), true);
+  });
+
+  test("[AC:6a458de9:ac_3] after 3 ignored decks in a row the gap is 2 days, after 6 it's 4; tapping anything resets it", () => {
+    assert.equal(deckGapDays(0), 1);
+    assert.equal(deckGapDays(2), 1);
+    assert.equal(deckGapDays(3), 2);
+    assert.equal(deckGapDays(5), 2);
+    assert.equal(deckGapDays(6), 4);
+    assert.equal(deckGapDays(40), 4);
+    const shown = new Date("2026-12-10T10:00:00");
+    assert.equal(isDeckDue(shown, 3, new Date("2026-12-11T10:00:00")), false);
+    assert.equal(isDeckDue(shown, 3, new Date("2026-12-12T10:00:00")), true);
+    assert.equal(isDeckDue(shown, 6, new Date("2026-12-13T10:00:00")), false);
+    assert.equal(isDeckDue(shown, 6, new Date("2026-12-14T10:00:00")), true);
+    assert.equal(nextIgnoredStreak(2, false), 3);
+    assert.equal(nextIgnoredStreak(5, true), 0);
+  });
+
+  test("[AC:6a458de9:ac_10] error case: an unreadable last-shown time doesn't block decks forever", () => {
+    assert.equal(isDeckDue("not a date", 0, today), true);
+  });
+});
+
+describe("trigger", () => {
+  test("[AC:6a458de9:ac_2] the deck waits until the 8th feed row has scrolled past the top of the screen", () => {
+    assert.equal(TRIGGER_ROWS, 8);
+    const tops = (eighth: number) => [...Array.from({ length: 7 }, (_, i) => eighth - (7 - i) * 200), eighth, eighth + 200];
+    assert.equal(scrolledPastRows(tops(400)), false);
+    assert.equal(scrolledPastRows(tops(-1)), true);
+    assert.equal(scrolledPastRows([-500, -300, -100]), false, "fewer than 8 rows never triggers by scroll");
+  });
+
+  test("[AC:6a458de9:ac_2] only on the plain browse view (no search, no type filter)", () => {
+    assert.equal(spotlightAllowed(undefined, undefined), true);
+    assert.equal(spotlightAllowed("knots", undefined), false);
+    assert.equal(spotlightAllowed(undefined, "help"), false);
+  });
+});
+
+describe("swipe", () => {
+  const drag = (dx: number, dy: number, elapsedMs = 1000) => deckSwipeOutcome({ dx, dy, width: 400, height: 500, elapsedMs });
+
+  test("[AC:6a458de9:ac_5] sideways moves between cards (left = next, right = previous), down closes", () => {
+    assert.equal(drag(-150, 10), "next");
+    assert.equal(drag(150, -10), "prev");
+    assert.equal(drag(10, 200), "close");
+  });
+
+  test("[AC:6a458de9:ac_5] a short slow drag or an upward one springs back; a fast flick counts", () => {
+    assert.equal(drag(-40, 0), "spring-back");
+    assert.equal(drag(0, -300), "spring-back");
+    assert.equal(drag(-60, 0, 60), "next");
+    assert.equal(drag(0, 60, 60), "close");
+  });
+});
+
+describe("loading and analytics", () => {
+  test("[INV:your-nasiha-never-breaks-feed] [AC:6a458de9:ac_9] error case: a failing card load yields no deck instead of throwing", async () => {
+    const logged: unknown[] = [];
+    const data = await loadSpotlightOrNone(
+      async () => {
+        throw new Error("db down");
+      },
+      (_message, error) => logged.push(error),
+    );
+    assert.deepEqual(data.cards, []);
+    assert.equal(logged.length, 1);
+  });
+
+  test("[INV:analytics-no-personal-data] cardKeyType keeps only the prefix (never ids) for analytics", () => {
+    assert.equal(cardKeyType("help:clx123"), "help");
+    assert.equal(cardKeyType("people:2026-W50"), "people");
+    assert.equal(cardKeyType("onboarding:profile"), "onboarding");
+  });
+});
+
+describe("Need help? / Can help?", () => {
+  test("[AC:abba4bb3:ac_3] experts get Can help? as primary; everyone else (and no stage) Need help?", () => {
+    assert.equal(primaryHelpMode("expert"), "can");
+    assert.equal(primaryHelpMode("student"), "need");
+    assert.equal(primaryHelpMode(null), "need");
+  });
+
+  test("[AC:abba4bb3:ac_6] Find a mentor is pre-filtered on the member's interests", () => {
+    const mentor = helpChoices("need", ["fishing", "law"]).find((choice) => choice.label === "Find a mentor");
+    assert.equal(mentor?.href, `/members?openTo=mentoring&interest=${encodeURIComponent("fishing,law")}`);
+    assert.equal(helpChoices("need", []).find((choice) => choice.label === "Find a mentor")?.href, "/members?openTo=mentoring");
+  });
+});

@@ -2,6 +2,8 @@
 
 **Branch:** `community-engagement` · **Built:** 2026-12-10 · **Spec:** `docs/community-engagement-revamp.md` §3, PRD §4.19
 
+> **Superseded in part (2026-12-12):** the Your Nasiha tile and list were removed and replaced by the Spotlight deck (PRD §4.19, spec §3). Sections 3–5 and 8–10 below describe the original build; the Need help forum (§7) and the Need help / Can help destinations (§6) still apply.
+
 You asked me to build all of Phase 1 without checking in, and to log my decisions here for you to review. Each entry gives the decision, why I made it, and where it lives, so you can reverse any of them. Items marked **⚑** are the ones most worth a second look.
 
 ---

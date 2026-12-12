@@ -15,10 +15,8 @@ import {
   isFeedFilter,
   type FeedFilter,
 } from "@/lib/feed";
-import { YourNasihaProvider } from "@/components/your-nasiha/your-nasiha-provider";
-import { YourNasihaListButton } from "@/components/your-nasiha/your-nasiha-list";
-import { YourNasihaCards } from "@/components/your-nasiha/your-nasiha-cards";
-import { yourNasihaTileAllowed } from "@/lib/engagement-cards";
+import { SpotlightLoader } from "@/components/spotlight/spotlight-loader";
+import { spotlightAllowed } from "@/lib/spotlight";
 import { FeedList } from "@/components/feed/feed-list";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
@@ -193,8 +191,6 @@ export default async function WhatsNewPage({
           </Fragment>
         ))}
         <ThisWeekPill />
-        {/* Your Nasiha list (§4.19) — browse only, like the tile. */}
-        {!q && <YourNasihaListButton />}
       </div>
 
       <ThisWeekEventsStrip />
@@ -231,7 +227,6 @@ export default async function WhatsNewPage({
     );
 
   return (
-    <YourNasihaProvider careerStage={profile.careerStage} interestAreas={profile.interestAreas}>
     <main className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
       {showPanes ? (
         <WhatsNewPanes
@@ -249,15 +244,14 @@ export default async function WhatsNewPage({
           {allPane}
         </>
       )}
-      {!q && <ComposeFab />}
-      {/* Your Nasiha cards (§4.19): own Suspense boundary so a slow card query
-          never delays the feed. The pop-up tile only on the plain browse view. */}
-      {!q && (
+      {!q && <ComposeFab help={{ interestAreas: profile.interestAreas, careerStage: profile.careerStage }} />}
+      {/* Spotlight deck (§4.19): plain browse view only, in its own Suspense
+          boundary so a slow card query never delays the feed. */}
+      {spotlightAllowed(q, activeType) && (
         <Suspense fallback={null}>
-          <YourNasihaCards user={user} showTile={yourNasihaTileAllowed(q, activeType)} />
+          <SpotlightLoader user={user} interestAreas={profile.interestAreas} />
         </Suspense>
       )}
     </main>
-    </YourNasihaProvider>
   );
 }

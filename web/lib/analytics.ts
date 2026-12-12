@@ -35,27 +35,39 @@ export function isPrimaryActionTarget(target: EventTarget | null): boolean {
   return el !== null && !el.closest("[data-live-secondary]");
 }
 
-// Your Nasiha tiles (PRD §4.19, docs/community-engagement-revamp.md §3.6).
-// Only the cardKey *type* (its prefix, never ids) and the career stage are sent.
-export type YourNasihaEvent =
-  | "tile-shown"
-  | "tile-clicked"
-  | "tile-dismissed"
-  | "tile-more-clicked"
-  | "list-opened"
+// Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3.6).
+// Only the cardKey *type* (its prefix, never ids), the career stage and
+// small states/counts are sent — never member or item ids, names or titles.
+export type SpotlightEvent =
+  | "deck-shown"
+  | "deck-closed"
+  | "card-viewed"
+  | "card-clicked"
+  | "card-opted-out"
   | "need-help"
   | "can-help";
 
-export function trackYourNasiha(
-  event: YourNasihaEvent,
-  data: { cardType?: string; careerStage?: string | null; method?: string; source?: string } = {},
+export function trackSpotlight(
+  event: SpotlightEvent,
+  data: {
+    cardType?: string;
+    careerStage?: string | null;
+    method?: string;
+    source?: string;
+    cardCount?: number;
+    engaged?: boolean;
+    trigger?: string;
+  } = {},
 ) {
-  const payload: Record<string, string> = { careerStage: data.careerStage ?? "early_career" };
+  const payload: Record<string, string | number | boolean> = { careerStage: data.careerStage ?? "early_career" };
   if (data.cardType) payload.cardType = data.cardType;
   if (data.method) payload.method = data.method;
   if (data.source) payload.source = data.source;
+  if (data.trigger) payload.trigger = data.trigger;
+  if (data.cardCount !== undefined) payload.cardCount = data.cardCount;
+  if (data.engaged !== undefined) payload.engaged = data.engaged;
   try {
-    (window as UmamiWindow).umami?.track?.(`your-nasiha-${event}`, payload);
+    (window as UmamiWindow).umami?.track?.(`spotlight-${event}`, payload);
   } catch {
     // Analytics must never break the UI.
   }

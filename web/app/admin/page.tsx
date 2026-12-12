@@ -153,7 +153,7 @@ const ADMIN_SECTIONS = [
   {
     href: "/admin/community-engagement",
     title: "Community Engagement",
-    description: "Start or stop the Your Nasiha launch tile for Need help / Can help.",
+    description: "Start or stop the Spotlight launch card for Need help / Can help.",
     group: "Communications",
   },
   {

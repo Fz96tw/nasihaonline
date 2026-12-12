@@ -1,11 +1,11 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
-import { recordEngagementCardAction } from "@/lib/engagement-cards-server";
+import { recordEngagementCardAction } from "@/lib/spotlight-server";
 import { engagementCardActionSchema } from "@/lib/validation/engagement-cards";
 
 /**
- * POST /api/me/engagement-cards — records the viewer's own dismiss / acted /
- * "Don't remind me" / onboarding showing for a Your Nasiha card (§4.19).
+ * POST /api/me/engagement-cards — records the viewer's own seen / acted /
+ * "Don't remind me" / onboarding showing for a Spotlight card (§4.19).
  * Always the signed-in member's own row; never accepts a user id.
  */
 export async function POST(request: NextRequest) {

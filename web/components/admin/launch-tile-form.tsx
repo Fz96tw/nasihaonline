@@ -6,7 +6,7 @@ import { Button } from "@/components/ui/button";
 import { LocalDateTime } from "@/components/local-date-time";
 import { getCsrfToken } from "@/lib/csrf-client";
 
-/** Start/stop the Your Nasiha launch tile — SiteSettings.helpButtonsLaunchedAt (§4.19). */
+/** Start/stop the Spotlight launch card — SiteSettings.helpButtonsLaunchedAt (§4.19). */
 export function LaunchTileForm({ launchedAt, endsAt }: { launchedAt: string | null; endsAt: string | null }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
@@ -15,8 +15,8 @@ export function LaunchTileForm({ launchedAt, endsAt }: { launchedAt: string | nu
 
   async function save(next: boolean) {
     const message = next
-      ? "Start the launch tile now? Every member will see it up to twice over the next 60 days."
-      : "Stop the launch tile? Members won't see it again unless you start it anew.";
+      ? "Start the launch card now? Every member will see it up to twice over the next 60 days."
+      : "Stop the launch card? Members won't see it again unless you start it anew.";
     if (!window.confirm(message)) return;
     setSaving(true);
     setError(null);

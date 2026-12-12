@@ -336,7 +336,8 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
   const hasInlineEventBadge = hasEventBadge && !hasOverlayEventBadge;
 
   return (
-    <li>
+    // data-feed-row: the Spotlight deck's scroll trigger counts these (§4.19).
+    <li data-feed-row>
       <FeedRowLink
         item={item}
         className={cn(

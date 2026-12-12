@@ -1,0 +1,552 @@
+import "server-only";
+import { db } from "@/lib/db";
+import { EngagementCardOutcome, ForumThreadVisibility, ReviewItemStatus, Role } from "@/lib/generated/prisma/enums";
+import type { UserModel } from "@/lib/generated/prisma/models/User";
+import type { InterestArea } from "@/lib/generated/prisma/enums";
+import { isForumAccessibleToMember } from "@/lib/forums-server";
+import { NEED_HELP_FORUM_SLUG } from "@/lib/forums";
+import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
+import { DIRECTORY_TIERS } from "@/lib/members";
+import { getMemberCommunityContext, getOrCreateProfile, isProfileComplete } from "@/lib/profile-server";
+import { getProfileAvatarUrl } from "@/lib/storage";
+import {
+  CARD_MAX_ITEMS,
+  LAUNCH_CARD_KEY,
+  LAUNCH_WINDOW_DAYS,
+  nextIgnoredStreak,
+  selectDeck,
+  type EngagementCardAction,
+  type EngagementCardStateLite,
+  type SpotlightCard,
+  type SpotlightData,
+  type SpotlightItem,
+} from "@/lib/spotlight";
+
+// Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
+// half: builds every discovery and onboarding card that applies to a member,
+// then hands them to the pure deck rules in lib/spotlight.ts. Nothing here
+// duplicates the bell: there are no meeting-request, Knowledge Hours or
+// review-volunteer cards.
+
+const DAY_MS = 24 * 60 * 60 * 1000;
+/** How far back discovery cards look for help requests, questions and new members. */
+const DISCOVERY_WINDOW_MS = 14 * DAY_MS;
+const INTRO_WINDOW_DAYS = 30;
+
+function displayName(name: string | null | undefined): string {
+  return name?.trim() || "A member";
+}
+
+/** ISO year-week, e.g. "2026-W50" — the people card gets a fresh key each week. */
+export function isoWeek(date: Date): string {
+  const d = new Date(Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate()));
+  const day = d.getUTCDay() || 7;
+  d.setUTCDate(d.getUTCDate() + 4 - day);
+  const yearStart = new Date(Date.UTC(d.getUTCFullYear(), 0, 1));
+  const week = Math.ceil(((d.getTime() - yearStart.getTime()) / DAY_MS + 1) / 7);
+  return `${d.getUTCFullYear()}-W${String(week).padStart(2, "0")}`;
+}
+
+/** A small, stable hash, so each week's people card rotates who comes first among equal matches. */
+function weeklyRank(id: string, week: string): number {
+  let hash = 2166136261;
+  for (const char of `${week}:${id}`) {
+    hash ^= char.charCodeAt(0);
+    hash = Math.imul(hash, 16777619);
+  }
+  return hash >>> 0;
+}
+
+type MemberProfile = Awaited<ReturnType<typeof getOrCreateProfile>>;
+
+/** Lower-cased names a category must match: interest labels, free-text expertise, tagged skills. */
+function memberMatchTerms(profile: MemberProfile): Set<string> {
+  return new Set(
+    [
+      ...profile.interestAreas.map((area) => INTEREST_AREA_LABELS[area]),
+      ...profile.expertiseAreas,
+      ...profile.skills.map(({ skill }) => skill.name),
+    ]
+      .map((term) => term.trim().toLowerCase())
+      .filter(Boolean),
+  );
+}
+
+function matchingFields(names: string[], terms: Set<string>): string[] {
+  return names.filter((name) => terms.has(name.toLowerCase()));
+}
+
+/**
+ * Members looking for help in your field: Need help threads and open review
+ * calls from the last 14 days whose categories match the member's interests,
+ * expertise or skills. Never the member's own, never one they already replied
+ * to, offered on or were invited to.
+ */
+async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCard | null> {
+  if (terms.size === 0) return null;
+  const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
+  const [reviewCalls, threads] = await Promise.all([
+    db.reviewItem.findMany({
+      where: {
+        seekingReviewers: true,
+        status: ReviewItemStatus.open,
+        submitterId: { not: userId },
+        submitter: { suspended: false },
+        lastActivityAt: { gte: since },
+        volunteerOffers: { none: { userId } },
+        invitees: { none: { userId } },
+      },
+      orderBy: { lastActivityAt: "desc" },
+      take: 30,
+      select: {
+        id: true,
+        title: true,
+        lastActivityAt: true,
+        submitter: { select: { name: true } },
+        categories: { select: { category: { select: { name: true } } } },
+      },
+    }),
+    db.forumThread.findMany({
+      where: {
+        forum: { slug: NEED_HELP_FORUM_SLUG, active: true },
+        removed: false,
+        isGroupMessage: false,
+        // Need help threads can't be invite-only, but never rely on that here.
+        visibility: ForumThreadVisibility.community,
+        authorId: { not: userId },
+        author: { suspended: false },
+        createdAt: { gte: since },
+        posts: { none: { authorId: userId } },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 30,
+      select: {
+        id: true,
+        title: true,
+        createdAt: true,
+        author: { select: { name: true } },
+        categories: { select: { category: { select: { name: true } } } },
+      },
+    }),
+  ]);
+
+  const items: (SpotlightItem & { at: number })[] = [];
+  for (const item of reviewCalls) {
+    const fields = matchingFields(item.categories.map(({ category }) => category.name), terms);
+    if (fields.length === 0) continue;
+    items.push({
+      id: item.id,
+      title: item.title,
+      subtitle: `${displayName(item.submitter.name)} wants reviewers · ${fields[0]}`,
+      href: `/review-feedback/${item.id}`,
+      at: item.lastActivityAt.getTime(),
+    });
+  }
+  for (const thread of threads) {
+    const fields = matchingFields(thread.categories.map(({ category }) => category.name), terms);
+    if (fields.length === 0) continue;
+    items.push({
+      id: thread.id,
+      title: thread.title,
+      subtitle: `${displayName(thread.author.name)} is asking for help · ${fields[0]}`,
+      href: `/forums/${NEED_HELP_FORUM_SLUG}/${thread.id}`,
+      at: thread.createdAt.getTime(),
+    });
+  }
+  if (items.length === 0) return null;
+  items.sort((a, b) => b.at - a.at);
+  const shown: SpotlightItem[] = items.slice(0, CARD_MAX_ITEMS).map((item) => ({ id: item.id, title: item.title, subtitle: item.subtitle, href: item.href }));
+  return {
+    // The newest item keys the card: a new request makes a new card.
+    key: `help:${shown[0].id}`,
+    kind: "help",
+    eyebrow: "Can you help?",
+    title: items.length === 1 ? "A member in your field is looking for help" : `${items.length} members in your field are looking for help`,
+    items: shown,
+    seeAll: { label: "See all help requests", href: "/whats-new?type=help" },
+  };
+}
+
+/**
+ * Unanswered questions in your field: forum threads from the last 14 days
+ * that nobody but their author has posted in, whose categories (or forum's
+ * category) match the member. Never Need help threads (the help card has
+ * those), never removed, invite-only or group-message threads, never one in a
+ * community forum the member can't open, never the member's own.
+ */
+async function unansweredCard(user: UserModel, terms: Set<string>): Promise<SpotlightCard | null> {
+  if (terms.size === 0) return null;
+  const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
+  const [threads, member] = await Promise.all([
+    db.forumThread.findMany({
+      where: {
+        forum: { active: true, slug: { not: NEED_HELP_FORUM_SLUG } },
+        removed: false,
+        isGroupMessage: false,
+        visibility: ForumThreadVisibility.community,
+        eventId: null,
+        knowledgeItemId: null,
+        externalArticleId: null,
+        authorId: { not: user.id },
+        author: { suspended: false },
+        createdAt: { gte: since },
+      },
+      orderBy: { createdAt: "desc" },
+      take: 60,
+      select: {
+        id: true,
+        title: true,
+        authorId: true,
+        createdAt: true,
+        author: { select: { name: true } },
+        forum: { select: { slug: true, name: true, category: { select: { communityId: true, name: true } } } },
+        categories: { select: { category: { select: { name: true } } } },
+        posts: { where: { removed: false }, select: { authorId: true }, take: 10 },
+      },
+    }),
+    getMemberCommunityContext(user.id),
+  ]);
+  const isPrivileged = user.role === Role.admin || user.role === Role.moderator;
+
+  const items: SpotlightItem[] = [];
+  for (const thread of threads) {
+    if (thread.posts.some((post) => post.authorId !== thread.authorId)) continue;
+    if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
+    const names = [...thread.categories.map(({ category }) => category.name), ...(thread.forum.category ? [thread.forum.category.name] : [])];
+    const fields = matchingFields(names, terms);
+    if (fields.length === 0) continue;
+    items.push({
+      id: thread.id,
+      title: thread.title,
+      subtitle: `${displayName(thread.author.name)} in ${thread.forum.name} · ${fields[0]}`,
+      href: `/forums/${thread.forum.slug}/${thread.id}`,
+    });
+  }
+  if (items.length === 0) return null;
+  const shown = items.slice(0, CARD_MAX_ITEMS);
+  return {
+    key: `unanswered:${shown[0].id}`,
+    kind: "unanswered",
+    eyebrow: "No replies yet",
+    title: items.length === 1 ? "A question in your field is waiting for an answer" : `${items.length} questions in your field are waiting for answers`,
+    body: "Be the first to reply.",
+    items: shown,
+    seeAll: { label: "Browse forums", href: "/forums" },
+  };
+}
+
+type DirectoryMatch = {
+  userId: string;
+  name: string | null;
+  avatarUrl: string | null;
+  createdAt: Date;
+  shared: string[];
+  openTo: string[];
+};
+
+/**
+ * Directory-listed members (not suspended, Directory tier, not the member)
+ * who share at least one interest area or tagged skill with the member, with
+ * what they share. Members who opted out of the Directory are never returned.
+ */
+async function directoryMatches(userId: string, profile: MemberProfile, createdSince?: Date): Promise<DirectoryMatch[]> {
+  const skillIds = profile.skills.map(({ skill }) => skill.id);
+  if (profile.interestAreas.length === 0 && skillIds.length === 0) return [];
+  const rows = await db.profile.findMany({
+    where: {
+      userId: { not: userId },
+      listInDirectory: true,
+      user: { tier: { in: DIRECTORY_TIERS }, suspended: false, ...(createdSince ? { createdAt: { gte: createdSince } } : {}) },
+      OR: [
+        ...(profile.interestAreas.length > 0 ? [{ interestAreas: { hasSome: profile.interestAreas } }] : []),
+        ...(skillIds.length > 0 ? [{ skills: { some: { skillId: { in: skillIds } } } }] : []),
+      ],
+    },
+    take: 200,
+    select: {
+      userId: true,
+      avatarUrl: true,
+      interestAreas: true,
+      openTo: true,
+      skills: { select: { skillId: true, skill: { select: { name: true } } } },
+      user: { select: { name: true, createdAt: true } },
+    },
+  });
+  const myAreas = new Set<InterestArea>(profile.interestAreas);
+  const mySkills = new Set(skillIds);
+  return rows.map((row) => ({
+    userId: row.userId,
+    name: row.user.name,
+    avatarUrl: getProfileAvatarUrl(row.avatarUrl),
+    createdAt: row.user.createdAt,
+    openTo: row.openTo,
+    shared: [
+      ...row.interestAreas.filter((area) => myAreas.has(area)).map((area) => INTEREST_AREA_LABELS[area]),
+      ...row.skills.filter(({ skillId }) => mySkills.has(skillId)).map(({ skill }) => skill.name),
+    ],
+  }));
+}
+
+function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
+  const shared = match.shared.slice(0, 2).join(", ");
+  return {
+    id: match.userId,
+    title: displayName(match.name),
+    subtitle: [shared ? `Shares ${shared}` : null, extra].filter(Boolean).join(" · ") || undefined,
+    href: `/members/${match.userId}`,
+    avatar: { name: displayName(match.name), src: match.avatarUrl },
+  };
+}
+
+/** New members in your field: joined in the last 14 days and sharing an interest or skill. */
+async function newMembersCard(userId: string, profile: MemberProfile): Promise<SpotlightCard | null> {
+  const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
+  if (matches.length === 0) return null;
+  matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  const shown = matches.slice(0, CARD_MAX_ITEMS);
+  return {
+    key: `new-members:${shown[0].userId}`,
+    kind: "new-members",
+    eyebrow: "New here",
+    title: matches.length === 1 ? "A new member shares your interests" : `${matches.length} new members share your interests`,
+    body: "Say hello and make them welcome.",
+    items: shown.map((match) => personItem(match)),
+  };
+}
+
+/**
+ * Members who share your interests or expertise. Ranked by how much they
+ * share; students and early-career members see members open to mentoring
+ * first, experts see members open to being mentored first. Among equal
+ * matches the order rotates each week, and the card's key is the ISO week.
+ */
+async function peopleCard(
+  userId: string,
+  profile: MemberProfile,
+  exclude: Set<string>,
+  week: string,
+): Promise<SpotlightCard | null> {
+  const isExpert = profile.careerStage === "expert";
+  const preferredOpenTo = isExpert ? "being_mentored" : "mentoring";
+  const matches = (await directoryMatches(userId, profile)).filter((match) => !exclude.has(match.userId));
+  if (matches.length === 0) return null;
+  const score = (match: DirectoryMatch) => match.shared.length * 2 + (match.openTo.includes(preferredOpenTo) ? 1 : 0);
+  matches.sort((a, b) => score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
+  const interests = profile.interestAreas.join(",");
+  return {
+    key: `people:${week}`,
+    kind: "people",
+    eyebrow: "Your people",
+    title: "Members who share your interests",
+    body: isExpert ? "Some of them are looking for guidance." : "Some of them are open to mentoring.",
+    items: matches
+      .slice(0, CARD_MAX_ITEMS)
+      .map((match) =>
+        personItem(match, match.openTo.includes(preferredOpenTo) ? (isExpert ? "Looking for guidance" : "Open to mentoring") : undefined),
+      ),
+    seeAll: { label: "See more in the Directory", href: interests ? `/members?interest=${interests}` : "/members" },
+  };
+}
+
+function onboardingCards(input: {
+  user: UserModel;
+  profileComplete: boolean;
+  interestAreas: InterestArea[];
+  hasPosted: boolean;
+  helpButtonsLaunchedAt: Date | null;
+}): SpotlightCard[] {
+  const { user, profileComplete, interestAreas, hasPosted, helpButtonsLaunchedAt } = input;
+  const now = Date.now();
+  const cards: SpotlightCard[] = [];
+
+  if (user.requiresProfileOnboarding && !profileComplete) {
+    cards.push({
+      key: "onboarding:profile",
+      kind: "onboarding",
+      eyebrow: "Welcome",
+      title: "Welcome to NASIHA",
+      body: "Add your interests and expertise so members can find you, and so we can suggest mentors and people in your field.",
+      items: [],
+      action: { label: "Finish my profile", href: "/profile" },
+    });
+  }
+
+  const accountAgeDays = (now - user.createdAt.getTime()) / DAY_MS;
+  if (profileComplete && accountAgeDays < INTRO_WINDOW_DAYS && !hasPosted) {
+    cards.push({
+      key: "onboarding:intro",
+      kind: "onboarding",
+      eyebrow: "Say hello",
+      title: "Introduce yourself",
+      body: "We welcomed you on the feed. Say hello and tell members what you work on and what you'd like to learn.",
+      items: [],
+      action: { label: "Write an intro", href: "/post/new?intro=1" },
+    });
+  }
+
+  if (!user.requiresProfileOnboarding && interestAreas.length === 0) {
+    cards.push({
+      key: "onboarding:interests",
+      kind: "onboarding",
+      eyebrow: "Get matched",
+      title: "Add your interests",
+      body: "Add your interests to get matched with mentors, members and questions in your field.",
+      items: [],
+      action: { label: "Add interests", href: "/profile#interest-areas" },
+    });
+  }
+
+  if (helpButtonsLaunchedAt && now - helpButtonsLaunchedAt.getTime() < LAUNCH_WINDOW_DAYS * DAY_MS) {
+    cards.push({
+      key: LAUNCH_CARD_KEY,
+      kind: "launch",
+      eyebrow: "New on NASIHA",
+      title: "Ask for help, or offer it",
+      body: "Find a mentor or a reviewer, or let members know what you can help with. You'll always find these under the + button.",
+      items: [],
+    });
+  }
+
+  return cards;
+}
+
+/**
+ * Every card that applies to this member right now (at most one per kind,
+ * before seen cards are dropped), plus the member's card states. Split out
+ * from getSpotlight so tests can check each card's content directly.
+ */
+export async function getSpotlightCandidates(user: UserModel): Promise<{
+  candidates: SpotlightCard[];
+  states: Map<string, EngagementCardStateLite>;
+  careerStage: string | null;
+}> {
+  const [profile, settings, postCount, threadCount, stateRows] = await Promise.all([
+    getOrCreateProfile(user.id),
+    db.siteSettings.findUnique({ where: { id: 1 }, select: { helpButtonsLaunchedAt: true } }),
+    db.forumPost.count({ where: { authorId: user.id } }),
+    db.forumThread.count({ where: { authorId: user.id, isGroupMessage: false } }),
+    db.engagementCardState.findMany({
+      where: { userId: user.id },
+      select: { cardKey: true, outcome: true, showCount: true, lastShownAt: true },
+    }),
+  ]);
+  const profileComplete = isProfileComplete(profile);
+  // The §4.3 banner is showing: matching needs profile data, so no people cards yet.
+  const bannerShowing = user.requiresProfileOnboarding && !profileComplete;
+  // Friend-tier members can't open the Directory, so people cards would dead-end for them.
+  const canUseDirectory = !!user.tier && DIRECTORY_TIERS.includes(user.tier);
+  const terms = memberMatchTerms(profile);
+  const peopleAllowed = canUseDirectory && !bannerShowing;
+
+  const [help, unanswered, newMembers] = await Promise.all([
+    helpCard(user.id, terms),
+    unansweredCard(user, terms),
+    peopleAllowed ? newMembersCard(user.id, profile) : Promise.resolve(null),
+  ]);
+  const people = peopleAllowed
+    ? await peopleCard(user.id, profile, new Set(newMembers?.items.map((item) => item.id) ?? []), isoWeek(new Date()))
+    : null;
+  const onboarding = onboardingCards({
+    user,
+    profileComplete,
+    interestAreas: profile.interestAreas,
+    hasPosted: postCount + threadCount > 0,
+    helpButtonsLaunchedAt: settings?.helpButtonsLaunchedAt ?? null,
+  });
+
+  return {
+    candidates: [...onboarding, help, unanswered, people, newMembers].filter((card): card is SpotlightCard => card !== null),
+    states: new Map<string, EngagementCardStateLite>(stateRows.map((row) => [row.cardKey, row])),
+    careerStage: profile.careerStage,
+  };
+}
+
+/**
+ * The member's deck for this visit, plus what the client needs for the
+ * pacing check (done on the member's own clock, see isDeckDue).
+ */
+export async function getSpotlight(user: UserModel): Promise<SpotlightData> {
+  const { candidates, states, careerStage } = await getSpotlightCandidates(user);
+  return {
+    cards: selectDeck(candidates, states, new Date()),
+    lastShownAt: user.spotlightShownAt?.toISOString() ?? null,
+    ignoredStreak: user.spotlightIgnoredStreak,
+    careerStage,
+  };
+}
+
+/**
+ * Records a deck being shown (stamps spotlightShownAt, which paces the next
+ * deck on every device) or closed (engaged resets the ignored streak, a close
+ * without tapping anything grows it). Only ever the given member's own row.
+ */
+export async function recordSpotlightDeckEvent(userId: string, event: "shown" | "closed", engaged = false): Promise<void> {
+  if (event === "shown") {
+    await db.user.update({ where: { id: userId }, data: { spotlightShownAt: new Date() } });
+    return;
+  }
+  const current = await db.user.findUnique({ where: { id: userId }, select: { spotlightIgnoredStreak: true } });
+  if (!current) return;
+  await db.user.update({
+    where: { id: userId },
+    data: { spotlightIgnoredStreak: nextIgnoredStreak(current.spotlightIgnoredStreak, engaged) },
+  });
+}
+
+/** Onboarding/launch keys, the only ones whose showings are counted. */
+function isRepeatingKey(cardKey: string): boolean {
+  return cardKey.startsWith("onboarding:") || cardKey.startsWith("launch:");
+}
+
+/**
+ * Two writes for the same card can race (a retry, two tabs): both miss the
+ * row, both insert, and the loser hits the (userId, cardKey) unique index.
+ * The row exists by then, so running the same upsert again just updates it.
+ */
+async function upsertCardState(args: Parameters<typeof db.engagementCardState.upsert>[0]): Promise<void> {
+  try {
+    await db.engagementCardState.upsert(args);
+  } catch (error) {
+    if (typeof error !== "object" || error === null || (error as { code?: string }).code !== "P2002") throw error;
+    await db.engagementCardState.upsert(args);
+  }
+}
+
+async function launchRunning(): Promise<boolean> {
+  const settings = await db.siteSettings.findUnique({ where: { id: 1 }, select: { helpButtonsLaunchedAt: true } });
+  const launchedAt = settings?.helpButtonsLaunchedAt;
+  return !!launchedAt && Date.now() - launchedAt.getTime() < LAUNCH_WINDOW_DAYS * DAY_MS;
+}
+
+/**
+ * Records what the member did with a Spotlight card. One row per (member, key):
+ * - shown: onboarding/launch only, counts a showing for the spaced schedule;
+ * - seen: a discovery card came up in a deck, so it's never shown again;
+ * - acted: an item, See all or the primary button was tapped. Overrides seen.
+ *   For the launch card this is only recorded while the launch is running,
+ *   so a click before launch can't hide the card later;
+ * - opted_out: "Don't remind me" on an onboarding/launch card.
+ * A "seen" never downgrades an earlier acted/opted_out.
+ */
+export async function recordEngagementCardAction(userId: string, cardKey: string, action: EngagementCardAction): Promise<void> {
+  const where = { userId_cardKey: { userId, cardKey } };
+  if (action === "shown") {
+    if (!isRepeatingKey(cardKey)) return;
+    const now = new Date();
+    await upsertCardState({
+      where,
+      create: { userId, cardKey, outcome: EngagementCardOutcome.dismissed, showCount: 1, lastShownAt: now },
+      update: { showCount: { increment: 1 }, lastShownAt: now },
+    });
+    return;
+  }
+  if (action === "acted" || action === "opted_out") {
+    if (action === "acted" && cardKey === LAUNCH_CARD_KEY && !(await launchRunning())) return;
+    const outcome = action === "acted" ? EngagementCardOutcome.acted : EngagementCardOutcome.opted_out;
+    await upsertCardState({ where, create: { userId, cardKey, outcome }, update: { outcome } });
+    return;
+  }
+  // seen: onboarding cards count showings instead, so this is a no-op for them.
+  if (isRepeatingKey(cardKey)) return;
+  await upsertCardState({ where, create: { userId, cardKey, outcome: EngagementCardOutcome.dismissed }, update: {} });
+}
