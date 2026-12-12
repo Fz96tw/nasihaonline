@@ -118,6 +118,14 @@ describe("pop-up tile (1.2)", () => {
 });
 
 describe("Your Nasiha list (1.3)", () => {
+  test("[AC:abba4bb3:ac_1] the Your Nasiha button shows the eligible-card count, and no count at all when there are none", () => {
+    const list = read("components/your-nasiha/your-nasiha-list.tsx");
+    assert.match(list, /const count = cards\?\.length \?\? 0;/);
+    // The badge and the count in the label only render above zero. The button itself stays: it opens Need help? / Can help?.
+    assert.match(list, /\{count > 0 && \(\s*<span[^>]*>\s*\{count\}/);
+    assert.match(list, /aria-label=\{count > 0 \? `Your Nasiha, \$\{count\} item/);
+  });
+
   test("[AC:abba4bb3:ac_2] the list shows Need help? / Can help? first, then the cards, then Open dashboard", () => {
     const list = read("components/your-nasiha/your-nasiha-list.tsx");
     const body = list.slice(list.indexOf("const body = helpMode"));
