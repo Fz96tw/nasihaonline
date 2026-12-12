@@ -236,6 +236,16 @@ describe("error cases (Phase 1)", () => {
     }
   });
 
+  test("[AC:deced157:ac_10] error case: an onboarding tile opens before its showing is recorded, and a failed write is swallowed (that showing just goes uncounted)", () => {
+    const tile = read("components/your-nasiha/your-nasiha-tile.tsx");
+    // The tile opens first; the "shown" write is fire-and-forget after it, never awaited.
+    before(tile, "setOpen(true);", 'if (isRepeating) postCardAction(card.key, "shown");');
+    assert.doesNotMatch(tile, /await postCardAction|postCardAction\([^)]*\)\.then/);
+    const actions = read("components/your-nasiha/card-actions.ts");
+    assert.match(actions, /export function postCardAction\([^)]*\): void \{\s*void \(async \(\) => \{\s*try \{/);
+    assert.match(actions, /\} catch \{/);
+  });
+
   test("[INV:your-nasiha-never-breaks-feed] [AC:abba4bb3:ac_8] error case: if the cards fail to load, the list still offers Need help? / Can help? and Open dashboard", () => {
     assert.match(read("components/your-nasiha/your-nasiha-cards.tsx"), /loadCardsOrNone\(/);
     const list = read("components/your-nasiha/your-nasiha-list.tsx");
