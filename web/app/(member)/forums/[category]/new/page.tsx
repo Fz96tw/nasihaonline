@@ -36,7 +36,7 @@ export default async function NewForumThreadPage({ params }: { params: { categor
   const myCommunityIds = profile.communities.map((c) => c.community.id);
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <div>
         <h1 className="text-2xl font-bold tracking-tight">New Thread in {forum.name}</h1>
       </div>

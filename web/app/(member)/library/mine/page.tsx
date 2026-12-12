@@ -26,7 +26,7 @@ export default async function MyLibrarySubmissionsPage() {
   const submissions = await getMySubmissions(user.id);
 
   return (
-    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 p-8">
+    <main className="mx-auto flex min-h-screen w-full max-w-3xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <div className="flex items-center justify-between">
         <div>
           <Link

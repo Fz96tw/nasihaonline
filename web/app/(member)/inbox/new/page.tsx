@@ -26,7 +26,7 @@ export default async function NewConversationPage({
   const member = searchParams.to && searchParams.to !== user.id ? await getDirectoryMemberById(searchParams.to) : null;
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <BackLink fallbackHref="/inbox" />
       <h1 className="text-2xl font-bold tracking-tight">New message</h1>
       <NewConversationComposer

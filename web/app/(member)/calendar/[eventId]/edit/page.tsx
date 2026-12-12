@@ -30,7 +30,7 @@ export default async function EditEventPage({ params }: { params: { eventId: str
   const [communities, categories] = await Promise.all([getAllCommunities(), getEventCategories()]);
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-2xl flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       {/* Only ever set by a brand-new draft's "Save Draft" redirecting here
           for the first time — see submit-event-form.tsx's onSubmit. */}
       <SavedBanner message="Draft saved." />

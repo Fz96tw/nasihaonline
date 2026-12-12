@@ -27,7 +27,7 @@ export default async function ProfilePage() {
   const initialCity = savedCity ? { id: savedCity.id, label: cityLabel(savedCity), iso2: savedCity.iso2 } : null;
 
   return (
-    <main className="mx-auto flex max-w-[960px] flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-[960px] flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <div>
         <BackLink fallbackHref="/dashboard" />
         <div className="mt-2 flex items-center gap-3">

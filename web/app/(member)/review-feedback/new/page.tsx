@@ -24,7 +24,7 @@ export default async function NewReviewItemPage() {
   ]);
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-2xl flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Submit Item for Peer Review</h1>
         <p className="text-muted-foreground">

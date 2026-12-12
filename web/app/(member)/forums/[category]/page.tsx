@@ -109,7 +109,7 @@ export default async function ForumCategoryPage({
   };
 
   return (
-    <main className="mx-auto flex max-w-[1120px] flex-col gap-6 p-8">
+    <main className="mx-auto flex max-w-[1120px] flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-center justify-between gap-4">
         <div>
           <Link href="/forums" className="mb-1 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline">

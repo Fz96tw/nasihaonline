@@ -38,7 +38,7 @@ export default async function NewPostPage() {
   if (!defaultForum) redirect("/whats-new");
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-6 p-8">
+    <main className="mx-auto flex max-w-2xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <h1 className="text-2xl font-bold tracking-tight">Create a post</h1>
       <NewThreadForm
         variant="post"

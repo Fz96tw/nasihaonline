@@ -26,7 +26,7 @@ export default async function ContributionsPage() {
   ]);
 
   return (
-    <main className="mx-auto flex max-w-[1120px] flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-[1120px] flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <div>
         <Link href="/dashboard" className="text-sm text-muted-foreground hover:underline">
           ← Back to Dashboard

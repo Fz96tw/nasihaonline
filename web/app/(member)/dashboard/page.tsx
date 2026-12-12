@@ -55,7 +55,7 @@ export default async function DashboardPage() {
   const draftCount = draftLibraryCount + draftEventCount;
 
   return (
-    <main className="mx-auto flex max-w-[1280px] flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-[1280px] flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <div className="flex flex-wrap items-start justify-between gap-4">
         <div>
           <h1 className="flex items-center gap-2 text-3xl font-bold tracking-tight">

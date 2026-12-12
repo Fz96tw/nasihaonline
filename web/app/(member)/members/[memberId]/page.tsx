@@ -47,7 +47,7 @@ export default async function MemberProfilePage({ params }: { params: { memberId
   const canEditLibraryItems = user.id === params.memberId || isPrivileged;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-3xl flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <BackLink fallbackHref="/members" />
 
       <MemberProfileView member={member} currentUserId={user.id} />

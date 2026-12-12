@@ -215,7 +215,7 @@ export default async function LibraryItemDetailPage({
     ) : null;
 
   return (
-    <main className="mx-auto max-w-3xl px-8 py-16">
+    <main className="mx-auto max-w-3xl px-3 py-8 sm:px-8 sm:py-16">
       <BackLink
         fallbackHref={isPreview ? "/library/mine" : user ? "/library" : "/"}
         className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline"
