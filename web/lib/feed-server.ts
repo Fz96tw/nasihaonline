@@ -19,7 +19,17 @@ import {
   getSurveyHeroImageUrl,
   getKnowledgeItemHeroImageUrl,
 } from "@/lib/storage";
-import { ARTICLE_BUNDLE_ID_PREFIX, withFeedRef, type FeedGallerySlide, type FeedItem, type FeedItemType, type FeedCursor } from "@/lib/feed";
+import {
+  ARTICLE_BUNDLE_ID_PREFIX,
+  rankThreadParticipants,
+  threadParticipantsForRow,
+  withFeedRef,
+  type FeedGallerySlide,
+  type FeedItem,
+  type FeedItemType,
+  type FeedCursor,
+  type FeedThreadParticipant,
+} from "@/lib/feed";
 import { allForumPostImageUrls, EXTERNAL_IMAGE_EXTENSIONS, FORUM_POST_IMAGE_URL_PREFIX, libraryBodyImageUrls, MAX_FEED_CAROUSEL_IMAGES, stripPastedImageTokens } from "@/lib/pasted-images";
 import { extractSnippet, textContainsMatch } from "@/lib/text-highlight";
 import { firstYoutubeUrlInText, youtubeEmbedUrl, youtubeThumbnailUrl } from "@/lib/youtube";
@@ -1026,6 +1036,44 @@ export async function getFeedPage(params: {
     }
   }
 
+  // Everyone with a live (non-removed) post in each thread, for the row's
+  // participant avatar stack beside its reply count. One GROUP BY over the
+  // page's threads, then one user lookup. Suspended members are left out,
+  // same as the feed's own author filter. Ordered for the viewer: members
+  // they follow first, then most recently active.
+  const participantsByThread = new Map<string, FeedThreadParticipant[]>();
+  if (forumThreads.length > 0) {
+    const [groups, viewerFollows] = await Promise.all([
+      db.forumPost.groupBy({
+        by: ["threadId", "authorId"],
+        where: { threadId: { in: forumThreads.map((thread) => thread.id) }, removed: false },
+        _max: { createdAt: true },
+      }),
+      viewerId
+        ? db.memberFollow.findMany({ where: { followerId: viewerId }, select: { followedId: true } })
+        : Promise.resolve([]),
+    ]);
+    const participantUsers = groups.length
+      ? await db.user.findMany({
+          where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) }, suspended: false },
+          select: AUTHOR_SELECT,
+        })
+      : [];
+    const participantById = new Map(participantUsers.map((user) => [user.id, authorOf(user)]));
+    const viewerFollowSet = new Set(viewerFollows.map((row) => row.followedId));
+    const unranked = new Map<string, (FeedThreadParticipant & { lastPostAt: Date })[]>();
+    for (const group of groups) {
+      const author = participantById.get(group.authorId);
+      if (!author?.id || !group._max.createdAt) continue;
+      const list = unranked.get(group.threadId) ?? [];
+      list.push({ id: author.id, name: author.name, avatarUrl: author.avatarUrl, lastPostAt: group._max.createdAt });
+      unranked.set(group.threadId, list);
+    }
+    unranked.forEach((people, threadId) => {
+      participantsByThread.set(threadId, rankThreadParticipants(people, viewerFollowSet));
+    });
+  }
+
   // Following mode: the newest non-removed post by a followed member in each
   // event/library discussion thread and standalone forum thread, flagged as a
   // real reply (vs. the thread's opening post — auto-created for event/library
@@ -1412,6 +1460,7 @@ export async function getFeedPage(params: {
         const bodyImageUrls = allForumPostImageUrls(post?.body);
         const bodyImageUrl = bodyImageUrls[0];
         const youtubeLink = firstYoutubeUrlInText(post?.body);
+        const rowAuthor = authorOf(post?.author ?? thread.author);
         return {
           type: "forum_thread",
           id,
@@ -1426,13 +1475,14 @@ export async function getFeedPage(params: {
             withFeedRef(`/forums/${thread.forum.slug}/${thread.id}`, query) +
             (isReply && post ? `#post-${post.id}` : ""),
           timestamp: timestamp.toISOString(),
-          author: authorOf(post?.author ?? thread.author),
+          author: rowAuthor,
           // Forum threads have no per-thread hero image (no upload UI, no
           // schema column) — every thread shows the same static default so
           // the feed row still gets a thumbnail (see FeedRow's forum_thread
           // layout).
           imageUrl: "/images/forum-thread.jpg",
           stats: { views: thread._count.views, comments: thread._count.posts - 1 },
+          participants: threadParticipantsForRow(participantsByThread.get(thread.id), rowAuthor.id),
           // Strips any `![](url)` pasted-image token so the snippet shows
           // prose, not raw markdown (an image-only post strips to "" and the
           // row shows just bodyImageUrl below).

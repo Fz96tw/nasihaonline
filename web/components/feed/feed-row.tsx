@@ -252,6 +252,49 @@ function FeedYoutubePlayer({
   );
 }
 
+// Fewer avatars on narrow screens, so the footer doesn't wrap.
+const MOBILE_PARTICIPANT_LIMIT = 5;
+
+/**
+ * A forum row's reply count, shown with the thread's other participants as
+ * overlapping avatars (smaller than the row author's) in place of the plain
+ * 💬 icon. The faces and the word "replies" form one unit, so they can't be
+ * mistaken for the view count beside them.
+ */
+function ThreadParticipantStack({
+  participants,
+  replies,
+}: {
+  participants: NonNullable<FeedItem["participants"]>;
+  replies: number;
+}) {
+  const { people, total } = participants;
+  const mobileMore = total - Math.min(people.length, MOBILE_PARTICIPANT_LIMIT);
+  const desktopMore = total - people.length;
+  const names = people.map((person) => person.name ?? "NASIHA Member");
+  const label = `${replies} ${replies === 1 ? "reply" : "replies"} from ${names.join(", ")}${desktopMore > 0 ? ` and ${desktopMore} more` : ""}`;
+  const moreChip = "-ml-1.5 flex h-5 min-w-5 items-center justify-center rounded-full bg-muted px-1 text-[10px] font-medium ring-2 ring-background";
+  return (
+    <span className="flex items-center gap-1.5" title={label} aria-label={label}>
+      <span className="flex items-center" aria-hidden="true">
+        {people.map((person, index) => (
+          <span
+            key={person.id}
+            className={cn("inline-flex rounded-full ring-2 ring-background", index > 0 && "-ml-1.5", index >= MOBILE_PARTICIPANT_LIMIT && "hidden sm:inline-flex")}
+          >
+            <Avatar name={person.name ?? "NASIHA Member"} src={person.avatarUrl} size="xs" className="h-5 w-5 text-[8px]" />
+          </span>
+        ))}
+        {mobileMore > 0 && <span className={cn(moreChip, "sm:hidden")}>+{mobileMore}</span>}
+        {desktopMore > 0 && <span className={cn(moreChip, "hidden sm:flex")}>+{desktopMore}</span>}
+      </span>
+      <span aria-hidden="true">
+        {replies} {replies === 1 ? "reply" : "replies"}
+      </span>
+    </span>
+  );
+}
+
 export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string; currentUserId?: string }) {
   const subtitle = [item.author.titleSpecialty, item.author.countryRegion].filter(Boolean).join(", ");
   // A Weekly Reflection thread's own row is a full-panel image look instead of
@@ -560,10 +603,14 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                   <Eye className="h-3.5 w-3.5" />
                   {item.stats.views}
                 </span>
-                <span className="flex items-center gap-1" title="Comments">
-                  <MessageSquare className="h-3.5 w-3.5" />
-                  {item.stats.comments}
-                </span>
+                {item.participants ? (
+                  <ThreadParticipantStack participants={item.participants} replies={item.stats.comments} />
+                ) : (
+                  <span className="flex items-center gap-1" title="Comments">
+                    <MessageSquare className="h-3.5 w-3.5" />
+                    {item.stats.comments}
+                  </span>
+                )}
               </div>
             )}
             {(item.libraryViewCount ?? item.articleViewCount) !== undefined && (

@@ -49,6 +49,42 @@ export type ArticleBundleSlide = {
 /** id prefix of the "From the Web" carousel row — never a real article id. */
 export const ARTICLE_BUNDLE_ID_PREFIX = "from-the-web:";
 
+/** One avatar in a forum row's participant stack (FeedItem.participants). */
+export type FeedThreadParticipant = { id: string; name: string | null; avatarUrl: string | null };
+
+/** Most participant avatars a forum feed row stacks (on wide screens; FeedRow shows fewer on mobile). */
+export const FEED_THREAD_PARTICIPANT_LIMIT = 8;
+
+/**
+ * A thread's participants in stack order: members the viewer follows first,
+ * then everyone else, each group most recently active first.
+ */
+export function rankThreadParticipants(
+  people: (FeedThreadParticipant & { lastPostAt: Date })[],
+  followedIds: ReadonlySet<string>,
+): FeedThreadParticipant[] {
+  return [...people]
+    .sort(
+      (a, b) =>
+        Number(followedIds.has(b.id)) - Number(followedIds.has(a.id)) ||
+        b.lastPostAt.getTime() - a.lastPostAt.getTime(),
+    )
+    .map(({ id, name, avatarUrl }) => ({ id, name, avatarUrl }));
+}
+
+/**
+ * One feed row's participant stack: the ranked list minus the row's own
+ * author (already shown as the row's main avatar), capped at
+ * FEED_THREAD_PARTICIPANT_LIMIT. Undefined when nobody else is left.
+ */
+export function threadParticipantsForRow(
+  ranked: FeedThreadParticipant[] | undefined,
+  rowAuthorId: string | null,
+): FeedItem["participants"] {
+  const others = (ranked ?? []).filter((person) => person.id !== rowAuthorId);
+  return others.length ? { people: others.slice(0, FEED_THREAD_PARTICIPANT_LIMIT), total: others.length } : undefined;
+}
+
 export type FeedItem = {
   type: FeedItemType;
   id: string;
@@ -69,6 +105,14 @@ export type FeedItem = {
   showTitleOverlay?: boolean;
   /** Only forum threads carry the combined eye/reply count shown on their detail page — undefined for every other type. Library items (including blog_post) carry libraryViewCount + forumReplyCount separately instead. */
   stats?: { views: number; comments: number };
+  /**
+   * Only forum threads carry this: the thread's other participants (everyone
+   * with a live post in it except this row's own author), members the viewer
+   * follows first, then most recently active. Capped at
+   * FEED_THREAD_PARTICIPANT_LIMIT; `total` counts them all for the "+N" chip.
+   * FeedRow stacks them beside the reply count. Undefined when there are none.
+   */
+  participants?: { people: FeedThreadParticipant[]; total: number };
   /** Only events carry a registered/RSVP'd count — undefined for every other type. */
   attendeeCount?: number;
   /** Only events carry a start time (§4.5/§4.6 calendar) — undefined for every other type. */
