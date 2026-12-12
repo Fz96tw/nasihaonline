@@ -208,7 +208,7 @@ describe("error cases (Phase 1)", () => {
     assert.ok(i < j, `${a} should come before ${b}`);
   };
 
-  test("[INV:engagement-state-own-row] error case: the outcome route answers 401 without a session and 400 on a bad body, before writing anything", () => {
+  test("[INV:engagement-state-own-row] [AC:a10d4d96:ac_8] [AC:a10d4d96:ac_9] error case: the outcome route answers 401 without a session and 400 on a bad body, before writing anything", () => {
     const route = read("app/api/me/engagement-cards/route.ts");
     before(route, "await requireUser()", "safeParse(");
     before(route, "if (!parsed.success) return NextResponse.json({ error: parsed.error.flatten() }, { status: 400 })", "await recordEngagementCardAction(");
@@ -217,7 +217,7 @@ describe("error cases (Phase 1)", () => {
     assert.match(read("lib/auth.ts"), /if \(!user\) throw new AuthError\(401\)/);
   });
 
-  test("error case: a failed card-outcome write is swallowed, so the tile still closes and its button still navigates", () => {
+  test("[AC:130282a9:ac_10] error case: a failed card-outcome write is swallowed, so the tile still closes and its button still navigates", () => {
     const actions = read("components/your-nasiha/card-actions.ts");
     assert.match(actions, /export function postCardAction\([^)]*\): void \{\s*void \(async \(\) => \{\s*try \{/);
     assert.match(actions, /\} catch \{/);
@@ -228,7 +228,7 @@ describe("error cases (Phase 1)", () => {
     }
   });
 
-  test("[INV:your-nasiha-never-breaks-feed] error case: if the cards fail to load, the list still offers Need help? / Can help? and Open dashboard", () => {
+  test("[INV:your-nasiha-never-breaks-feed] [AC:abba4bb3:ac_8] error case: if the cards fail to load, the list still offers Need help? / Can help? and Open dashboard", () => {
     assert.match(read("components/your-nasiha/your-nasiha-cards.tsx"), /loadCardsOrNone\(/);
     const list = read("components/your-nasiha/your-nasiha-list.tsx");
     // The help buttons come before the cards-or-empty branch, Open dashboard after it: neither depends on cards.
@@ -236,12 +236,14 @@ describe("error cases (Phase 1)", () => {
     before(list, "You're all caught up.", "Open dashboard");
   });
 
-  test("error case: only an admin can start or stop the launch tile, and a bad body is refused before anything is written", () => {
+  test("[AC:deced157:ac_8] [AC:deced157:ac_9] error case: only an admin can start or stop the launch tile, and a bad body is refused before anything is written", () => {
     const route = read("app/api/admin/community-engagement/route.ts");
     before(route, "await requireRole([Role.admin])", "bodySchema.safeParse(");
     before(route, "{ status: 400 }", "db.$transaction(");
     assert.match(route, /if \(error instanceof AuthError\) return authErrorResponse\(error\)/);
     assert.match(route, /const bodySchema = z\.object\(\{ helpButtonsLaunched: z\.boolean\(\) \}\)/);
+    // A signed-in non-admin gets 403 from requireRole.
+    assert.match(read("lib/auth.ts"), /if \(!roles\.includes\(user\.role\)\) throw new AuthError\(403\)/);
   });
 
   test("error case: the page dim is rendered by its dropdown, so navigating away can't leave it stuck", () => {
@@ -258,5 +260,13 @@ describe("error cases (Phase 1)", () => {
     assert.match(fab, /className="pointer-events-none fixed bottom-5/);
     assert.match(fab, /<ul className="pointer-events-none /);
     assert.match(fab, /open \? "pointer-events-auto [^"]*" : "pointer-events-none /);
+  });
+
+  test("[AC:1c958414:ac_8] error case: a switched-off Need help forum leaves Help wanted empty and /post/new uses the default forum", () => {
+    assert.match(read("lib/feed-server.ts"), /params\.helpOnly \? \{ forum: \{ slug: NEED_HELP_FORUM_SLUG, active: true \} \}/);
+    // /post/new only offers active forums, then falls back through pickDefaultForum.
+    assert.match(read("lib/forums-server.ts"), /where: \{ active: true, slug: \{ notIn: \[EVENTS_FORUM_SLUG/);
+    const page = read("app/(member)/post/new/page.tsx");
+    before(page, "getForumCategories(", "pickDefaultForum(forums, searchParams.forum)");
   });
 });

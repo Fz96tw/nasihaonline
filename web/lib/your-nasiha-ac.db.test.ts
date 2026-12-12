@@ -429,7 +429,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
 
   // --- Error cases (suggested 2026-12-11, pending acceptance) ------------------
 
-  it("[INV:content-visibility-everywhere] error case: a card disappears once its thread is removed or its meeting cancelled", async () => {
+  it("[INV:content-visibility-everywhere] [AC:a10d4d96:ac_10] error case: a card disappears once its thread is removed or its meeting cancelled", async () => {
     const author = await member("gone-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("gone-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const thread = await needHelpThread(author.id, `Lost lure ${suffix}`);
@@ -454,7 +454,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.ok(!keys.some((key) => key.startsWith(`meeting-request:${meeting.id}:`)), keys.join(", "));
   });
 
-  it("[INV:engagement-state-own-row] error case: an outcome for an item that no longer exists is accepted and brings no card back", async () => {
+  it("[INV:engagement-state-own-row] [AC:a10d4d96:ac_11] error case: an outcome for an item that no longer exists is accepted and brings no card back", async () => {
     const viewer = await member("gone-outcome");
     const key = `help-thread:gone_${suffix}`;
     for (const action of ["dismissed", "acted", "hidden"] as const) {
@@ -463,7 +463,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.ok(!(await keysFor(viewer)).includes(key));
   });
 
-  it("[INV:engagement-state-own-row] error case: the same outcome posted twice at once (retry, two tabs) keeps one row and doesn't fail", async () => {
+  it("[INV:engagement-state-own-row] [AC:a10d4d96:ac_12] error case: the same outcome posted twice at once (retry, two tabs) keeps one row and doesn't fail", async () => {
     const viewer = await member("twice");
     for (const action of ["dismissed", "acted", "shown"] as const) {
       const key = action === "shown" ? "onboarding:interests" : `next-event:twice-${action}:${suffix}`;
@@ -475,7 +475,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     }
   });
 
-  it("error case: a Need help post naming a category that doesn't exist is refused and creates no thread", async () => {
+  it("[AC:1c958414:ac_9] error case: a Need help post naming a category that doesn't exist is refused and creates no thread", async () => {
     const author = await member("bad-category");
     const title = `Bad category ${suffix}`;
     await assert.rejects(
@@ -491,7 +491,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.equal(await db.forumThread.count({ where: { title } }), 0);
   });
 
-  it("[INV:content-visibility-everywhere] error case: a removed Need help thread leaves Help wanted, the feed and everyone's help cards", async () => {
+  it("[INV:content-visibility-everywhere] [AC:1c958414:ac_10] error case: a removed Need help thread leaves Help wanted, the feed and everyone's help cards", async () => {
     const author = await member("removed-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("removed-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const thread = await needHelpThread(author.id, `Removed request ${suffix}`);
@@ -509,7 +509,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.ok(!(await keysFor(helper)).includes(`help-thread:${thread.id}`));
   });
 
-  it("[INV:directory-opt-out-respected] error case: with nobody listed to name there's no People to meet card, never an empty one", async () => {
+  it("[INV:directory-opt-out-respected] [AC:8c6ee936:ac_6] error case: with nobody listed to name there's no People to meet card, never an empty one", async () => {
     const viewer = await member("ptm-nobody", {}, { ...completeProfile, careerStage: "student", interestAreas: ["philosophy"] });
     // Same filters as the card: listed, active-tier, not suspended, open to mentoring, sharing the interest.
     const candidates = await db.profile.count({
@@ -533,7 +533,7 @@ describe("Community Engagement Phase 1 acceptance (DB-backed)", { skip }, () => 
     assert.equal(again === undefined, candidates === 0);
   });
 
-  it("[INV:directory-opt-out-respected] error case: a member who leaves the Directory or is suspended is no longer named on the next load", async () => {
+  it("[INV:directory-opt-out-respected] [AC:8c6ee936:ac_7] error case: a member who leaves the Directory or is suspended is no longer named on the next load", async () => {
     const viewer = await member("ptm-later", {}, { ...completeProfile, careerStage: "student", interestAreas: ["photography"] });
     const leaver = await member("ptm-leaver", {}, { interestAreas: ["photography"], openTo: ["mentoring"] });
     const suspended = await member("ptm-suspended", {}, { interestAreas: ["photography"], openTo: ["mentoring"] });

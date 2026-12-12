@@ -16,7 +16,7 @@ describe("engagementCardActionSchema", () => {
     assert.equal(engagementCardActionSchema.safeParse({}).success, false);
   });
 
-  test("[INV:engagement-state-own-row] error case: a non-JSON body, an over-long or odd key, or a wrong-typed action is refused", () => {
+  test("[INV:engagement-state-own-row] [AC:a10d4d96:ac_9] error case: a non-JSON body, an over-long or odd key, or a wrong-typed action is refused", () => {
     // The route turns an unparseable body into null before validating.
     assert.equal(engagementCardActionSchema.safeParse(null).success, false);
     assert.equal(engagementCardActionSchema.safeParse({ cardKey: `help-thread:${"a".repeat(250)}`, action: "acted" }).success, false);

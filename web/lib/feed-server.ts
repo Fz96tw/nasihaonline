@@ -492,7 +492,8 @@ export async function getFeedPage(params: {
     // matched, via the single bumped row.
     ...(before ? (query ? { lastActivityAt: beforeRange } : { createdAt: beforeRange }) : {}),
     ...(forumHitIds ? { id: { in: forumHitIds } } : {}),
-    ...(params.helpOnly ? { forum: { slug: NEED_HELP_FORUM_SLUG } } : {}),
+    // active: a switched-off Need help forum leaves Help wanted empty (its threads stay out of it).
+    ...(params.helpOnly ? { forum: { slug: NEED_HELP_FORUM_SLUG, active: true } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] }
       : {}),

@@ -24,7 +24,7 @@ describe("parseEnumList", () => {
     assert.deepEqual(parseEnumList("music, bogus ,music,law", INTERESTS), ["music", "law"]);
   });
 
-  test("error case: repeated, empty and padded values apply each known value once", () => {
+  test("[AC:abba4bb3:ac_9] error case: repeated, empty and padded values apply each known value once", () => {
     assert.deepEqual(parseEnumList("mentoring,,mentoring, mentoring ,", OPEN_TO), ["mentoring"]);
     assert.deepEqual(parseEnumList(",,,", OPEN_TO), []);
     assert.deepEqual(parseEnumList(" , law ,LAW,", INTERESTS), ["law"]);
@@ -44,6 +44,10 @@ describe("pickDefaultForum", () => {
 
   test("[AC:1c958414:ac_2] any other reachable slug pre-selects that forum", () => {
     assert.equal(pickDefaultForum(forums, "community-x")?.slug, "community-x");
+  });
+
+  test("[AC:1c958414:ac_8] error case: with no Need help forum on offer, ?forum=need-help falls back to General", () => {
+    assert.equal(pickDefaultForum(forums.filter((forum) => forum.slug !== "need-help"), "need-help")?.slug, "general");
   });
 
   test("[AC:1c958414:ac_2] an unknown (or unreachable) slug falls back to General", () => {

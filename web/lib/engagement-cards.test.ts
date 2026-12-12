@@ -158,7 +158,7 @@ describe("helpers", () => {
     assert.equal(cardKeyType("onboarding:profile"), "onboarding");
   });
 
-  test("[AC:130282a9:ac_6] parseDailyCount resets on a new local day and ignores junk", () => {
+  test("[AC:130282a9:ac_6] [AC:130282a9:ac_11] parseDailyCount resets on a new local day and ignores junk", () => {
     assert.equal(parseDailyCount("2026-12-10:2", "2026-12-10"), 2);
     assert.equal(parseDailyCount("2026-12-09:3", "2026-12-10"), 0);
     assert.equal(parseDailyCount("garbage", "2026-12-10"), 0);

@@ -591,7 +591,7 @@ describe("Hours survive content deletion", () => {
 // --- web-no-existence-leak --------------------------------------------------
 
 describe("No existence leaks on the web", () => {
-  test("[INV:web-no-existence-leak] content detail pages answer content the viewer can't see with notFound()", () => {
+  test("[INV:web-no-existence-leak] [AC:130282a9:ac_12] content detail pages answer content the viewer can't see with notFound()", () => {
     const pages = [
       "app/(member)/library/[id]/page.tsx",
       "app/(member)/forums/[category]/[threadId]/page.tsx",
