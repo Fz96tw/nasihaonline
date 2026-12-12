@@ -206,7 +206,7 @@ export default async function ForumsPage({
         </div>
       </section>
 
-      <section className="mx-auto flex max-w-[1120px] flex-col gap-6 px-8 py-16">
+      <section className="mx-auto flex max-w-[1120px] flex-col gap-6 px-3 py-8 sm:px-8 sm:py-16">
         <div className="flex justify-end">
           <QuickRecordingButton className={buttonVariants({ variant: "outline" })}>
             <Video className="h-4 w-4" />

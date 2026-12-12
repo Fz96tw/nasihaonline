@@ -10,7 +10,7 @@ import { BackLink } from "@/components/back-link";
  */
 export default function MemberNotFound() {
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-3xl flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <BackLink fallbackHref="/members" />
 
       <div className="flex flex-col items-center gap-3 rounded-[10px] border p-12 text-center">

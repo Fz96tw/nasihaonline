@@ -67,7 +67,7 @@ export default async function ReviewItemDetailPage({
 
   if (!item.hasFullAccess) {
     return (
-      <main className="mx-auto max-w-3xl px-8 py-16">
+      <main className="mx-auto max-w-3xl px-3 py-8 sm:px-8 sm:py-16">
         <BackLink fallbackHref="/review-feedback" className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline" />
 
         {item.myOfferStatus === "pending" && (
@@ -146,7 +146,7 @@ export default async function ReviewItemDetailPage({
   const allowedMemberIds = mentionCandidates.map((member) => member.id);
 
   return (
-    <main className="mx-auto max-w-3xl px-8 py-16">
+    <main className="mx-auto max-w-3xl px-3 py-8 sm:px-8 sm:py-16">
       <BackLink fallbackHref="/review-feedback" className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:underline" />
       <SavedBanner />
 

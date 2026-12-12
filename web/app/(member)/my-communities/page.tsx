@@ -40,7 +40,7 @@ export default async function MyCommunitiesPage() {
         </div>
       </section>
 
-      <section className="mx-auto flex max-w-[720px] flex-col gap-10 px-8 py-16">
+      <section className="mx-auto flex max-w-[720px] flex-col gap-10 px-3 py-8 sm:px-8 sm:py-16">
         <div className="flex flex-col gap-3">
           <h2 className="text-lg font-semibold">Your Communities</h2>
           {profile.followsAllCommunities ? (

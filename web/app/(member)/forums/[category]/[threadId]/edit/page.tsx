@@ -40,7 +40,7 @@ export default async function EditForumThreadPage({
   ]);
 
   return (
-    <main className="mx-auto flex max-w-2xl flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-2xl flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Edit Thread</h1>
         <p className="text-muted-foreground">Update where it&apos;s posted, its audience, title, and topics below.</p>

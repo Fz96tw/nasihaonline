@@ -73,7 +73,7 @@ export default async function EventDetailPage({
   // that don't make sense for a cancelled event and shows its own banner.
   if (event.cancelled && !canEdit && !isPrivileged) {
     return (
-      <main className="mx-auto flex max-w-3xl flex-col gap-6 p-8">
+      <main className="mx-auto flex max-w-3xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
         <BackLink fallbackHref="/calendar" />
         <div>
           <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{FEED_TYPE_LABELS.event}</p>
@@ -153,7 +153,7 @@ export default async function EventDetailPage({
     : allMentionableMembers;
 
   return (
-    <main className="mx-auto flex max-w-3xl flex-col gap-6 p-8">
+    <main className="mx-auto flex max-w-3xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <BackLink fallbackHref="/calendar" />
       <SavedBanner />
 

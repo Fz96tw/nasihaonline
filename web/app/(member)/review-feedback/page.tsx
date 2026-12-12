@@ -46,7 +46,7 @@ export default async function ReviewFeedbackPage({ searchParams }: { searchParam
         </div>
       </section>
 
-      <section className="mx-auto flex max-w-[1120px] flex-col gap-6 px-8 py-16">
+      <section className="mx-auto flex max-w-[1120px] flex-col gap-6 px-3 py-8 sm:px-8 sm:py-16">
         <div className="flex justify-end">
           <Button asChild>
             <Link href="/review-feedback/new">Create Request</Link>

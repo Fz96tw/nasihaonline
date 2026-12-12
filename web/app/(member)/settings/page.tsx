@@ -54,7 +54,7 @@ export default async function SettingsPage({
   const defaultTab = requestedTab && (requestedTab !== "conduct" || showConduct) ? requestedTab : "password";
 
   return (
-    <main className="mx-auto flex max-w-[640px] flex-col gap-8 p-8">
+    <main className="mx-auto flex max-w-[640px] flex-col gap-8 px-3 py-4 sm:px-8 sm:py-8">
       <div>
         <h1 className="text-3xl font-bold tracking-tight">Settings</h1>
         <p className="text-muted-foreground">

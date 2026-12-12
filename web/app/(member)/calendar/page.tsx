@@ -118,7 +118,7 @@ export default async function CalendarPage({
         </div>
       </section>
 
-      <section className="mx-auto flex max-w-[1120px] flex-col gap-8 px-8 py-16">
+      <section className="mx-auto flex max-w-[1120px] flex-col gap-8 px-3 py-8 sm:px-8 sm:py-16">
         <BackToFeedLink searchParams={searchParams} />
 
         <div className="flex justify-end gap-2">
