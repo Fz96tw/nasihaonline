@@ -333,8 +333,6 @@ export function hasSpotlight(data: SpotlightData): boolean {
 
 // --- Conversation (1.12) -----------------------------------------------------
 
-/** How long the typing dots show before a card's message appears. */
-export const TYPING_MS = 700;
 /** Delay between a card's message and each following line (items, chips). */
 export const STAGGER_MS = 90;
 

@@ -195,16 +195,13 @@ describe("conversational Spotlight (1.12)", () => {
   const route = read("app/api/me/spotlight/introduce/route.ts");
   const actions = read("components/spotlight/card-actions.ts");
 
-  test("[AC:1c41e509:ac_1] each card types first, then its message and lines stagger in; reduced motion shows everything at once", () => {
-    assert.match(talk, /const timer = window\.setTimeout\(\(\) => setTyping\(false\), TYPING_MS\);/);
-    assert.match(talk, /if \(reduceMotion\) \{\s*setTyping\(false\);/);
-    assert.match(talk, /\{typing && \(\s*<div className="absolute left-0 top-0 z-10">\s*<TypingDots \/>/);
-    // Laid out while typing, so the sheet opens at full height in one step (2026-12-12).
-    assert.match(talk, /animate=\{typing \? "hidden" : "shown"\}/);
+  test("[AC:1c41e509:ac_1] each card's message and lines stagger in, with no typing dots; reduced motion shows everything at once", () => {
+    // Typing dots removed on request (2026-12-12): the content is laid out from the start.
+    assert.doesNotMatch(talk, /TypingDots|useTyping|TYPING_MS|animate-bounce/);
+    assert.match(talk, /animate="shown"/);
     assert.equal(talk.match(/<DialogPrimitive\.Title/g)?.length, 1);
     assert.match(talk, /transition=\{\{ staggerChildren: STAGGER_MS \/ 1000 \}\}/);
     assert.match(talk, /initial=\{reduceMotion \? false : "hidden"\}/);
-    assert.match(talk, /motion-safe:animate-bounce/);
     // The message itself is a speech bubble and the dialog's title.
     assert.match(talk, /rounded-2xl rounded-tl-sm bg-primary\/10[\s\S]*?<DialogPrimitive\.Title id=\{titleId\}/);
     assert.match(deck, /<SpotlightConversation/);

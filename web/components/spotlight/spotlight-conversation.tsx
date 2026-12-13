@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState, type ReactNode } from "react";
+import type { ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
@@ -8,46 +8,15 @@ import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, Mes
 import { Avatar } from "@/components/ui/avatar";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
-import { STAGGER_MS, TYPING_MS, isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
+import { STAGGER_MS, isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
 // The conversational inside of a Spotlight card (§4.19, 1.12): the card
-// "speaks" in message bubbles. A typing indicator shows first, then the
-// message and every following line appear one after another. Actions are
-// reply chips. People cards show one member at a time, with no avatar.
+// "speaks" in message bubbles: the message and every following line fade in
+// one after another (no typing dots, on request). Actions are reply chips.
+// People cards show one member at a time, with their avatar.
 
 export type IntroState = "sending" | IntroduceResult;
-
-/** Three bouncing dots in a bubble, like someone typing. */
-function TypingDots() {
-  return (
-    <div data-spotlight-typing className="flex w-fit items-center gap-1 rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-3" aria-hidden="true">
-      {[0, 150, 300].map((delay) => (
-        <span
-          key={delay}
-          className="h-1.5 w-1.5 rounded-full bg-primary/60 motion-safe:animate-bounce"
-          style={{ animationDelay: `${delay}ms` }}
-        />
-      ))}
-    </div>
-  );
-}
-
-/** Whether the typing dots are still showing for this card. Reduced motion: never. */
-function useTyping(cardKey: string): boolean {
-  const reduceMotion = useReducedMotion();
-  const [typing, setTyping] = useState(!reduceMotion);
-  useEffect(() => {
-    if (reduceMotion) {
-      setTyping(false);
-      return;
-    }
-    setTyping(true);
-    const timer = window.setTimeout(() => setTyping(false), TYPING_MS);
-    return () => window.clearTimeout(timer);
-  }, [cardKey, reduceMotion]);
-  return typing;
-}
 
 /** A reply chip. `primary` for the card's main reply. */
 export function ReplyChip({
@@ -158,7 +127,6 @@ export function SpotlightConversation({
   onHelpPick: (mode: HelpMode) => void;
   onIntroduce: (person: SpotlightPerson) => void;
 }) {
-  const typing = useTyping(card.key);
   const reduceMotion = useReducedMotion();
   const people = card.people ?? [];
   const current = people[person];
@@ -171,18 +139,12 @@ export function SpotlightConversation({
         Spotlight · {card.eyebrow}
       </div>
 
-      {/* The message and replies are laid out (invisible) while the dots show, so
-          the sheet opens at its full height instead of growing once they appear. */}
+      {/* Laid out from the start (only opacity animates), so the sheet opens at its full height. */}
       <div className="relative">
-        {typing && (
-          <div className="absolute left-0 top-0 z-10">
-            <TypingDots />
-          </div>
-        )}
         <motion.div
-          className={cn("flex flex-col gap-2", typing && "pointer-events-none")}
+          className="flex flex-col gap-2"
           initial={reduceMotion ? false : "hidden"}
-          animate={typing ? "hidden" : "shown"}
+          animate="shown"
           transition={{ staggerChildren: STAGGER_MS / 1000 }}
         >
           <motion.div variants={lineVariants} className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2.5">
