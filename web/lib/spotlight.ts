@@ -57,8 +57,8 @@ export type SpotlightPerson = {
   note?: string;
   /**
    * Set when the viewer already has an Inbox conversation with this member:
-   * the card offers "Open conversation" (this link) instead of "Introduce
-   * yourself".
+   * the card offers "See last message" (this link) instead of "Send a
+   * hello".
    */
   conversationHref?: string;
 };

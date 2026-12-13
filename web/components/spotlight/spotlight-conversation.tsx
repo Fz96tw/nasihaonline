@@ -180,7 +180,7 @@ export function SpotlightConversation({
                   // Already in touch: open the existing thread instead of introducing again.
                   <ReplyChip primary href={current.conversationHref} onClick={onEngage}>
                     <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                    Open conversation
+                    See last message
                   </ReplyChip>
                 ) : intro === "sent" ? (
                   <span data-intro-sent className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-medium text-primary">

@@ -260,7 +260,7 @@ type DirectoryMatch = {
 /**
  * Members the viewer already has an Inbox conversation with, either way,
  * mapped to their most recent thread's id. People cards still show them,
- * with "Open conversation" in place of "Send a hello", and a second
+ * with "See last message" in place of "Send a hello", and a second
  * introduction to them is refused (§4.19).
  */
 export async function inboxThreadsByMember(userId: string): Promise<Map<string, string>> {

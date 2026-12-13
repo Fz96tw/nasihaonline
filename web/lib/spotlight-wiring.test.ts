@@ -262,9 +262,10 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(read("lib/analytics.ts"), /\| "introduced";/);
   });
 
-  test("[AC:1c41e509:ac_5] members already in touch get Open conversation (their thread) instead of Send a hello", () => {
+  test("[AC:1c41e509:ac_5] members already in touch get See last message (their latest thread) instead of Send a hello", () => {
     assert.match(talk, /\{current\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{current\.conversationHref\} onClick=\{onEngage\}>/);
-    assert.match(talk, /Open conversation/);
+    assert.match(talk, /\s+See last message\s*<\/ReplyChip>/);
+    assert.doesNotMatch(talk, /Open conversation/);
     assert.match(read("lib/spotlight-server.ts"), /conversationHref: `\/inbox\?item=\$\{match\.threadId\}`/);
   });
 
