@@ -113,9 +113,6 @@ function PersonSlide({
             >
               {person.name}
             </Link>
-            {person.note && (
-              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{person.note}</span>
-            )}
           </div>
           {person.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
@@ -125,6 +122,22 @@ function PersonSlide({
           )}
         </div>
       </div>
+      {/* Everything they're open to, in their profile's wording; the one matching the viewer filled and first. */}
+      {person.openTo.length > 0 && (
+        <ul className="flex flex-wrap gap-1.5" aria-label="Open to">
+          {person.openTo.map((item) => (
+            <li
+              key={item.label}
+              className={cn(
+                "rounded-full px-2 py-0.5 text-[11px] font-medium",
+                item.match ? "bg-primary text-primary-foreground" : "border border-foreground/15 text-muted-foreground",
+              )}
+            >
+              {item.label}
+            </li>
+          ))}
+        </ul>
+      )}
       <InCommon interests={person.sharedInterests} expertise={person.sharedExpertise} />
       {/* This member's own action. Moving on to the next card is a single "Not now" under the carousel. */}
       <div className="flex flex-wrap items-center gap-2">

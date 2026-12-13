@@ -6,6 +6,7 @@ import type { InterestArea } from "@/lib/generated/prisma/enums";
 import { isForumAccessibleToMember } from "@/lib/forums-server";
 import { NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
+import { OPEN_TO_LABELS, OPEN_TO_OPTIONS } from "@/lib/open-to";
 import { DIRECTORY_TIERS } from "@/lib/members";
 import { getProfileAvatarUrl } from "@/lib/storage";
 import { getMemberCommunityContext, getOrCreateProfile, isProfileComplete } from "@/lib/profile-server";
@@ -349,7 +350,14 @@ function inTouchLast(a: DirectoryMatch, b: DirectoryMatch): number {
   return Number(a.threadId !== null) - Number(b.threadId !== null);
 }
 
-function person(match: DirectoryMatch, note?: string): SpotlightPerson {
+/** All of a member's "open to" choices in profile order, the viewer's match (if given) first. */
+function openToFor(match: DirectoryMatch, preferred?: string): SpotlightPerson["openTo"] {
+  const ticked = OPEN_TO_OPTIONS.filter((tag) => match.openTo.includes(tag));
+  ticked.sort((a, b) => Number(b === preferred) - Number(a === preferred));
+  return ticked.map((tag) => ({ label: OPEN_TO_LABELS[tag], match: tag === preferred }));
+}
+
+function person(match: DirectoryMatch, preferredOpenTo?: string): SpotlightPerson {
   return {
     id: match.userId,
     name: displayName(match.name),
@@ -358,9 +366,14 @@ function person(match: DirectoryMatch, note?: string): SpotlightPerson {
     location: match.location,
     sharedInterests: match.sharedInterests,
     sharedExpertise: match.sharedExpertise,
-    ...(note ? { note } : {}),
+    openTo: openToFor(match, preferredOpenTo),
     ...(match.threadId ? { conversationHref: `/inbox?item=${match.threadId}` } : {}),
   };
+}
+
+/** The "open to" choice that matches the viewer: experts look for mentees, everyone else for mentors. */
+function preferredOpenToOf(profile: MemberProfile): string {
+  return profile.careerStage === "expert" ? "being_mentored" : "mentoring";
 }
 
 /** New members in your field: joined in the last 14 days and sharing an interest or skill. */
@@ -380,7 +393,7 @@ async function newMembersCard(userId: string, profile: MemberProfile): Promise<S
         : `${shown.length} new members share your interests. Want to say hello?`,
     body: "A quick hello makes a big difference in someone's first week.",
     items: shown.map((match) => personItem(match)),
-    people: shown.map((match) => person(match)),
+    people: shown.map((match) => person(match, preferredOpenToOf(profile))),
   };
 }
 
@@ -397,7 +410,7 @@ async function peopleCard(
   week: string,
 ): Promise<SpotlightCard | null> {
   const isExpert = profile.careerStage === "expert";
-  const preferredOpenTo = isExpert ? "being_mentored" : "mentoring";
+  const preferredOpenTo = preferredOpenToOf(profile);
   const matches = (await directoryMatches(userId, profile)).filter((match) => !exclude.has(match.userId));
   if (matches.length === 0) return null;
   const score = (match: DirectoryMatch) => match.shared.length * 2 + (match.openTo.includes(preferredOpenTo) ? 1 : 0);
@@ -413,7 +426,7 @@ async function peopleCard(
     title: "I found some members who share your interests. Send them a quick hello.",
     body: isExpert ? "A few of them are looking for guidance." : "A few of them are open to mentoring.",
     items: shown.map((match) => personItem(match, noteFor(match))),
-    people: shown.map((match) => person(match, noteFor(match))),
+    people: shown.map((match) => person(match, preferredOpenTo)),
   };
 }
 

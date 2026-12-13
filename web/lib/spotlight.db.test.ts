@@ -339,10 +339,16 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   it("[AC:1c41e509:ac_3] people cards carry each member's avatar, location and the interests and expertise they share", async () => {
     const viewer = await member("p12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking", "photography"] }, { skill: true });
     const old = { createdAt: new Date(Date.now() - 60 * DAY) };
-    const match = await member("p12-match", old, { interestAreas: ["camping_hiking", "photography"], city: "Halifax", countryRegion: "Canada" }, { skill: true });
+    const match = await member("p12-match", old, { interestAreas: ["camping_hiking", "photography"], city: "Halifax", countryRegion: "Canada", openTo: ["just_chatting", "collaboration", "mentoring"] }, { skill: true });
     const people = await cardOf(viewer, "people");
     const entry = people?.people?.find((p) => p.id === match.id);
     assert.ok(entry, "the member is on the people card");
+    // Every "open to" choice, in profile wording; the student viewer's match (mentoring others) first.
+    assert.deepEqual(entry.openTo, [
+      { label: "Mentoring others", match: true },
+      { label: "Collaboration", match: false },
+      { label: "Just chatting", match: false },
+    ]);
     assert.equal(entry!.location, "Halifax, Canada");
     assert.deepEqual(entry!.sharedInterests, ["Camping & Hiking", "Photography"]);
     assert.equal(entry!.sharedExpertise.length, 1, "the shared tagged skill");

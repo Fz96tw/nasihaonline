@@ -259,7 +259,13 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(read("lib/spotlight-server.ts"), /profileHref: `\/members\/\$\{match\.userId\}`,/);
     // One "In common" row of tags (expertise outlined), and the mentoring note as a badge by the name.
     assert.match(talk, /<InCommon interests=\{person\.sharedInterests\} expertise=\{person\.sharedExpertise\} \/>/);
-    assert.match(talk, /\{person\.note && \(\s*<span className="rounded-full bg-primary\/10/);
+    // Every "open to" choice (2026-12-13), profile wording, the viewer's match filled and first.
+    assert.doesNotMatch(talk, /person\.note/);
+    assert.match(talk, /<ul className="flex flex-wrap gap-1\.5" aria-label="Open to">\s*\{person\.openTo\.map\(\(item\) =>/);
+    assert.match(talk, /item\.match \? "bg-primary text-primary-foreground" : "border border-foreground\/15 text-muted-foreground"/);
+    const server = read("lib/spotlight-server.ts");
+    assert.match(server, /const ticked = OPEN_TO_OPTIONS\.filter\(\(tag\) => match\.openTo\.includes\(tag\)\);\s*ticked\.sort\(\(a, b\) => Number\(b === preferred\) - Number\(a === preferred\)\);/);
+    assert.match(server, /openTo: openToFor\(match, preferredOpenTo\),/);
     // Each member carries only their own action; the card gets one "Not now", and only when
     // another card follows (× closes the last one). Same rule for every card type (2026-12-13).
     assert.doesNotMatch(talk, /Maybe later/);
@@ -275,7 +281,7 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(follow, /trackSpotlight\("followed", \{ cardType: cardKeyType\(target\.key\), careerStage \}\);/);
     assert.doesNotMatch(follow, /close\(/);
     assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
-    assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
+    assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, preferredOpenTo\)\)/);
   });
 
   test("[AC:1c41e509:ac_4] Send a hello posts once, stays in the deck, and shows it was sent", () => {

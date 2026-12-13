@@ -53,8 +53,11 @@ export type SpotlightPerson = {
   location: string | null;
   sharedInterests: string[];
   sharedExpertise: string[];
-  /** e.g. "Open to mentoring". */
-  note?: string;
+  /**
+   * Everything the member is open to (Profile.openTo, profile wording), the one that matches
+   * the viewer first with `match` set (mentoring others for non-experts, being mentored for experts).
+   */
+  openTo: { label: string; match: boolean }[];
   /**
    * Set when the viewer already has an Inbox conversation with this member:
    * the card offers "See last message" (this link) instead of "Send a
