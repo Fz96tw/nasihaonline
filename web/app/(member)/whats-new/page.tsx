@@ -235,7 +235,7 @@ export default async function WhatsNewPage({
     );
 
   return (
-    <main className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
+    <main data-spotlight-frame className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
       {showPanes ? (
         <WhatsNewPanes
           header={headerNode}

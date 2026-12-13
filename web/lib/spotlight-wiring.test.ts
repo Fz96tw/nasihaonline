@@ -70,6 +70,11 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.doesNotMatch(deck, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)[^"]*duration-300/);
     // Bottom sheet (2026-12-12): docked to the bottom edge, full width, rounded top, grab handle.
     assert.match(deck, /"pointer-events-none fixed inset-x-0 bottom-0 z-50"/);
+    // Never wider than the What's New feed column (2026-12-12): it measures the feed's content box.
+    assert.match(read("app/(member)/whats-new/page.tsx"), /<main data-spotlight-frame className="mx-auto flex max-w-\[720px\]/);
+    assert.match(deck, /document\.querySelector<HTMLElement>\("\[data-spotlight-frame\]"\)/);
+    assert.match(deck, /style=\{frame \? \{ left: frame\.left, width: frame\.width, right: "auto" \} : undefined\}/);
+    assert.match(deck, /window\.addEventListener\("resize", measure\)/);
     assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
     assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
     assert.match(deck, /rounded-t-2xl border border-b-0 shadow-\[0_-8px_28px_-10px_rgba\(0,0,0,0\.35\)\]/);
@@ -79,7 +84,7 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(deck, /const outcome = deckSwipeOutcome\(\{\s*dx: event\.clientX - start\.x,\s*dy: event\.clientY - start\.y,/);
     assert.match(deck, /Grab handle/);
     // Compact (2026-12-12): one header row, and the body is capped and scrolls.
-    assert.match(deck, /relative mx-auto max-h-\[60dvh\] w-full max-w-xl overflow-y-auto/);
+    assert.match(deck, /relative max-h-\[60dvh\] overflow-y-auto/);
     assert.match(deck, /const reduceMotion = useReducedMotion\(\);/);
     assert.match(deck, /const slide = reduceMotion \? 0 : 60;/);
   });

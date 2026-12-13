@@ -158,6 +158,23 @@ export function SpotlightDeck({
   const viewedThisDeck = useRef(new Set<string>());
   const reduceMotion = useReducedMotion();
   const cardRef = useRef<HTMLDivElement>(null);
+  // The sheet lines up with the What's New feed column (its content box), not the window.
+  const [frame, setFrame] = useState<{ left: number; width: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const measure = () => {
+      const feed = document.querySelector<HTMLElement>("[data-spotlight-frame]");
+      if (!feed) return setFrame(null);
+      const rect = feed.getBoundingClientRect();
+      const style = window.getComputedStyle(feed);
+      const padLeft = parseFloat(style.paddingLeft) || 0;
+      const padRight = parseFloat(style.paddingRight) || 0;
+      setFrame({ left: rect.left + padLeft, width: rect.width - padLeft - padRight });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    return () => window.removeEventListener("resize", measure);
+  }, [open]);
   // Swipes are read, never followed: the sheet stays put under the finger (like
   // the live-events sheet) and the gesture is judged when the finger lifts.
   const swipeStart = useRef<{ x: number; y: number; t: number; id: number } | null>(null);
@@ -363,7 +380,10 @@ export function SpotlightDeck({
             )}
           />
           {/* Bottom-sheet wrapper: pointer-events-none so a click above the sheet reaches the scrim. */}
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50">
+          <div
+            className="pointer-events-none fixed inset-x-0 bottom-0 z-50"
+            style={frame ? { left: frame.left, width: frame.width, right: "auto" } : undefined}
+          >
             <DialogPrimitive.Content
               data-no-swipe
               data-spotlight-deck
@@ -413,7 +433,7 @@ export function SpotlightDeck({
                   </div>
 
                   {/* Capped so the sheet never covers most of the screen; long cards scroll. */}
-                  <div className="relative mx-auto max-h-[60dvh] w-full max-w-xl overflow-y-auto overscroll-contain px-4 pb-3 pt-2">
+                  <div className="relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-3 pt-2">
                     {/* One compact header row: card icon, progress (one segment per card), close. */}
                     <div className="mb-2 flex items-center gap-2.5">
                       <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
@@ -457,7 +477,7 @@ export function SpotlightDeck({
                     />
                   </div>
 
-                  <div className="relative mx-auto flex w-full max-w-xl items-center justify-between border-t border-foreground/5 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
+                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
                     <Button
                       type="button"
                       variant="ghost"
