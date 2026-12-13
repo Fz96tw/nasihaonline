@@ -5,6 +5,7 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  eventIsLive,
   CONTENT_KIND_ORDER,
   DECK_MAX_CARDS,
   MAX_INTRODUCTIONS_PER_HOUR,
@@ -340,5 +341,24 @@ describe("conversation (1.12)", () => {
 
   test("[AC:1c41e509:ac_8] error case: at most 10 introductions an hour", () => {
     assert.equal(MAX_INTRODUCTIONS_PER_HOUR, 10);
+  });
+});
+
+describe("Spotlight holds for a live event", () => {
+  const at = (iso: string) => Date.parse(iso);
+  const session = (startsAt: string, endsAt: string, started = false) => ({
+    key: `s-${startsAt}`, kind: "event" as const, title: "Event", detail: null,
+    startsAt, endsAt, joinHref: "/meet/x", started,
+  });
+
+  test("[AC:1c41e509:ac_10] an event counts as live from its start (or the host starting it early) until it ends, not while only starting soon", () => {
+    const evt = session("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z");
+    assert.equal(eventIsLive([], at("2026-12-12T18:30:00Z")), false);
+    assert.equal(eventIsLive([evt], at("2026-12-12T17:55:00Z")), false, "starting soon is not live");
+    assert.equal(eventIsLive([evt], at("2026-12-12T18:00:00Z")), true);
+    assert.equal(eventIsLive([evt], at("2026-12-12T18:59:59Z")), true);
+    assert.equal(eventIsLive([evt], at("2026-12-12T19:00:00Z")), false, "over once it ends");
+    const early = session("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z", true);
+    assert.equal(eventIsLive([early], at("2026-12-12T17:50:00Z")), true, "host started it early");
   });
 });

@@ -19,9 +19,11 @@ import { Button } from "@/components/ui/button";
 import { HelpChoicesDialog } from "@/components/help/help-choices";
 import { postCardAction, postDeckEvent, postIntroduction } from "@/components/spotlight/card-actions";
 import { SpotlightConversation, type IntroState } from "@/components/spotlight/spotlight-conversation";
+import { useReminderSessions } from "@/hooks/use-reminder-sessions";
 import { trackSpotlight } from "@/lib/analytics";
 import type { HelpMode } from "@/lib/help-choices";
 import {
+  eventIsLive,
   DECK_VISIT_STORAGE_KEY,
   TRIGGER_DWELL_MS,
   autoDeckCards,
@@ -71,17 +73,21 @@ function feedRowTops(): number[] {
 
 /**
  * Waits for the trigger, about 8 feed rows scrolled or 30s on the feed (tab
- * visible), whichever comes first, then calls onTrigger once.
+ * visible), whichever comes first, then calls onTrigger once. While held()
+ * is true the trigger keeps waiting (it rechecks on every scroll and every
+ * second), so it fires once the hold lifts.
  */
-function useDeckTrigger(enabled: boolean, onTrigger: (trigger: "scroll" | "dwell") => void) {
+function useDeckTrigger(enabled: boolean, held: () => boolean, onTrigger: (trigger: "scroll" | "dwell") => void) {
   const fired = useRef(false);
   const callback = useRef(onTrigger);
   callback.current = onTrigger;
+  const isHeld = useRef(held);
+  isHeld.current = held;
 
   useEffect(() => {
     if (!enabled) return;
     const fire = (trigger: "scroll" | "dwell") => {
-      if (fired.current) return;
+      if (fired.current || isHeld.current()) return;
       fired.current = true;
       callback.current(trigger);
     };
@@ -167,7 +173,14 @@ export function SpotlightDeck({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  useDeckTrigger(armed && !open, (trigger) => {
+  // Hold the automatic deck while an event is live, so it never covers the
+  // "Join now" notice (same query, and cache, as the session reminder). Until
+  // the reminders load it holds too; if they fail, it doesn't.
+  const reminders = useReminderSessions(armed ? "/api/session-reminders" : null);
+  const holdForEvent = () =>
+    reminders.isError ? false : reminders.data === undefined || eventIsLive(reminders.data, Date.now());
+
+  useDeckTrigger(armed && !open, holdForEvent, (trigger) => {
     const flag = visitFlag();
     if (!flag || flag.shown) return;
     // Cards already viewed from the ✨ button don't pop up again this visit.

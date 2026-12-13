@@ -19,6 +19,8 @@
  * people      — members who share your interests or expertise.
  * new-members — members who joined recently and share your interests.
  */
+import { reminderStateOf, type ReminderSession } from "./session-reminders.ts";
+
 export type SpotlightCardKind = "onboarding" | "launch" | "help" | "unanswered" | "people" | "new-members";
 
 /** Discovery kinds, in the order they fill the deck after any onboarding/launch card. */
@@ -379,3 +381,13 @@ export function introductionMessage(input: {
 }
 
 export const MAX_INTRODUCTIONS_PER_HOUR = 10;
+
+/**
+ * Whether an event or meeting the member's reminders cover is live right now
+ * (host started it, or its scheduled start has passed and it hasn't ended).
+ * The automatic Spotlight holds while one is, so it never covers a "Join now"
+ * notice; the ✨ button still opens it on demand (§4.19).
+ */
+export function eventIsLive(sessions: readonly ReminderSession[], now: number): boolean {
+  return sessions.some((session) => reminderStateOf(session, now) === "live");
+}

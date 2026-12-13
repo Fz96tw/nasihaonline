@@ -259,6 +259,15 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(read("lib/spotlight-server.ts"), /conversationHref: `\/inbox\?item=\$\{match\.threadId\}`/);
   });
 
+  test("[AC:1c41e509:ac_10] the automatic deck waits while an event is live (rechecked on every scroll and tick); the ✨ button doesn't", () => {
+    assert.match(deck, /const reminders = useReminderSessions\(armed \? "\/api\/session-reminders" : null\);/);
+    assert.match(deck, /reminders\.isError \? false : reminders\.data === undefined \|\| eventIsLive\(reminders\.data, Date\.now\(\)\)/);
+    assert.match(deck, /useDeckTrigger\(armed && !open, holdForEvent,/);
+    assert.match(deck, /if \(fired\.current \|\| isHeld\.current\(\)\) return;/);
+    const onDemand = deck.slice(deck.indexOf("function openOnDemand()"), deck.indexOf("function openOnDemand()") + 400);
+    assert.doesNotMatch(onDemand, /holdForEvent|eventIsLive/);
+  });
+
   test("[AC:1c41e509:ac_8] error case: over 10 introductions an hour get 429, and the card says to try again later", () => {
     assert.match(route, /rateLimit\(`spotlight-introduce:\$\{user\.id\}`, \{ limit: MAX_INTRODUCTIONS_PER_HOUR, windowSeconds: 3600 \}\)/);
     assert.match(route, /\{ status: 429 \}/);

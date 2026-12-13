@@ -37,6 +37,7 @@ The work comes in two phases:
 
 - `/whats-new` only, in the plain browse view (no search, no type pill).
 - **Mid-scroll**: once the 8th feed row has scrolled above the top of the screen, or after 30 seconds on the feed with the tab visible, whichever comes first. Members who bounce off the feed never see it.
+- **Holds for a live event** (2026-12-12): while any event or meeting in the member's reminders is live (the host started it, or its scheduled start has passed and it hasn't ended), the automatic deck waits, so it never covers the Join now notice; it rechecks on every scroll and every second and can still float in once the event ends. "Starting soon" doesn't hold it. The ✨ button still opens it on demand.
 - **At most once per local calendar day**, on any device: the server stamps `User.spotlightShownAt` when a deck appears. At most one per visit (a `sessionStorage` flag).
 - **Backoff:** a deck closed without any tap increments `User.spotlightIgnoredStreak`; a tap resets it. At 3 the gap becomes 2 days, at 6 it becomes 4.
 - **No cards, no deck.** A card with nothing to list is never built.
