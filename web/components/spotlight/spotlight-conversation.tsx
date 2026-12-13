@@ -92,16 +92,33 @@ function PersonSlide({
       className="flex w-full flex-shrink-0 snap-center flex-col gap-2"
     >
       <div className="flex items-center gap-3">
-        {/* Double the usual size (80px) so each member is easy to tell apart (2026-12-12). */}
-        <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-20 w-20 flex-shrink-0 text-2xl" />
+        {/* Avatar and name open their profile (2026-12-12); like any link here, the Spotlight closes. */}
+        <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
+          {/* Double the usual size (80px) so each member is easy to tell apart (2026-12-12). */}
+          <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-20 w-20 flex-shrink-0 text-2xl" />
+        </Link>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-semibold">{person.name}</p>
+          <Link
+            href={person.profileHref}
+            onClick={onEngage}
+            className="block truncate text-base font-semibold focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
+          >
+            {person.name}
+          </Link>
           {person.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
               {person.location}
             </p>
           )}
+          <Link
+            href={person.profileHref}
+            onClick={onEngage}
+            className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
+          >
+            View profile
+            <ChevronRight className="h-3 w-3" aria-hidden="true" />
+          </Link>
         </div>
       </div>
       {person.note && <p className="text-xs font-medium text-primary">{person.note}</p>}

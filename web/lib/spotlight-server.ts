@@ -354,6 +354,7 @@ function person(match: DirectoryMatch, note?: string): SpotlightPerson {
     id: match.userId,
     name: displayName(match.name),
     avatarUrl: match.avatarUrl,
+    profileHref: `/members/${match.userId}`,
     location: match.location,
     sharedInterests: match.sharedInterests,
     sharedExpertise: match.sharedExpertise,

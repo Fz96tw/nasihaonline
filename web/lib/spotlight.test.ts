@@ -310,7 +310,7 @@ describe("on demand (the ✨ button)", () => {
 });
 
 describe("conversation (1.12)", () => {
-  const person = (id: string) => ({ id, name: id, avatarUrl: null, location: null, sharedInterests: ["Fishing"], sharedExpertise: [] });
+  const person = (id: string) => ({ id, name: id, avatarUrl: null, profileHref: `/members/${id}`, location: null, sharedInterests: ["Fishing"], sharedExpertise: [] });
   const deck: SpotlightCard[] = [
     card("help", "help:h1"),
     { ...card("people", "people:2026-W50"), people: [person("a"), person("b"), person("c")] },

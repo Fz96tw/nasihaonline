@@ -61,6 +61,8 @@ export type SpotlightPerson = {
    * hello".
    */
   conversationHref?: string;
+  /** Their member profile page. */
+  profileHref: string;
 };
 
 export type SpotlightCard = {

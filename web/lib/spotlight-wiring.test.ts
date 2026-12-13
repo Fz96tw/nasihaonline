@@ -251,6 +251,10 @@ describe("conversational Spotlight (1.12)", () => {
     // Its swipes scroll the carousel, never change card; arrows and chevrons move between cards.
     assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\) \|\| event\.touches\.length !== 1\)/);
     assert.match(talk, /\{person\.location && \(/);
+    // Profile links (2026-12-12): avatar, name and "View profile" open /members/{id}; tapping one closes the Spotlight.
+    assert.equal(talk.match(/<Link\s+href=\{person\.profileHref\}\s+onClick=\{onEngage\}/g)?.length, 3);
+    assert.match(talk, /View profile/);
+    assert.match(read("lib/spotlight-server.ts"), /profileHref: `\/members\/\$\{match\.userId\}`,/);
     assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);
     assert.match(talk, /<SharedTags label="Expertise in common" tags=\{person\.sharedExpertise\} \/>/);
     assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
