@@ -353,12 +353,14 @@ export function SpotlightDeck({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              "fixed inset-0 z-50 bg-black/40 duration-300",
+              // No dim (2026-12-12): like the live-events sheet, the page stays as it is; this
+              // invisible layer only catches a tap outside the sheet, which closes it.
+              "fixed inset-0 z-50 bg-transparent duration-300",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             )}
           />
           {/* Bottom-sheet wrapper: pointer-events-none so a click above the sheet reaches the scrim. */}
-          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center sm:p-4">
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50">
             <DialogPrimitive.Content
               data-no-swipe
               data-spotlight-deck
@@ -373,7 +375,7 @@ export function SpotlightDeck({
                 methodRef.current = "scrim";
               }}
               className={cn(
-                "pointer-events-auto relative w-full outline-none duration-300 sm:max-w-[480px]",
+                "pointer-events-auto relative w-full outline-none duration-300",
                 "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-full",
                 "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-full",
                 "motion-reduce:data-[state=open]:slide-in-from-bottom-0 motion-reduce:data-[state=closed]:slide-out-to-bottom-0",
@@ -391,22 +393,28 @@ export function SpotlightDeck({
                   drag
                   dragControls={dragControls}
                   dragListener={false}
+                  // One axis per gesture: sideways changes card, down closes. It never
+                  // moves diagonally, and never lifts above where it rests.
+                  dragDirectionLock
+                  dragConstraints={{ top: 0 }}
                   dragSnapToOrigin
-                  dragElastic={0.5}
+                  dragElastic={{ top: 0, right: 0.5, bottom: 0.5, left: 0.5 }}
                   onDragEnd={onDragEnd}
                   onPointerDown={onPointerDown}
                   style={{ touchAction: "none" }}
-                  className="relative overflow-hidden rounded-t-3xl border border-b-0 border-white/40 bg-background/85 shadow-2xl backdrop-blur-[2px] dark:border-white/10 sm:rounded-3xl sm:border-b"
+                  // Same look as the live-events sheet (components/sessions/live-events-drawer.tsx): frosted card, rounded top, soft upward shadow.
+                  className="relative overflow-hidden rounded-t-2xl border border-b-0 shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)] bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl"
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${index + 1} of ${cards.length}`}
                 >
-                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-primary/20 to-transparent" />
                   {/* Grab handle: the sheet closes with a swipe down. */}
-                  <div aria-hidden="true" className="relative mx-auto mt-2 h-1.5 w-10 rounded-full bg-foreground/20" />
+                  <div aria-hidden="true" className="flex h-3 items-center justify-center">
+                    <span className="h-1 w-10 rounded-full bg-muted-foreground/40" />
+                  </div>
 
                   {/* Capped so the sheet never covers most of the screen; long cards scroll. */}
-                  <div className="relative max-h-[60dvh] overflow-y-auto px-4 pb-3 pt-2">
+                  <div className="relative mx-auto max-h-[60dvh] w-full max-w-xl overflow-y-auto overscroll-contain px-4 pb-3 pt-2">
                     {/* One compact header row: card icon, progress (one segment per card), close. */}
                     <div className="mb-2 flex items-center gap-2.5">
                       <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
@@ -450,7 +458,7 @@ export function SpotlightDeck({
                     />
                   </div>
 
-                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
+                  <div className="relative mx-auto flex w-full max-w-xl items-center justify-between border-t border-foreground/5 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
                     <Button
                       type="button"
                       variant="ghost"

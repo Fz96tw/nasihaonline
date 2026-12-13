@@ -63,16 +63,20 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(read("lib/spotlight.ts"), /export const TRIGGER_DWELL_MS = 30_000;/);
   });
 
-  test("[AC:6a458de9:ac_2] the deck slides up as a bottom sheet over the dimmed feed, fading only under reduced motion", () => {
-    assert.match(deck, /fixed inset-0 z-50 bg-black\/\d+ /);
-    // Bottom sheet (2026-12-12): docked to the bottom edge, full width on phones, rounded top, grab handle.
-    assert.match(deck, /pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center/);
+  test("[AC:6a458de9:ac_2] the deck slides up as a full-width bottom sheet over the feed, fading only under reduced motion", () => {
+    // No dim since 2026-12-12 (matches the live-events sheet); the layer only catches outside taps.
+    assert.match(deck, /"fixed inset-0 z-50 bg-transparent duration-300"/);
+    // Bottom sheet (2026-12-12): docked to the bottom edge, full width, rounded top, grab handle.
+    assert.match(deck, /"pointer-events-none fixed inset-x-0 bottom-0 z-50"/);
     assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
     assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
-    assert.match(deck, /rounded-t-3xl/);
+    assert.match(deck, /rounded-t-2xl border border-b-0 shadow-\[0_-8px_28px_-10px_rgba\(0,0,0,0\.35\)\]/);
+    // Drags lock to one axis and never lift the sheet upward.
+    assert.match(deck, /dragDirectionLock\s+dragConstraints=\{\{ top: 0 \}\}/);
+    assert.match(deck, /dragElastic=\{\{ top: 0, right: 0\.5, bottom: 0\.5, left: 0\.5 \}\}/);
     assert.match(deck, /Grab handle/);
     // Compact (2026-12-12): one header row, and the body is capped and scrolls.
-    assert.match(deck, /relative max-h-\[60dvh\] overflow-y-auto/);
+    assert.match(deck, /relative mx-auto max-h-\[60dvh\] w-full max-w-xl overflow-y-auto/);
     assert.match(deck, /const reduceMotion = useReducedMotion\(\);/);
     assert.match(deck, /const slide = reduceMotion \? 0 : 60;/);
   });
@@ -168,21 +172,20 @@ describe("Spotlight on demand (1.11)", () => {
     assert.match(deck, /trigger: "manual"/);
   });
 
-  test("[AC:a4ae71e6:ac_5] the card is see-through (under 1.10's bg-background/90, at most a 2px blur) over the app's usual unblurred dark scrim", () => {
-    const alpha = (re: RegExp) => Number(deck.match(re)?.[1]);
-    const cardClass = deck.match(/className="relative overflow-hidden rounded-t-3xl [^"]*"/)?.[0] ?? "";
-    assert.ok(alpha(/relative overflow-hidden rounded-t-3xl [^"]*bg-background\/(\d+)/) <= 85); // raised from 60 on request (2026-12-12): more opaque, still not 1.10's /90
-    assert.doesNotMatch(cardClass, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)\b|backdrop-saturate/);
-    // The scrim matches components/ui/dialog.tsx: dark, never blurred.
-    assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
-    assert.match(deck, /"fixed inset-0 z-50 bg-black\/40 duration-300"/);
-    const talk = read("components/spotlight/spotlight-conversation.tsx");
-    assert.ok(Number(talk.match(/rounded-xl border border-foreground\/10 bg-background\/(\d+)/)?.[1]) <= 50);
+  test("[AC:a4ae71e6:ac_5] the sheet is translucent and looks exactly like the live-events sheet (2026-12-12, on request)", () => {
+    const drawer = read("components/sessions/live-events-drawer.tsx");
+    const look = ["rounded-t-2xl border border-b-0", "shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)]", "bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl", "h-1 w-10 rounded-full bg-muted-foreground/40"];
+    for (const piece of look) {
+      assert.ok(drawer.includes(piece), `live-events sheet: ${piece}`);
+      assert.ok(deck.includes(piece), `Spotlight sheet: ${piece}`);
+    }
+    // No dark scrim any more, like the live-events sheet.
+    assert.doesNotMatch(deck, /bg-black\/\d+/);
   });
 
   test("[AC:a4ae71e6:ac_5] every card type uses the brand blue; no per-type colour schemes", () => {
     assert.doesNotMatch(deck, /\b(amber|orange|sky|cyan|violet|fuchsia|emerald|teal)-\d{3}/);
-    assert.match(deck, /from-primary\/20 to-transparent/);
+    assert.match(read("components/spotlight/spotlight-deck.tsx"), /bg-primary\/15 text-primary/);
   });
 });
 
