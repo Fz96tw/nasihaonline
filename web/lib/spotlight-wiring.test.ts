@@ -85,17 +85,20 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   test("[AC:6a458de9:ac_5] arrows, buttons and swipes move between cards with a progress bar; ×, scrim, Esc and swipe-down close", () => {
     assert.match(deck, /if \(event\.key === "ArrowRight"\) \{\s*event\.preventDefault\(\);\s*go\(1\);/);
     assert.match(deck, /else if \(event\.key === "ArrowLeft"\) \{\s*event\.preventDefault\(\);\s*go\(-1\);/);
-    assert.match(deck, /aria-label="Previous card"/);
-    assert.match(deck, /aria-label="Next card"/);
+    // Chevrons step through a people card's members, then cards (1.12).
+    assert.match(deck, /aria-label="Previous"/);
+    assert.match(deck, /aria-label="Next"/);
     assert.match(deck, /\{cards\.map\(\(c, i\) => \(\s*<span/);
     assert.match(deck, /if \(outcome === "next"\) go\(1\);\s*else if \(outcome === "prev"\) go\(-1\);/);
     assert.match(deck, /close\("swipe"\)/);
     assert.match(deck, /onEscapeKeyDown=\{\(\) => \{\s*methodRef\.current = "esc";/);
     assert.match(deck, /onPointerDownOutside=\{\(\) => \{\s*methodRef\.current = "scrim";/);
     assert.match(deck, /close\("x"\)/);
-    // Items and See all are links: tapping one records it and navigates.
-    assert.match(deck, /<Link\s+href=\{item\.href\}\s+onClick=\{\(\) => onEngage\(card\)\}/);
-    assert.match(deck, /href=\{card\.seeAll\.href\}\s+onClick=\{\(\) => onEngage\(card\)\}/);
+    // Items and See all are links (See all now a reply chip, 1.12): tapping one records it and navigates.
+    const talk = read("components/spotlight/spotlight-conversation.tsx");
+    assert.match(talk, /<Link\s+href=\{item\.href\}\s+onClick=\{onEngage\}/);
+    assert.match(talk, /href=\{card\.seeAll\.href\} onClick=\{onEngage\}/);
+    assert.match(deck, /onEngage=\{\(\) => onEngage\(card\)\}/);
     // The deck never moves the What's New panes, and touch drags only.
     assert.match(deck, /data-no-swipe/);
     assert.match(deck, /if \(event\.pointerType === "mouse"\) return;/);
@@ -168,12 +171,95 @@ describe("Spotlight on demand (1.11)", () => {
     // The scrim matches components/ui/dialog.tsx: dark, never blurred.
     assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
     assert.match(deck, /"fixed inset-0 z-50 bg-black\/40 duration-300"/);
-    assert.ok(alpha(/rounded-xl border border-foreground\/10 bg-background\/(\d+)/) <= 50);
+    const talk = read("components/spotlight/spotlight-conversation.tsx");
+    assert.ok(Number(talk.match(/rounded-xl border border-foreground\/10 bg-background\/(\d+)/)?.[1]) <= 50);
   });
 
   test("[AC:a4ae71e6:ac_5] every card type uses the brand blue; no per-type colour schemes", () => {
     assert.doesNotMatch(deck, /\b(amber|orange|sky|cyan|violet|fuchsia|emerald|teal)-\d{3}/);
     assert.match(deck, /from-primary\/20 to-transparent/);
+  });
+});
+
+describe("conversational Spotlight (1.12)", () => {
+  const deck = read("components/spotlight/spotlight-deck.tsx");
+  const talk = read("components/spotlight/spotlight-conversation.tsx");
+  const route = read("app/api/me/spotlight/introduce/route.ts");
+  const actions = read("components/spotlight/card-actions.ts");
+
+  test("[AC:1c41e509:ac_1] each card types first, then its message and lines stagger in; reduced motion shows everything at once", () => {
+    assert.match(talk, /const timer = window\.setTimeout\(\(\) => setTyping\(false\), TYPING_MS\);/);
+    assert.match(talk, /if \(reduceMotion\) \{\s*setTyping\(false\);/);
+    assert.match(talk, /\{typing \? \([\s\S]*?<TypingDots \/>/);
+    assert.match(talk, /transition=\{\{ staggerChildren: STAGGER_MS \/ 1000 \}\}/);
+    assert.match(talk, /initial=\{reduceMotion \? false : "hidden"\}/);
+    assert.match(talk, /motion-safe:animate-bounce/);
+    // The message itself is a speech bubble and the dialog's title.
+    assert.match(talk, /rounded-2xl rounded-tl-sm bg-primary\/10[\s\S]*?<DialogPrimitive\.Title id=\{titleId\}/);
+    assert.match(deck, /<SpotlightConversation/);
+  });
+
+  test("[AC:1c41e509:ac_2] actions are reply chips that record the same outcomes as before", () => {
+    assert.match(talk, /data-reply-chip/);
+    assert.doesNotMatch(talk + deck, /<Button\b[^>]*asChild|HelpButtons/);
+    // Action / See all: acted + navigate; Need help? / Can help?: acted; Don't remind me: opted out; Later / Not now: just next.
+    assert.match(talk, /href=\{card\.action\.href\} onClick=\{onEngage\}/);
+    assert.match(talk, /href=\{card\.seeAll\.href\} onClick=\{onEngage\}/);
+    assert.match(talk, /onClick=\{\(\) => onHelpPick\("need"\)\}/);
+    assert.match(talk, /onClick=\{\(\) => onHelpPick\("can"\)\}/);
+    assert.match(talk, /<ReplyChip onClick=\{onOptOut\}>Don&apos;t remind me<\/ReplyChip>/);
+    assert.match(deck, /function onEngage\(target: SpotlightCard\) \{\s*engagedRef\.current = true;\s*postCardAction\(target\.key, "acted"\);/);
+    assert.match(deck, /function onOptOut\(target: SpotlightCard\) \{\s*postCardAction\(target\.key, "opted_out"\);/);
+    assert.match(deck, /onNext=\{\(\) => go\(1\)\}/);
+  });
+
+  test("[AC:1c41e509:ac_3] people show one at a time with name, location and shared interests and expertise, no avatar", () => {
+    assert.doesNotMatch(talk + deck, /Avatar/);
+    assert.match(talk, /<PersonPanel person=\{current\} position=\{person\} total=\{people\.length\} \/>/);
+    assert.match(talk, /\{person\.location && \(/);
+    assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);
+    assert.match(talk, /<SharedTags label="Expertise in common" tags=\{person\.sharedExpertise\} \/>/);
+    assert.match(deck, /const next = deckStep\(cards, \{ card: index, person \}, step\);/);
+    assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
+  });
+
+  test("[AC:1c41e509:ac_4] Introduce yourself posts once, stays in the deck, and shows it was sent", () => {
+    assert.match(talk, /onClick=\{\(\) => onIntroduce\(current\)\}/);
+    assert.match(talk, /intro === "sent" \? \(/);
+    assert.match(talk, /Sent! They&apos;ll find it in their Inbox/);
+    assert.match(actions, /fetch\("\/api\/me\/spotlight\/introduce"/);
+    const handler = deck.slice(deck.indexOf("async function onIntroduce"), deck.indexOf("function onEngage"));
+    assert.match(handler, /if \(state === "sending" \|\| state === "sent"\) return;/);
+    assert.match(handler, /const result = await postIntroduction\(target\.id\);/);
+    assert.doesNotMatch(handler, /close\(/, "introducing never closes the deck");
+  });
+
+  test("[INV:engagement-state-own-row] [INV:server-side-auth] [INV:api-zod-validation] [AC:1c41e509:ac_6] the introduce route sends only as the signed-in member, after auth and Zod validation", () => {
+    assert.match(route, /user = await requireUser\(\);/);
+    assert.match(route, /const parsed = spotlightIntroduceSchema\.safeParse\(await request\.json\(\)\.catch\(\(\) => null\)\);/);
+    assert.match(route, /await introduceMember\(user, parsed\.data\.recipientId\);/);
+    assert.doesNotMatch(read("lib/validation/engagement-cards.ts").split("spotlightIntroduceSchema")[1], /senderId|userId/);
+    assert.match(read("lib/spotlight-intro-server.ts"), /if \(recipientId === sender\.id\) throw notFound\(\);/);
+  });
+
+  test("[INV:analytics-no-personal-data] [AC:1c41e509:ac_7] introductions are tracked with only the card type and career stage", () => {
+    assert.match(deck, /trackSpotlight\("introduced", \{ cardType: cardKeyType\(card\.key\), careerStage \}\);/);
+    assert.match(read("lib/analytics.ts"), /\| "introduced";/);
+  });
+
+  test("[AC:1c41e509:ac_8] error case: over 10 introductions an hour get 429, and the card says to try again later", () => {
+    assert.match(route, /rateLimit\(`spotlight-introduce:\$\{user\.id\}`, \{ limit: MAX_INTRODUCTIONS_PER_HOUR, windowSeconds: 3600 \}\)/);
+    assert.match(route, /\{ status: 429 \}/);
+    assert.match(actions, /return response\.status === 429 \? "rate-limited" : "failed";/);
+    assert.match(talk, /intro === "rate-limited" \? \(\s*<span role="status"[^>]*>\s*You&apos;ve sent a lot of introductions\. Try again later\./);
+  });
+
+  test("[AC:1c41e509:ac_9] error case: a failed send keeps the deck open and offers the button again with a short error", () => {
+    assert.match(actions, /\} catch \{\s*return "failed";\s*\}/);
+    // "failed" isn't sent, sending or rate-limited, so the Introduce chip renders again.
+    assert.match(talk, /\) : \(\s*<ReplyChip primary disabled=\{intro === "sending"\} onClick=\{\(\) => onIntroduce\(current\)\}>/);
+    assert.match(talk, /\{intro === "failed" && \(\s*<p role="alert"[^>]*>\s*Couldn&apos;t send that\. Please try again\./);
+    assert.match(route, /if \(error instanceof IntroduceError \|\| error instanceof SendMessageError\)/);
   });
 });
 

@@ -8,9 +8,9 @@ import { NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { DIRECTORY_TIERS } from "@/lib/members";
 import { getMemberCommunityContext, getOrCreateProfile, isProfileComplete } from "@/lib/profile-server";
-import { getProfileAvatarUrl } from "@/lib/storage";
 import {
   CARD_MAX_ITEMS,
+  CARD_MAX_PEOPLE,
   LAUNCH_CARD_KEY,
   LAUNCH_WINDOW_DAYS,
   nextIgnoredStreak,
@@ -20,6 +20,7 @@ import {
   type SpotlightCard,
   type SpotlightData,
   type SpotlightItem,
+  type SpotlightPerson,
 } from "@/lib/spotlight";
 
 // Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
@@ -161,7 +162,10 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
     key: `help:${shown[0].id}`,
     kind: "help",
     eyebrow: "Can you help?",
-    title: items.length === 1 ? "A member in your field is looking for help" : `${items.length} members in your field are looking for help`,
+    title:
+      items.length === 1
+        ? "Someone in your field could use a hand. Do you know the answer?"
+        : `${items.length} members in your field could use a hand. Can you help one of them?`,
     items: shown,
     seeAll: { label: "See all help requests", href: "/whats-new?type=help" },
   };
@@ -228,8 +232,11 @@ async function unansweredCard(user: UserModel, terms: Set<string>): Promise<Spot
     key: `unanswered:${shown[0].id}`,
     kind: "unanswered",
     eyebrow: "No replies yet",
-    title: items.length === 1 ? "A question in your field is waiting for an answer" : `${items.length} questions in your field are waiting for answers`,
-    body: "Be the first to reply.",
+    title:
+      items.length === 1
+        ? "This question in your field hasn't had a reply yet."
+        : `${items.length} questions in your field haven't had a reply yet.`,
+    body: "Yours could be the first.",
     items: shown,
     seeAll: { label: "Browse forums", href: "/forums" },
   };
@@ -238,11 +245,27 @@ async function unansweredCard(user: UserModel, terms: Set<string>): Promise<Spot
 type DirectoryMatch = {
   userId: string;
   name: string | null;
-  avatarUrl: string | null;
+  location: string | null;
   createdAt: Date;
+  sharedInterests: string[];
+  sharedExpertise: string[];
   shared: string[];
   openTo: string[];
 };
+
+/**
+ * Members the viewer already has an Inbox conversation with, either way.
+ * People cards skip them: an introduction would be redundant, and a second
+ * one to the same member is refused (§4.19).
+ */
+export async function inboxCounterpartIds(userId: string): Promise<Set<string>> {
+  const rows = await db.inboxMessage.findMany({
+    where: { OR: [{ senderId: userId }, { recipientId: userId }] },
+    select: { senderId: true, recipientId: true },
+    distinct: ["senderId", "recipientId"],
+  });
+  return new Set(rows.map((row) => (row.senderId === userId ? row.recipientId : row.senderId)));
+}
 
 /**
  * Directory-listed members (not suspended, Directory tier, not the member)
@@ -252,6 +275,7 @@ type DirectoryMatch = {
 async function directoryMatches(userId: string, profile: MemberProfile, createdSince?: Date): Promise<DirectoryMatch[]> {
   const skillIds = profile.skills.map(({ skill }) => skill.id);
   if (profile.interestAreas.length === 0 && skillIds.length === 0) return [];
+  const alreadyInTouch = await inboxCounterpartIds(userId);
   const rows = await db.profile.findMany({
     where: {
       userId: { not: userId },
@@ -265,7 +289,8 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
     take: 200,
     select: {
       userId: true,
-      avatarUrl: true,
+      city: true,
+      countryRegion: true,
       interestAreas: true,
       openTo: true,
       skills: { select: { skillId: true, skill: { select: { name: true } } } },
@@ -274,17 +299,22 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
   });
   const myAreas = new Set<InterestArea>(profile.interestAreas);
   const mySkills = new Set(skillIds);
-  return rows.map((row) => ({
-    userId: row.userId,
-    name: row.user.name,
-    avatarUrl: getProfileAvatarUrl(row.avatarUrl),
-    createdAt: row.user.createdAt,
-    openTo: row.openTo,
-    shared: [
-      ...row.interestAreas.filter((area) => myAreas.has(area)).map((area) => INTEREST_AREA_LABELS[area]),
-      ...row.skills.filter(({ skillId }) => mySkills.has(skillId)).map(({ skill }) => skill.name),
-    ],
-  }));
+  return rows
+    .filter((row) => !alreadyInTouch.has(row.userId))
+    .map((row) => {
+      const sharedInterests = row.interestAreas.filter((area) => myAreas.has(area)).map((area) => INTEREST_AREA_LABELS[area]);
+      const sharedExpertise = row.skills.filter(({ skillId }) => mySkills.has(skillId)).map(({ skill }) => skill.name);
+      return {
+        userId: row.userId,
+        name: row.user.name,
+        location: [row.city?.trim(), row.countryRegion?.trim()].filter(Boolean).join(", ") || null,
+        createdAt: row.user.createdAt,
+        openTo: row.openTo,
+        sharedInterests,
+        sharedExpertise,
+        shared: [...sharedInterests, ...sharedExpertise],
+      };
+    });
 }
 
 function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
@@ -294,7 +324,17 @@ function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
     title: displayName(match.name),
     subtitle: [shared ? `Shares ${shared}` : null, extra].filter(Boolean).join(" · ") || undefined,
     href: `/members/${match.userId}`,
-    avatar: { name: displayName(match.name), src: match.avatarUrl },
+  };
+}
+
+function person(match: DirectoryMatch, note?: string): SpotlightPerson {
+  return {
+    id: match.userId,
+    name: displayName(match.name),
+    location: match.location,
+    sharedInterests: match.sharedInterests,
+    sharedExpertise: match.sharedExpertise,
+    ...(note ? { note } : {}),
   };
 }
 
@@ -303,14 +343,18 @@ async function newMembersCard(userId: string, profile: MemberProfile): Promise<S
   const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
   if (matches.length === 0) return null;
   matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
-  const shown = matches.slice(0, CARD_MAX_ITEMS);
+  const shown = matches.slice(0, CARD_MAX_PEOPLE);
   return {
     key: `new-members:${shown[0].userId}`,
     kind: "new-members",
     eyebrow: "New here",
-    title: matches.length === 1 ? "A new member shares your interests" : `${matches.length} new members share your interests`,
-    body: "Say hello and make them welcome.",
+    title:
+      shown.length === 1
+        ? "Someone new just joined who shares your interests. Want to say hello?"
+        : `${shown.length} new members share your interests. Want to say hello?`,
+    body: "A quick hello makes a big difference in someone's first week.",
     items: shown.map((match) => personItem(match)),
+    people: shown.map((match) => person(match)),
   };
 }
 
@@ -332,19 +376,17 @@ async function peopleCard(
   if (matches.length === 0) return null;
   const score = (match: DirectoryMatch) => match.shared.length * 2 + (match.openTo.includes(preferredOpenTo) ? 1 : 0);
   matches.sort((a, b) => score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
-  const interests = profile.interestAreas.join(",");
+  const shown = matches.slice(0, CARD_MAX_PEOPLE);
+  const noteFor = (match: DirectoryMatch) =>
+    match.openTo.includes(preferredOpenTo) ? (isExpert ? "Looking for guidance" : "Open to mentoring") : undefined;
   return {
     key: `people:${week}`,
     kind: "people",
     eyebrow: "Your people",
-    title: "Members who share your interests",
-    body: isExpert ? "Some of them are looking for guidance." : "Some of them are open to mentoring.",
-    items: matches
-      .slice(0, CARD_MAX_ITEMS)
-      .map((match) =>
-        personItem(match, match.openTo.includes(preferredOpenTo) ? (isExpert ? "Looking for guidance" : "Open to mentoring") : undefined),
-      ),
-    seeAll: { label: "See more in the Directory", href: interests ? `/members?interest=${interests}` : "/members" },
+    title: "I found some members who share your interests. Here's who they are.",
+    body: isExpert ? "A few of them are looking for guidance." : "A few of them are open to mentoring.",
+    items: shown.map((match) => personItem(match, noteFor(match))),
+    people: shown.map((match) => person(match, noteFor(match))),
   };
 }
 
@@ -364,7 +406,7 @@ function onboardingCards(input: {
       key: "onboarding:profile",
       kind: "onboarding",
       eyebrow: "Welcome",
-      title: "Welcome to NASIHA",
+      title: "Welcome to NASIHA! 👋 Let's get your profile ready.",
       body: "Add your interests and expertise so members can find you, and so we can suggest mentors and people in your field.",
       items: [],
       action: { label: "Finish my profile", href: "/profile" },
@@ -377,7 +419,7 @@ function onboardingCards(input: {
       key: "onboarding:intro",
       kind: "onboarding",
       eyebrow: "Say hello",
-      title: "Introduce yourself",
+      title: "Would you like to introduce yourself to the community?",
       body: "We welcomed you on the feed. Say hello and tell members what you work on and what you'd like to learn.",
       items: [],
       action: { label: "Write an intro", href: "/post/new?intro=1" },
@@ -389,7 +431,7 @@ function onboardingCards(input: {
       key: "onboarding:interests",
       kind: "onboarding",
       eyebrow: "Get matched",
-      title: "Add your interests",
+      title: "Tell me what you're into, and I'll find your people.",
       body: "Add your interests to get matched with mentors, members and questions in your field.",
       items: [],
       action: { label: "Add interests", href: "/profile#interest-areas" },
@@ -401,7 +443,7 @@ function onboardingCards(input: {
       key: LAUNCH_CARD_KEY,
       kind: "launch",
       eyebrow: "New on NASIHA",
-      title: "Ask for help, or offer it",
+      title: "Something new: you can now ask for help, or offer it.",
       body: "Find a mentor or a reviewer, or let members know what you can help with. You'll always find these under the + button.",
       items: [],
     });

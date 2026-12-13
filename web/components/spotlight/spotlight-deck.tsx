@@ -1,7 +1,6 @@
 "use client";
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
-import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from "framer-motion";
 import {
@@ -16,10 +15,10 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Avatar } from "@/components/ui/avatar";
 import { Button } from "@/components/ui/button";
-import { HelpButtons, HelpChoicesDialog } from "@/components/help/help-choices";
-import { postCardAction, postDeckEvent } from "@/components/spotlight/card-actions";
+import { HelpChoicesDialog } from "@/components/help/help-choices";
+import { postCardAction, postDeckEvent, postIntroduction } from "@/components/spotlight/card-actions";
+import { SpotlightConversation, type IntroState } from "@/components/spotlight/spotlight-conversation";
 import { trackSpotlight } from "@/lib/analytics";
 import type { HelpMode } from "@/lib/help-choices";
 import {
@@ -27,6 +26,7 @@ import {
   TRIGGER_DWELL_MS,
   autoDeckCards,
   cardKeyType,
+  deckStep,
   deckSwipeOutcome,
   hasSpotlight,
   hasUnseenCard,
@@ -36,6 +36,7 @@ import {
   type SpotlightCard,
   type SpotlightCardKind,
   type SpotlightData,
+  type SpotlightPerson,
 } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
@@ -139,7 +140,11 @@ export function SpotlightDeck({
   // by a later automatic deck.
   const [viewedKeys, setViewedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [index, setIndex] = useState(0);
+  // The member showing on a people card (§4.19: one at a time).
+  const [person, setPerson] = useState(0);
   const [direction, setDirection] = useState(1);
+  // "Introduce yourself" per member id, for this page view.
+  const [intros, setIntros] = useState<Record<string, IntroState>>({});
   const [helpMode, setHelpMode] = useState<HelpMode | null>(null);
   const engagedRef = useRef(false);
   const methodRef = useRef<CloseMethod | null>(null);
@@ -180,6 +185,7 @@ export function SpotlightDeck({
     setMode(next);
     setCards(deck);
     setIndex(0);
+    setPerson(0);
     setDirection(1);
     setOpen(true);
   }
@@ -223,15 +229,31 @@ export function SpotlightDeck({
     });
   }
 
+  /** Arrows, chevrons, swipes and "Next": through a people card's members first, then to the next card. */
   function go(step: 1 | -1) {
-    const next = index + step;
-    if (next < 0) return;
-    if (next >= cards.length) {
+    const next = deckStep(cards, { card: index, person }, step);
+    if (next === null) return;
+    if (next === "done") {
       close("done");
       return;
     }
     setDirection(step);
-    setIndex(next);
+    setIndex(next.card);
+    setPerson(next.person);
+  }
+
+  /** One tap sends the template Inbox message; the deck stays open whatever happens. */
+  async function onIntroduce(target: SpotlightPerson) {
+    const state = intros[target.id];
+    if (state === "sending" || state === "sent") return;
+    setIntros((prev) => ({ ...prev, [target.id]: "sending" }));
+    const result = await postIntroduction(target.id);
+    setIntros((prev) => ({ ...prev, [target.id]: result }));
+    if (result === "sent") {
+      engagedRef.current = true;
+      postCardAction(card.key, "acted");
+      trackSpotlight("introduced", { cardType: cardKeyType(card.key), careerStage });
+    }
   }
 
   /** An item, See all or the primary button was tapped: counts as engaging, then the link navigates. */
@@ -245,7 +267,15 @@ export function SpotlightDeck({
   function onOptOut(target: SpotlightCard) {
     postCardAction(target.key, "opted_out");
     trackSpotlight("card-opted-out", { cardType: cardKeyType(target.key), careerStage });
-    go(1);
+    // Skip the rest of this card, people included.
+    const nextCard = index + 1;
+    if (nextCard >= cards.length) {
+      close("done");
+      return;
+    }
+    setDirection(1);
+    setIndex(nextCard);
+    setPerson(0);
   }
 
   function onHelpPick(helpPick: HelpMode) {
@@ -383,11 +413,8 @@ export function SpotlightDeck({
                     </div>
 
                     <div className="mb-3 flex items-center justify-between gap-2">
-                      <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-primary">
-                          <Icon className="h-4 w-4" aria-hidden="true" />
-                        </span>
-                        {card.eyebrow}
+                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-primary">
+                        <Icon className="h-4 w-4" aria-hidden="true" />
                       </span>
                       <button
                         type="button"
@@ -402,60 +429,18 @@ export function SpotlightDeck({
                       </button>
                     </div>
 
-                    <DialogPrimitive.Title id={titleId} className="text-lg font-semibold leading-snug">
-                      {card.title}
-                    </DialogPrimitive.Title>
-                    {card.body && <p className="mt-1 text-sm text-muted-foreground">{card.body}</p>}
-
-                    {card.items.length > 0 && (
-                      <ul className="mt-4 flex flex-col gap-1.5">
-                        {card.items.map((item) => (
-                          <li key={item.id}>
-                            <Link
-                              href={item.href}
-                              onClick={() => onEngage(card)}
-                              className="flex items-center gap-3 rounded-xl border border-foreground/10 bg-background/50 px-3 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-accent"
-                            >
-                              {item.avatar && <Avatar name={item.avatar.name} src={item.avatar.src} size="sm" />}
-                              <span className="min-w-0 flex-1">
-                                <span className="block truncate text-sm font-medium">{item.title}</span>
-                                {item.subtitle && <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>}
-                              </span>
-                              <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
-                            </Link>
-                          </li>
-                        ))}
-                      </ul>
-                    )}
-
-                    <div className="mt-4 flex flex-col gap-2">
-                      {card.action && (
-                        <Button asChild className="self-start">
-                          <Link href={card.action.href} onClick={() => onEngage(card)}>
-                            {card.action.label} →
-                          </Link>
-                        </Button>
-                      )}
-                      {card.kind === "launch" && <HelpButtons careerStage={careerStage} onPick={onHelpPick} />}
-                      {card.seeAll && (
-                        <Link
-                          href={card.seeAll.href}
-                          onClick={() => onEngage(card)}
-                          className="self-start text-sm font-medium text-primary underline-offset-2 [@media(hover:hover)]:hover:underline"
-                        >
-                          {card.seeAll.label} →
-                        </Link>
-                      )}
-                      {isRepeatingKind(card.kind) && (
-                        <button
-                          type="button"
-                          onClick={() => onOptOut(card)}
-                          className="self-start text-xs text-muted-foreground underline-offset-2 [@media(hover:hover)]:hover:underline"
-                        >
-                          Don&apos;t remind me
-                        </button>
-                      )}
-                    </div>
+                    <SpotlightConversation
+                      card={card}
+                      person={person}
+                      titleId={titleId}
+                      careerStage={careerStage}
+                      intro={card.people?.[person] ? intros[card.people[person].id] : undefined}
+                      onEngage={() => onEngage(card)}
+                      onNext={() => go(1)}
+                      onOptOut={() => onOptOut(card)}
+                      onHelpPick={onHelpPick}
+                      onIntroduce={onIntroduce}
+                    />
                   </div>
 
                   <div className="relative flex items-center justify-between border-t border-foreground/5 px-3 py-2">
@@ -464,16 +449,16 @@ export function SpotlightDeck({
                       variant="ghost"
                       size="sm"
                       onClick={() => go(-1)}
-                      disabled={index === 0}
-                      aria-label="Previous card"
+                      disabled={deckStep(cards, { card: index, person }, -1) === null}
+                      aria-label="Previous"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
                     </Button>
                     <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
                       {index + 1} of {cards.length}
                     </span>
-                    {index < cards.length - 1 ? (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => go(1)} aria-label="Next card">
+                    {deckStep(cards, { card: index, person }, 1) !== "done" ? (
+                      <Button type="button" variant="ghost" size="sm" onClick={() => go(1)} aria-label="Next">
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </Button>
                     ) : (

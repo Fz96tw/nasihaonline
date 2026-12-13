@@ -33,3 +33,24 @@ export function postCardAction(cardKey: string, action: EngagementCardAction): v
 export function postDeckEvent(event: { event: "shown" } | { event: "closed"; engaged: boolean }): void {
   post("/api/me/spotlight", event);
 }
+
+export type IntroduceResult = "sent" | "rate-limited" | "failed";
+
+/**
+ * "Introduce yourself" on a people card (§4.19). Unlike the writes above it
+ * is awaited, so the card can say whether the message went out.
+ */
+export async function postIntroduction(recipientId: string): Promise<IntroduceResult> {
+  try {
+    const csrfToken = await getCsrfToken();
+    const response = await fetch("/api/me/spotlight/introduce", {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
+      body: JSON.stringify({ recipientId }),
+    });
+    if (response.ok) return "sent";
+    return response.status === 429 ? "rate-limited" : "failed";
+  } catch {
+    return "failed";
+  }
+}

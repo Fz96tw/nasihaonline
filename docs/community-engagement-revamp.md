@@ -45,7 +45,10 @@ The work comes in two phases:
 ### 3.2 Look and controls
 
 - Centered over the same dark, unblurred scrim as the app's other dialogs (`bg-black/40`). The card itself is see-through (60% opaque, at most a 2px blur), so the feed shows through it. Every card type uses the brand blue; only the icon differs. Springs in from below; under reduced motion it fades only.
-- One card at a time: a segmented progress bar, an icon and eyebrow per card type, a title, up to 3 items (avatar or icon, name or thread title, a one-line reason) and a "See all" link. The next card peeks out behind.
+- One card at a time: a segmented progress bar and an icon per card type. The next card peeks out behind.
+- **Conversational (1.12, 2026-12-12).** The card speaks in message bubbles: three typing dots for about 0.7 s, then the message and each following line stagger in (`TYPING_MS`, `STAGGER_MS` in `lib/spotlight.ts`); under reduced motion there are no dots and everything shows at once. Thread cards list up to 3 threads (title and a one-line reason). Actions are reply chips: the card's action or "See all" (acted, navigates), "Need help?" / "Can help?" on the launch card, "Later" / "Not now" (next card), "Don't remind me" (opted out).
+- **People one at a time.** People and new-member cards step through up to 5 members, no avatars: name, location (`Profile.city`, `countryRegion`), an optional "Open to mentoring" / "Looking for guidance" note, and "Interests in common" / "Expertise in common" tags. Swipes, arrows and chevrons walk through the members first, then on to the next card (`deckStep`).
+- **Introduce yourself.** One tap posts to `POST /api/me/spotlight/introduce` with the member's id; the server sends, as the signed-in member, the Inbox message "Hi {first name}, I'm {name} and we share an interest in {up to 3 shared}. Nice to see you in the community!" (subject "Hello from a fellow NASIHA member") with the usual notification and email. It refuses (404) anyone the card couldn't offer: not listed, not Directory tier, suspended, nothing shared, or the sender; refuses (409) a member already in an Inbox conversation with them, either way; and allows 10 an hour (429). People cards skip members already in touch. The deck stays open: the chip turns into "Sent!", or shows the error and offers the chip again.
 - Swipe left or right on touch screens, arrow keys, or the chevrons move between cards; going past the last card closes the deck. Swipe down, ×, a click on the scrim or Esc closes it.
 - Built on the Radix dialog (focus trap, focus returns on close). It carries `data-no-swipe`, so it never moves the What's New panes, and mouse drags never move cards.
 
@@ -116,7 +119,7 @@ A new member sees welcome → intro before the launch card. Tapping a card's but
 
 ### 3.6 Measuring it
 
-Umami events (`lib/analytics.ts`), never with ids or names: `spotlight-deck-shown` (trigger: scroll, dwell or manual, card count), `spotlight-deck-closed` (method, engaged, cards viewed; trigger: manual for the ✨ button), `spotlight-card-viewed` / `-card-clicked` / `-card-opted-out` (card type, career stage), `spotlight-need-help`, `spotlight-can-help` (source: + menu or launch card).
+Umami events (`lib/analytics.ts`), never with ids or names: `spotlight-deck-shown` (trigger: scroll, dwell or manual, card count), `spotlight-deck-closed` (method, engaged, cards viewed; trigger: manual for the ✨ button), `spotlight-card-viewed` / `-card-clicked` / `-card-opted-out` (card type, career stage), `spotlight-need-help`, `spotlight-can-help` (source: + menu or launch card), `spotlight-introduced` (card type, career stage).
 
 Success indicators for the first 60 days:
 - **Engaged rate**: the share of decks with at least one tap. Below about 15–20%, the cards aren't earning the interruption; cut a card type before loosening anything.

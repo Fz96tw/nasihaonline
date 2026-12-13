@@ -30,6 +30,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   let forums: typeof import("@/lib/forums-server");
   let feed: typeof import("@/lib/feed-server");
   let members: typeof import("@/lib/members-server");
+  let intro: typeof import("@/lib/spotlight-intro-server");
   type Member = Parameters<typeof import("@/lib/spotlight-server").getSpotlight>[0];
   type Card = import("@/lib/spotlight").SpotlightCard;
 
@@ -125,6 +126,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     if (ids.length === 0) return;
     await db.reviewItem.deleteMany({ where: { submitterId: { in: ids } } });
     await db.notification.deleteMany({ where: { recipientId: { in: ids } } });
+    await db.inboxMessage.deleteMany({ where: { OR: [{ senderId: { in: ids } }, { recipientId: { in: ids } }] } });
     await db.meetingRequest.deleteMany({ where: { OR: [{ senderId: { in: ids } }, { recipientId: { in: ids } }] } });
     await db.forumPost.deleteMany({ where: { authorId: { in: ids } } });
     await db.forumThread.deleteMany({ where: { authorId: { in: ids } } });
@@ -138,6 +140,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   before(async () => {
     ({ db } = await import("@/lib/db"));
     sp = await import("@/lib/spotlight-server");
+    intro = await import("@/lib/spotlight-intro-server");
     forums = await import("@/lib/forums-server");
     feed = await import("@/lib/feed-server");
     members = await import("@/lib/members-server");
@@ -331,6 +334,72 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.match(item?.subtitle ?? "", /Shares /);
     assert.match(item?.subtitle ?? "", /Open to mentoring/);
     assert.match(people!.key, /^people:\d{4}-W\d{2}$/);
+  });
+
+  it("[AC:1c41e509:ac_3] people cards carry each member's location and the interests and expertise they share, with no avatar", async () => {
+    const viewer = await member("p12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking", "photography"] }, { skill: true });
+    const old = { createdAt: new Date(Date.now() - 60 * DAY) };
+    const match = await member("p12-match", old, { interestAreas: ["camping_hiking", "photography"], city: "Halifax", countryRegion: "Canada" }, { skill: true });
+    const people = await cardOf(viewer, "people");
+    const entry = people?.people?.find((p) => p.id === match.id);
+    assert.ok(entry, "the member is on the people card");
+    assert.equal(entry!.location, "Halifax, Canada");
+    assert.deepEqual(entry!.sharedInterests, ["Camping & Hiking", "Photography"]);
+    assert.equal(entry!.sharedExpertise.length, 1, "the shared tagged skill");
+    assert.ok(!("avatar" in entry!) && !people!.items.some((item) => "avatar" in item), "no avatars on people cards");
+  });
+
+  it("[AC:1c41e509:ac_4] Introduce yourself sends the template Inbox message from the signed-in member, naming them and what they share", async () => {
+    const sender = await member("i12-sender", {}, { interestAreas: ["camping_hiking"] });
+    const recipient = await member("i12-recipient", {}, { interestAreas: ["camping_hiking"] });
+    await intro.introduceMember(await fresh(sender), recipient.id);
+    const message = await db.inboxMessage.findFirstOrThrow({ where: { senderId: sender.id, recipientId: recipient.id } });
+    assert.equal(message.parentId, null);
+    assert.equal(message.subject, "Hello from a fellow NASIHA member");
+    assert.match(message.body, new RegExp(`^Hi SPOT, I'm SPOT i12-sender ${suffix} and we share an interest in `));
+    assert.match(message.body, /Nice to see you in the community!$/);
+    // The recipient gets the usual inbox notification.
+    assert.ok(await db.notification.findFirst({ where: { recipientId: recipient.id, type: "inbox_message" } }));
+  });
+
+  it("[AC:1c41e509:ac_5] never introduces the same pair twice, and people cards skip members already in an Inbox conversation", async () => {
+    const old = { createdAt: new Date(Date.now() - 60 * DAY) };
+    const viewer = await member("t12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["nature_wildlife"] }, { skill: true });
+    const first = await member("t12-first", old, { interestAreas: ["nature_wildlife"] }, { skill: true });
+    const other = await member("t12-other", old, { interestAreas: ["nature_wildlife"] }, { skill: true });
+    const before = (await cardOf(viewer, "people"))?.people?.map((p) => p.id) ?? [];
+    assert.ok(before.includes(first.id) && before.includes(other.id), before.join(", "));
+
+    await intro.introduceMember(await fresh(viewer), first.id);
+    await assert.rejects(intro.introduceMember(await fresh(viewer), first.id), (error: { status?: number }) => error.status === 409);
+    assert.equal(await db.inboxMessage.count({ where: { senderId: viewer.id, recipientId: first.id } }), 1);
+
+    // A conversation the other member started counts too.
+    await db.inboxMessage.create({ data: { senderId: other.id, recipientId: viewer.id, subject: null, body: "hey", parentId: null } });
+    const after = (await cardOf(viewer, "people"))?.people?.map((p) => p.id) ?? [];
+    assert.ok(!after.includes(first.id) && !after.includes(other.id), after.join(", "));
+    await assert.rejects(intro.introduceMember(await fresh(viewer), other.id), (error: { status?: number }) => error.status === 409);
+  });
+
+  it("[INV:directory-opt-out-respected] [INV:web-no-existence-leak] [AC:1c41e509:ac_6] only introduces to a listed, Directory-tier, unsuspended member who shares something, never to yourself", async () => {
+    const sender = await member("e12-sender", {}, { interestAreas: ["diy"] });
+    const unlisted = await member("e12-unlisted", {}, { interestAreas: ["diy"], listInDirectory: false });
+    const suspended = await member("e12-suspended", { suspended: true }, { interestAreas: ["diy"] });
+    const friend = await member("e12-friend", { tier: "friend" }, { interestAreas: ["diy"] });
+    const nothingShared = await member("e12-stranger", {}, { interestAreas: ["philosophy"] });
+    for (const target of [unlisted, suspended, friend, nothingShared, sender]) {
+      await assert.rejects(
+        intro.introduceMember(await fresh(sender), target.id),
+        (error: { status?: number }) => error.status === 404,
+        `${target.name} must be refused as not found`,
+      );
+    }
+    await assert.rejects(intro.introduceMember(await fresh(sender), "no-such-member"), (error: { status?: number }) => error.status === 404);
+    // A Friend-tier sender (no Directory) can't introduce anyone either.
+    const friendSender = await member("e12-friend-sender", { tier: "friend" }, { interestAreas: ["diy"] });
+    const listed = await member("e12-listed", {}, { interestAreas: ["diy"] });
+    await assert.rejects(intro.introduceMember(await fresh(friendSender), listed.id), (error: { status?: number }) => error.status === 404);
+    assert.equal(await db.inboxMessage.count({ where: { senderId: { in: [sender.id, friendSender.id] } } }), 0);
   });
 
   it("[INV:directory-opt-out-respected] [AC:6a458de9:ac_8] new-member cards name recent, listed members who share an interest, never unlisted ones", async () => {

@@ -7,10 +7,14 @@ import { describe, test } from "node:test";
 import {
   CONTENT_KIND_ORDER,
   DECK_MAX_CARDS,
+  MAX_INTRODUCTIONS_PER_HOUR,
   NO_SPOTLIGHT,
   TRIGGER_ROWS,
   autoDeckCards,
   cardKeyType,
+  deckStep,
+  introductionMessage,
+  listPhrase,
   deckGapDays,
   deckSwipeOutcome,
   hasSpotlight,
@@ -301,5 +305,40 @@ describe("on demand (the ✨ button)", () => {
       throw new Error("db down");
     });
     assert.equal(hasSpotlight(data), false);
+  });
+});
+
+describe("conversation (1.12)", () => {
+  const person = (id: string) => ({ id, name: id, location: null, sharedInterests: ["Fishing"], sharedExpertise: [] });
+  const deck: SpotlightCard[] = [
+    card("help", "help:h1"),
+    { ...card("people", "people:2026-W50"), people: [person("a"), person("b"), person("c")] },
+    card("new-members", "new-members:n1"),
+  ];
+
+  test("[AC:1c41e509:ac_3] next and previous walk through a people card's members before moving to the next card", () => {
+    assert.deepEqual(deckStep(deck, { card: 0, person: 0 }, 1), { card: 1, person: 0 });
+    assert.deepEqual(deckStep(deck, { card: 1, person: 0 }, 1), { card: 1, person: 1 });
+    assert.deepEqual(deckStep(deck, { card: 1, person: 2 }, 1), { card: 2, person: 0 });
+    // Backwards into a people card lands on its last member.
+    assert.deepEqual(deckStep(deck, { card: 2, person: 0 }, -1), { card: 1, person: 2 });
+    assert.deepEqual(deckStep(deck, { card: 1, person: 1 }, -1), { card: 1, person: 0 });
+    assert.equal(deckStep(deck, { card: 0, person: 0 }, -1), null);
+    assert.equal(deckStep(deck, { card: 2, person: 0 }, 1), "done");
+  });
+
+  test("[AC:1c41e509:ac_4] the introduction names the sender and up to three shared interests", () => {
+    const message = introductionMessage({ senderName: "Amina Yusuf", recipientName: "Omar Khan", shared: ["Fishing", "Photography", "Music", "Law"] });
+    assert.equal(message.subject, "Hello from a fellow NASIHA member");
+    assert.equal(
+      message.body,
+      "Hi Omar, I'm Amina Yusuf and we share an interest in Fishing, Photography and Music. Nice to see you in the community!",
+    );
+    assert.match(introductionMessage({ senderName: "A", recipientName: "", shared: [] }).body, /^Hi there, I'm A and we have similar interest areas\./);
+    assert.equal(listPhrase(["a", "b"]), "a and b");
+  });
+
+  test("[AC:1c41e509:ac_8] error case: at most 10 introductions an hour", () => {
+    assert.equal(MAX_INTRODUCTIONS_PER_HOUR, 10);
   });
 });

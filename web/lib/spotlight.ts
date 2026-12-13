@@ -28,14 +28,29 @@ export const CONTENT_KIND_ORDER: SpotlightCardKind[] = ["help", "unanswered", "p
 export const DECK_MAX_CARDS = 4;
 /** At most this many items (people or threads) listed on one card. */
 export const CARD_MAX_ITEMS = 3;
+/** At most this many members to step through on one people card. */
+export const CARD_MAX_PEOPLE = 5;
 
 export type SpotlightItem = {
   id: string;
   title: string;
   subtitle?: string;
   href: string;
-  /** People cards show an avatar; thread cards don't. */
-  avatar?: { name: string; src: string | null };
+};
+
+/**
+ * One member on a people or new-members card, shown one at a time (no
+ * avatar): name, location and what they share with the viewer.
+ */
+export type SpotlightPerson = {
+  id: string;
+  name: string;
+  /** "City, Country", either part, or null when neither is set. */
+  location: string | null;
+  sharedInterests: string[];
+  sharedExpertise: string[];
+  /** e.g. "Open to mentoring". */
+  note?: string;
 };
 
 export type SpotlightCard = {
@@ -57,6 +72,8 @@ export type SpotlightCard = {
   seeAll?: { label: string; href: string };
   /** Onboarding: the single primary action. */
   action?: { label: string; href: string };
+  /** People and new-members cards: the members to step through, one at a time. */
+  people?: SpotlightPerson[];
 };
 
 export type EngagementCardStateLite = {
@@ -303,3 +320,54 @@ export function hasUnseenCard(cards: SpotlightCard[], viewed: ReadonlySet<string
 export function hasSpotlight(data: SpotlightData): boolean {
   return data.cards.length > 0 || data.manualCards.length > 0;
 }
+
+// --- Conversation (1.12) -----------------------------------------------------
+
+/** How long the typing dots show before a card's message appears. */
+export const TYPING_MS = 700;
+/** Delay between a card's message and each following line (items, chips). */
+export const STAGGER_MS = 90;
+
+/** Where the deck is: which card, and which member on a people card. */
+export type DeckPosition = { card: number; person: number };
+
+/**
+ * One step forward or back. On a people card, steps walk through its members
+ * first, then move on to the next card (entering a card backwards lands on
+ * its last member). "done" past the last card; null before the first.
+ */
+export function deckStep(cards: SpotlightCard[], at: DeckPosition, step: 1 | -1): DeckPosition | "done" | null {
+  const peopleOf = (index: number) => cards[index]?.people?.length ?? 0;
+  const person = at.person + step;
+  if (person >= 0 && person < peopleOf(at.card)) return { card: at.card, person };
+  const card = at.card + step;
+  if (card < 0) return null;
+  if (card >= cards.length) return "done";
+  return { card, person: step === 1 ? 0 : Math.max(0, peopleOf(card) - 1) };
+}
+
+/** "a", "a and b", "a, b and c". */
+export function listPhrase(items: string[]): string {
+  if (items.length <= 1) return items[0] ?? "";
+  return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+}
+
+/**
+ * The one-tap "Introduce yourself" Inbox message. Names the sender and up to
+ * three things the two members share.
+ */
+export function introductionMessage(input: {
+  senderName: string;
+  recipientName: string;
+  shared: string[];
+}): { subject: string; body: string } {
+  const first = input.recipientName.trim().split(/\s+/)[0] || "there";
+  const shared = input.shared.slice(0, 3);
+  const what = shared.length > 0 ? `we share an interest in ${listPhrase(shared)}` : "we have similar interest areas";
+  return {
+    subject: "Hello from a fellow NASIHA member",
+    body: `Hi ${first}, I'm ${input.senderName.trim() || "a fellow member"} and ${what}. Nice to see you in the community!`,
+  };
+}
+
+export const MAX_INTRODUCTIONS_PER_HOUR = 10;
