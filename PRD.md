@@ -573,6 +573,7 @@ What's New stays the post-sign-in landing page. While a member scrolls it, What'
 - **When it appears:**
   - `/whats-new` only, plain browse view (no search or type filter);
   - **mid-scroll**: once about 8 feed rows have scrolled past the top of the screen, or after 30 seconds on the feed with the tab visible, whichever comes first;
+  - **on desktop, a corner popup** (2026-12-12): tablets and desktop get a card in the bottom-right corner, like the event reminder, instead of the bottom sheet. No dimming, and the page stays usable while it's open (clicking or scrolling the page doesn't close it); it stacks above the event reminder card when that is showing. Phones keep the bottom sheet;
   - **never over a live event**: while an event or meeting in the member's reminders is live, the automatic deck waits (it can still come in once the event ends), so it never covers the Join now notice; "starting soon" doesn't hold it, and the ✨ button still opens it;
   - **at most one deck per local day**, on any device (stamped on `User.spotlightShownAt`), and at most one per visit. After 3 decks in a row closed without tapping anything, the gap becomes 2 days; after 6, it becomes 4. Tapping anything resets it (`User.spotlightIgnoredStreak`);
   - no cards, no deck.

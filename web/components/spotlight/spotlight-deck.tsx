@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { HelpChoicesDialog } from "@/components/help/help-choices";
 import { postCardAction, postDeckEvent, postIntroduction } from "@/components/spotlight/card-actions";
 import { SpotlightConversation, type IntroState } from "@/components/spotlight/spotlight-conversation";
+import { useIsPhone } from "@/hooks/use-is-phone";
 import { useReminderSessions } from "@/hooks/use-reminder-sessions";
 import { trackSpotlight } from "@/lib/analytics";
 import type { HelpMode } from "@/lib/help-choices";
@@ -158,8 +159,12 @@ export function SpotlightDeck({
   const cardRef = useRef<HTMLDivElement>(null);
   // The sheet lines up with the What's New feed column (its content box), not the window.
   const [frame, setFrame] = useState<{ left: number; width: number } | null>(null);
+  // Phones get the bottom sheet; tablets and desktop a corner popup (same split
+  // as the event reminder: popup on desktop, drawer on phones).
+  const isPhone = useIsPhone();
+  const corner = !isPhone;
   useEffect(() => {
-    if (!open) return;
+    if (!open || corner) return;
     const measure = () => {
       const feed = document.querySelector<HTMLElement>("[data-spotlight-frame]");
       if (!feed) return setFrame(null);
@@ -172,7 +177,19 @@ export function SpotlightDeck({
     measure();
     window.addEventListener("resize", measure);
     return () => window.removeEventListener("resize", measure);
-  }, [open]);
+  }, [open, corner]);
+  // The corner popup sits above the event reminder card when that is showing, never over it.
+  const [cornerBottom, setCornerBottom] = useState(16);
+  useEffect(() => {
+    if (!open || !corner) return;
+    const measure = () => {
+      const reminder = document.querySelector<HTMLElement>("[data-session-reminder]");
+      setCornerBottom(reminder ? 16 + reminder.offsetHeight + 12 : 16);
+    };
+    measure();
+    const timer = window.setInterval(measure, 1000);
+    return () => window.clearInterval(timer);
+  }, [open, corner]);
   // Swipes are read, never followed: the sheet stays put under the finger (like
   // the live-events sheet) and the gesture is judged when the finger lifts.
   const swipeStart = useRef<{ x: number; y: number; t: number; id: number } | null>(null);
@@ -362,12 +379,15 @@ export function SpotlightDeck({
       {card && (
       <DialogPrimitive.Root
         open={open}
+        // Desktop corner popup: non-modal, so the page stays usable (scroll, click, type).
+        modal={!corner}
         onOpenChange={(next) => {
           if (!next) close(methodRef.current ?? "x");
           methodRef.current = null;
         }}
       >
         <DialogPrimitive.Portal>
+          {!corner && (
           <DialogPrimitive.Overlay
             className={cn(
               // Dims the page like the app's other dialogs (components/ui/dialog.tsx), no blur;
@@ -376,10 +396,22 @@ export function SpotlightDeck({
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             )}
           />
-          {/* Bottom-sheet wrapper: pointer-events-none so a click above the sheet reaches the scrim. */}
+          )}
+          {/* Phones: bottom-sheet wrapper, pointer-events-none so a tap above the sheet reaches the scrim.
+              Desktop: a corner popup, bottom right like the event reminder. */}
           <div
-            className="pointer-events-none fixed inset-x-0 bottom-0 z-50"
-            style={frame ? { left: frame.left, width: frame.width, right: "auto" } : undefined}
+            className={
+              corner
+                ? "pointer-events-none fixed right-4 z-50 w-[24rem] max-w-[calc(100vw-2rem)]"
+                : "pointer-events-none fixed inset-x-0 bottom-0 z-50"
+            }
+            style={
+              corner
+                ? { bottom: cornerBottom }
+                : frame
+                  ? { left: frame.left, width: frame.width, right: "auto" }
+                  : undefined
+            }
           >
             <DialogPrimitive.Content
               data-no-swipe
@@ -391,8 +423,17 @@ export function SpotlightDeck({
               onEscapeKeyDown={() => {
                 methodRef.current = "esc";
               }}
-              onPointerDownOutside={() => {
+              onPointerDownOutside={(event) => {
+                // Corner popup: clicks on the page are just clicks on the page.
+                if (corner) return event.preventDefault();
                 methodRef.current = "scrim";
+              }}
+              onFocusOutside={(event) => {
+                if (corner) event.preventDefault();
+              }}
+              onOpenAutoFocus={(event) => {
+                // An automatic corner popup never pulls focus away from what the member is doing.
+                if (corner && mode === "auto") event.preventDefault();
               }}
               className={cn(
                 "pointer-events-auto relative w-full outline-none duration-300",
@@ -419,18 +460,25 @@ export function SpotlightDeck({
                   }}
                   style={{ touchAction: "none" }}
                   // Same look as the live-events sheet (components/sessions/live-events-drawer.tsx): frosted card, rounded top, soft upward shadow.
-                  className="relative overflow-hidden rounded-t-2xl border border-b-0 shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)] bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl"
+                  className={cn(
+                    "relative overflow-hidden bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl",
+                    corner
+                      ? "rounded-xl border shadow-lg"
+                      : "rounded-t-2xl border border-b-0 shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)]",
+                  )}
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${index + 1} of ${cards.length}`}
                 >
-                  {/* Grab handle: the sheet closes with a swipe down. */}
-                  <div aria-hidden="true" className="flex h-3 items-center justify-center">
-                    <span className="h-1 w-10 rounded-full bg-muted-foreground/40" />
-                  </div>
+                  {/* Grab handle (phones): the sheet closes with a swipe down. */}
+                  {!corner && (
+                    <div aria-hidden="true" className="flex h-3 items-center justify-center">
+                      <span className="h-1 w-10 rounded-full bg-muted-foreground/40" />
+                    </div>
+                  )}
 
                   {/* Capped so the sheet never covers most of the screen; long cards scroll. */}
-                  <div className="relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-3 pt-2">
+                  <div className={cn("relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-3", corner ? "pt-3" : "pt-2")}>
                     {/* One compact header row: card icon, progress (one segment per card), close. */}
                     <div className="mb-2 flex items-center gap-2.5">
                       <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">

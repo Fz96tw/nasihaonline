@@ -73,7 +73,7 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     // Never wider than the What's New feed column (2026-12-12): it measures the feed's content box.
     assert.match(read("app/(member)/whats-new/page.tsx"), /<main data-spotlight-frame className="mx-auto flex max-w-\[720px\]/);
     assert.match(deck, /document\.querySelector<HTMLElement>\("\[data-spotlight-frame\]"\)/);
-    assert.match(deck, /style=\{frame \? \{ left: frame\.left, width: frame\.width, right: "auto" \} : undefined\}/);
+    assert.match(deck, /: frame\s*\? \{ left: frame\.left, width: frame\.width, right: "auto" \}\s*: undefined/);
     assert.match(deck, /window\.addEventListener\("resize", measure\)/);
     assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
     assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
@@ -102,14 +102,14 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   test("[AC:6a458de9:ac_5] arrows, buttons and swipes move between cards with a progress bar; ×, scrim, Esc and swipe-down close", () => {
     assert.match(deck, /if \(event\.key === "ArrowRight"\) \{\s*event\.preventDefault\(\);\s*go\(1\);/);
     assert.match(deck, /else if \(event\.key === "ArrowLeft"\) \{\s*event\.preventDefault\(\);\s*go\(-1\);/);
-    // Chevrons step through a people card's members, then cards (1.12).
+    // Chevrons move between cards (members have their own carousel since 2026-12-12).
     assert.match(deck, /aria-label="Previous"/);
     assert.match(deck, /aria-label="Next"/);
     assert.match(deck, /\{cards\.map\(\(c, i\) => \(\s*<span/);
     assert.match(deck, /if \(outcome === "next"\) go\(1\);\s*else if \(outcome === "prev"\) go\(-1\);/);
     assert.match(deck, /close\("swipe"\)/);
     assert.match(deck, /onEscapeKeyDown=\{\(\) => \{\s*methodRef\.current = "esc";/);
-    assert.match(deck, /onPointerDownOutside=\{\(\) => \{\s*methodRef\.current = "scrim";/);
+    assert.match(deck, /onPointerDownOutside=\{\(event\) => \{[\s\S]*?methodRef\.current = "scrim";/);
     assert.match(deck, /close\("x"\)/);
     // Items and See all are links (See all now a reply chip, 1.12): tapping one records it and navigates.
     const talk = read("components/spotlight/spotlight-conversation.tsx");
@@ -283,6 +283,21 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(deck, /if \(fired\.current \|\| isHeld\.current\(\)\) return;/);
     const onDemand = deck.slice(deck.indexOf("function openOnDemand()"), deck.indexOf("function openOnDemand()") + 400);
     assert.doesNotMatch(onDemand, /holdForEvent|eventIsLive/);
+  });
+
+  test("[AC:1c41e509:ac_11] on desktop the Spotlight is a non-modal corner popup above the event reminder; phones keep the bottom sheet", () => {
+    assert.match(deck, /const isPhone = useIsPhone\(\);\s*const corner = !isPhone;/);
+    assert.match(deck, /modal=\{!corner\}/);
+    assert.match(deck, /\{!corner && \(\s*<DialogPrimitive\.Overlay/);
+    assert.match(deck, /"pointer-events-none fixed right-4 z-50 w-\[24rem\] max-w-\[calc\(100vw-2rem\)\]"/);
+    // The page stays usable: outside clicks and focus never close it, and an automatic popup doesn't take focus.
+    assert.match(deck, /if \(corner\) return event\.preventDefault\(\);/);
+    assert.match(deck, /onFocusOutside=\{\(event\) => \{\s*if \(corner\) event\.preventDefault\(\);/);
+    assert.match(deck, /if \(corner && mode === "auto"\) event\.preventDefault\(\);/);
+    // Stacks above the event reminder card when it's showing.
+    assert.match(deck, /setCornerBottom\(reminder \? 16 \+ reminder\.offsetHeight \+ 12 : 16\);/);
+    assert.match(read("components/sessions/session-reminder.tsx"), /data-session-reminder/);
+    assert.match(deck, /"rounded-xl border shadow-lg"/);
   });
 
   test("[AC:1c41e509:ac_8] error case: over 10 introductions an hour get 429, and the card says to try again later", () => {
