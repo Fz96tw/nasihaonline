@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
+import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type TouchEvent as ReactTouchEvent } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
@@ -192,7 +192,9 @@ export function SpotlightDeck({
   }, [open, corner]);
   // Swipes are read, never followed: the sheet stays put under the finger (like
   // the live-events sheet) and the gesture is judged when the finger lifts.
-  const swipeStart = useRef<{ x: number; y: number; t: number; id: number } | null>(null);
+  const swipeStart = useRef<{ x: number; y: number; t: number; scrollTop: number } | null>(null);
+  // The scrollable body: a swipe down only closes when it starts and ends scrolled to the top.
+  const bodyRef = useRef<HTMLDivElement>(null);
 
   // Decide once, on mount, whether this visit may get a deck at all.
   const [armed, setArmed] = useState(false);
@@ -340,22 +342,28 @@ export function SpotlightDeck({
     }
   }
 
-  // Touch/pen drags only: a mouse drag would fight text selection and links.
-  function onPointerDown(event: ReactPointerEvent) {
-    if (event.pointerType === "mouse") return;
+  // Touch only: a mouse drag would fight text selection and links. Touch events
+  // (not pointer events) because pointer events are cancelled as soon as the
+  // browser starts scrolling the sheet's body, which swallowed swipes down.
+  function onTouchStart(event: ReactTouchEvent) {
     // The people carousel scrolls on its own; its swipes never change card.
-    if ((event.target as Element).closest("[data-spotlight-carousel]")) return;
-    swipeStart.current = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
+    if ((event.target as Element).closest("[data-spotlight-carousel]") || event.touches.length !== 1) {
+      swipeStart.current = null;
+      return;
+    }
+    const touch = event.touches[0];
+    swipeStart.current = { x: touch.clientX, y: touch.clientY, t: event.timeStamp, scrollTop: bodyRef.current?.scrollTop ?? 0 };
   }
 
-  function onPointerUp(event: ReactPointerEvent) {
+  function onTouchEnd(event: ReactTouchEvent) {
     const start = swipeStart.current;
     swipeStart.current = null;
-    if (!start || start.id !== event.pointerId) return;
+    const touch = event.changedTouches[0];
+    if (!start || !touch) return;
     const rect = cardRef.current?.getBoundingClientRect();
     const outcome = deckSwipeOutcome({
-      dx: event.clientX - start.x,
-      dy: event.clientY - start.y,
+      dx: touch.clientX - start.x,
+      dy: touch.clientY - start.y,
       width: rect?.width ?? 1,
       height: rect?.height ?? 1,
       elapsedMs: Math.max(1, event.timeStamp - start.t),
@@ -363,6 +371,8 @@ export function SpotlightDeck({
     if (outcome === "next") go(1);
     else if (outcome === "prev") go(-1);
     else if (outcome === "close") {
+      // Scrolling a long card back up isn't a close: only when it was already at the top.
+      if (start.scrollTop > 0 || (bodyRef.current?.scrollTop ?? 0) > 0) return;
       methodRef.current = "swipe";
       close("swipe");
     }
@@ -453,9 +463,9 @@ export function SpotlightDeck({
                   transition={{ type: reduceMotion ? "tween" : "spring", stiffness: 380, damping: 34, duration: 0.2 }}
                   // No drag: the sheet never moves under the finger. Sideways swipes change
                   // card and a swipe down closes, judged on lift (onPointerUp).
-                  onPointerDown={onPointerDown}
-                  onPointerUp={onPointerUp}
-                  onPointerCancel={() => {
+                  onTouchStart={onTouchStart}
+                  onTouchEnd={onTouchEnd}
+                  onTouchCancel={() => {
                     swipeStart.current = null;
                   }}
                   style={{ touchAction: "none" }}
@@ -478,7 +488,7 @@ export function SpotlightDeck({
                   )}
 
                   {/* Capped so the sheet never covers most of the screen; long cards scroll. */}
-                  <div className={cn("relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-3", corner ? "pt-3" : "pt-2")}>
+                  <div ref={bodyRef} className={cn("relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-3", corner ? "pt-3" : "pt-2")}>
                     {/* One compact header row: card icon, progress (one segment per card), close. */}
                     <div className="mb-2 flex items-center gap-2.5">
                       <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">

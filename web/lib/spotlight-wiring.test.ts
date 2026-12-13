@@ -80,8 +80,12 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(deck, /rounded-t-2xl border border-b-0 shadow-\[0_-8px_28px_-10px_rgba\(0,0,0,0\.35\)\]/);
     // The sheet never follows the finger (2026-12-12): no framer drag; swipes are judged on lift.
     assert.doesNotMatch(deck, /\bdrag(Controls|Elastic|Constraints|DirectionLock|SnapToOrigin)?=|^\s+drag$|useDragControls/m);
-    assert.match(deck, /onPointerDown=\{onPointerDown\}\s+onPointerUp=\{onPointerUp\}/);
-    assert.match(deck, /const outcome = deckSwipeOutcome\(\{\s*dx: event\.clientX - start\.x,\s*dy: event\.clientY - start\.y,/);
+    // Touch events, not pointer events: those are cancelled once the body starts scrolling,
+    // which swallowed swipes down (fixed 2026-12-12).
+    assert.match(deck, /onTouchStart=\{onTouchStart\}\s+onTouchEnd=\{onTouchEnd\}/);
+    assert.match(deck, /const outcome = deckSwipeOutcome\(\{\s*dx: touch\.clientX - start\.x,\s*dy: touch\.clientY - start\.y,/);
+    // A swipe down only closes when the body is (and stays) scrolled to the top.
+    assert.match(deck, /if \(start\.scrollTop > 0 \|\| \(bodyRef\.current\?\.scrollTop \?\? 0\) > 0\) return;/);
     assert.match(deck, /Grab handle/);
     // Compact (2026-12-12): one header row, and the body is capped and scrolls.
     assert.match(deck, /relative max-h-\[60dvh\] overflow-y-auto/);
@@ -118,7 +122,7 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(deck, /onEngage=\{\(\) => onEngage\(card\)\}/);
     // The deck never moves the What's New panes, and touch drags only.
     assert.match(deck, /data-no-swipe/);
-    assert.match(deck, /if \(event\.pointerType === "mouse"\) return;/);
+    assert.doesNotMatch(deck, /onPointerDown=|onPointerUp=/);
   });
 
   test("[AC:6a458de9:ac_6] each card is recorded the first time it comes up, so it's never shown again", () => {
@@ -233,7 +237,7 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(talk, /total > 1 \? "w-\[85%\]" : "w-full"/);
     assert.match(talk, /people\.map\(\(person, position\) => \(\s*<PersonSlide/);
     // Its swipes scroll the carousel, never change card; arrows and chevrons move between cards.
-    assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\)\) return;/);
+    assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\) \|\| event\.touches\.length !== 1\)/);
     assert.match(talk, /\{person\.location && \(/);
     assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);
     assert.match(talk, /<SharedTags label="Expertise in common" tags=\{person\.sharedExpertise\} \/>/);
