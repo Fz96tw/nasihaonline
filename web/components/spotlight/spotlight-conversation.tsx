@@ -5,6 +5,7 @@ import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
 import { STAGGER_MS, TYPING_MS, isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
@@ -99,12 +100,13 @@ function SharedTags({ label, tags }: { label: string; tags: string[] }) {
   );
 }
 
-/** One member on a people card: name, location, what you share. No avatar. */
+/** One member on a people card: avatar, name, location, what you share. */
 function PersonPanel({ person, position, total }: { person: SpotlightPerson; position: number; total: number }) {
   return (
     <div data-spotlight-person className="rounded-2xl border border-foreground/10 bg-background/50 p-4">
-      <div className="flex items-start justify-between gap-2">
-        <div className="min-w-0">
+      <div className="flex items-start gap-3">
+        <Avatar name={person.name} src={person.avatarUrl} size="lg" className="flex-shrink-0" />
+        <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold">{person.name}</p>
           {person.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">

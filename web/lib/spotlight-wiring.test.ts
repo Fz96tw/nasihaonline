@@ -216,8 +216,9 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(deck, /onNext=\{\(\) => go\(1\)\}/);
   });
 
-  test("[AC:1c41e509:ac_3] people show one at a time with name, location and shared interests and expertise, no avatar", () => {
-    assert.doesNotMatch(talk + deck, /Avatar/);
+  test("[AC:1c41e509:ac_3] people show one at a time with avatar, name, location and shared interests and expertise", () => {
+    // Avatar added back on request (2026-12-12): one large avatar per member.
+    assert.match(talk, /<Avatar name=\{person\.name\} src=\{person\.avatarUrl\} size="lg"/);
     assert.match(talk, /<PersonPanel person=\{current\} position=\{person\} total=\{people\.length\} \/>/);
     assert.match(talk, /\{person\.location && \(/);
     assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);

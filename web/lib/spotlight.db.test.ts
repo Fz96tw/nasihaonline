@@ -336,7 +336,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.match(people!.key, /^people:\d{4}-W\d{2}$/);
   });
 
-  it("[AC:1c41e509:ac_3] people cards carry each member's location and the interests and expertise they share, with no avatar", async () => {
+  it("[AC:1c41e509:ac_3] people cards carry each member's avatar, location and the interests and expertise they share", async () => {
     const viewer = await member("p12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking", "photography"] }, { skill: true });
     const old = { createdAt: new Date(Date.now() - 60 * DAY) };
     const match = await member("p12-match", old, { interestAreas: ["camping_hiking", "photography"], city: "Halifax", countryRegion: "Canada" }, { skill: true });
@@ -346,7 +346,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.equal(entry!.location, "Halifax, Canada");
     assert.deepEqual(entry!.sharedInterests, ["Camping & Hiking", "Photography"]);
     assert.equal(entry!.sharedExpertise.length, 1, "the shared tagged skill");
-    assert.ok(!("avatar" in entry!) && !people!.items.some((item) => "avatar" in item), "no avatars on people cards");
+    assert.ok("avatarUrl" in entry!, "each member carries an avatar (or null for initials)");
   });
 
   it("[AC:1c41e509:ac_4] Introduce yourself sends the template Inbox message from the signed-in member, naming them and what they share", async () => {

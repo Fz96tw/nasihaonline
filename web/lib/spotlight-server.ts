@@ -7,6 +7,7 @@ import { isForumAccessibleToMember } from "@/lib/forums-server";
 import { NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { DIRECTORY_TIERS } from "@/lib/members";
+import { getProfileAvatarUrl } from "@/lib/storage";
 import { getMemberCommunityContext, getOrCreateProfile, isProfileComplete } from "@/lib/profile-server";
 import {
   CARD_MAX_ITEMS,
@@ -245,6 +246,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>): Promise<Spot
 type DirectoryMatch = {
   userId: string;
   name: string | null;
+  avatarUrl: string | null;
   location: string | null;
   createdAt: Date;
   sharedInterests: string[];
@@ -297,6 +299,7 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
     take: 200,
     select: {
       userId: true,
+      avatarUrl: true,
       city: true,
       countryRegion: true,
       interestAreas: true,
@@ -314,6 +317,7 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
       return {
         userId: row.userId,
         name: row.user.name,
+        avatarUrl: getProfileAvatarUrl(row.avatarUrl),
         location: [row.city?.trim(), row.countryRegion?.trim()].filter(Boolean).join(", ") || null,
         createdAt: row.user.createdAt,
         openTo: row.openTo,
@@ -344,6 +348,7 @@ function person(match: DirectoryMatch, note?: string): SpotlightPerson {
   return {
     id: match.userId,
     name: displayName(match.name),
+    avatarUrl: match.avatarUrl,
     location: match.location,
     sharedInterests: match.sharedInterests,
     sharedExpertise: match.sharedExpertise,

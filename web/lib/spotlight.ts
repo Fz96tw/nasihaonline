@@ -39,12 +39,14 @@ export type SpotlightItem = {
 };
 
 /**
- * One member on a people or new-members card, shown one at a time (no
- * avatar): name, location and what they share with the viewer.
+ * One member on a people or new-members card, shown one at a time: avatar,
+ * name, location and what they share with the viewer.
  */
 export type SpotlightPerson = {
   id: string;
   name: string;
+  /** Profile photo URL, or null for the initials fallback. */
+  avatarUrl: string | null;
   /** "City, Country", either part, or null when neither is set. */
   location: string | null;
   sharedInterests: string[];
