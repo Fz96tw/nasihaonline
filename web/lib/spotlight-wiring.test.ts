@@ -73,9 +73,10 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
     assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
     assert.match(deck, /rounded-t-2xl border border-b-0 shadow-\[0_-8px_28px_-10px_rgba\(0,0,0,0\.35\)\]/);
-    // Drags lock to one axis and never lift the sheet upward.
-    assert.match(deck, /dragDirectionLock\s+dragConstraints=\{\{ top: 0 \}\}/);
-    assert.match(deck, /dragElastic=\{\{ top: 0, right: 0\.5, bottom: 0\.5, left: 0\.5 \}\}/);
+    // The sheet never follows the finger (2026-12-12): no framer drag; swipes are judged on lift.
+    assert.doesNotMatch(deck, /\bdrag(Controls|Elastic|Constraints|DirectionLock|SnapToOrigin)?=|^\s+drag$|useDragControls/m);
+    assert.match(deck, /onPointerDown=\{onPointerDown\}\s+onPointerUp=\{onPointerUp\}/);
+    assert.match(deck, /const outcome = deckSwipeOutcome\(\{\s*dx: event\.clientX - start\.x,\s*dy: event\.clientY - start\.y,/);
     assert.match(deck, /Grab handle/);
     // Compact (2026-12-12): one header row, and the body is capped and scrolls.
     assert.match(deck, /relative mx-auto max-h-\[60dvh\] w-full max-w-xl overflow-y-auto/);

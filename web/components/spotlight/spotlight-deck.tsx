@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type PointerEvent as ReactPointerEvent } from "react";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AnimatePresence, motion, useDragControls, useReducedMotion, type PanInfo } from "framer-motion";
+import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
   ChevronLeft,
   ChevronRight,
@@ -157,8 +157,10 @@ export function SpotlightDeck({
   const viewed = useRef(new Set<string>());
   const viewedThisDeck = useRef(new Set<string>());
   const reduceMotion = useReducedMotion();
-  const dragControls = useDragControls();
   const cardRef = useRef<HTMLDivElement>(null);
+  // Swipes are read, never followed: the sheet stays put under the finger (like
+  // the live-events sheet) and the gesture is judged when the finger lifts.
+  const swipeStart = useRef<{ x: number; y: number; t: number; id: number } | null>(null);
 
   // Decide once, on mount, whether this visit may get a deck at all.
   const [armed, setArmed] = useState(false);
@@ -312,19 +314,20 @@ export function SpotlightDeck({
   // Touch/pen drags only: a mouse drag would fight text selection and links.
   function onPointerDown(event: ReactPointerEvent) {
     if (event.pointerType === "mouse") return;
-    dragControls.start(event);
+    swipeStart.current = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
   }
 
-  function onDragEnd(_: unknown, info: PanInfo) {
+  function onPointerUp(event: ReactPointerEvent) {
+    const start = swipeStart.current;
+    swipeStart.current = null;
+    if (!start || start.id !== event.pointerId) return;
     const rect = cardRef.current?.getBoundingClientRect();
-    const distance = Math.hypot(info.offset.x, info.offset.y);
-    const speed = Math.hypot(info.velocity.x, info.velocity.y) / 1000;
     const outcome = deckSwipeOutcome({
-      dx: info.offset.x,
-      dy: info.offset.y,
+      dx: event.clientX - start.x,
+      dy: event.clientY - start.y,
       width: rect?.width ?? 1,
       height: rect?.height ?? 1,
-      elapsedMs: speed > 0 ? distance / speed : Number.POSITIVE_INFINITY,
+      elapsedMs: Math.max(1, event.timeStamp - start.t),
     });
     if (outcome === "next") go(1);
     else if (outcome === "prev") go(-1);
@@ -390,17 +393,13 @@ export function SpotlightDeck({
                   animate={{ opacity: 1, x: 0, scale: 1 }}
                   exit={{ opacity: 0, x: -direction * slide, scale: reduceMotion ? 1 : 0.97 }}
                   transition={{ type: reduceMotion ? "tween" : "spring", stiffness: 380, damping: 34, duration: 0.2 }}
-                  drag
-                  dragControls={dragControls}
-                  dragListener={false}
-                  // One axis per gesture: sideways changes card, down closes. It never
-                  // moves diagonally, and never lifts above where it rests.
-                  dragDirectionLock
-                  dragConstraints={{ top: 0 }}
-                  dragSnapToOrigin
-                  dragElastic={{ top: 0, right: 0.5, bottom: 0.5, left: 0.5 }}
-                  onDragEnd={onDragEnd}
+                  // No drag: the sheet never moves under the finger. Sideways swipes change
+                  // card and a swipe down closes, judged on lift (onPointerUp).
                   onPointerDown={onPointerDown}
+                  onPointerUp={onPointerUp}
+                  onPointerCancel={() => {
+                    swipeStart.current = null;
+                  }}
                   style={{ touchAction: "none" }}
                   // Same look as the live-events sheet (components/sessions/live-events-drawer.tsx): frosted card, rounded top, soft upward shadow.
                   className="relative overflow-hidden rounded-t-2xl border border-b-0 shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)] bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl"
