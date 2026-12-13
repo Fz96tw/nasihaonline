@@ -260,8 +260,14 @@ describe("conversational Spotlight (1.12)", () => {
     // One "In common" row of tags (expertise outlined), and the mentoring note as a badge by the name.
     assert.match(talk, /<InCommon interests=\{person\.sharedInterests\} expertise=\{person\.sharedExpertise\} \/>/);
     assert.match(talk, /\{person\.note && \(\s*<span className="rounded-full bg-primary\/10/);
-    // One action row per member: their action, then Maybe later.
-    assert.match(talk, /Send a hello\s*<\/ReplyChip>\s*\)\}\s*<ReplyChip onClick=\{onNext\}>Maybe later<\/ReplyChip>/);
+    // Each member carries only their own action; the card gets one "Not now", and only when
+    // another card follows (× closes the last one). Same rule for every card type (2026-12-13).
+    assert.doesNotMatch(talk, /Maybe later/);
+    assert.match(talk, /\{\(people\.length === 0 \|\| hasNext\) && \(/);
+    assert.match(talk, /\{people\.length > 0 \? \(\s*<ReplyChip onClick=\{onNext\}>Not now<\/ReplyChip>/);
+    assert.match(talk, /\{hasNext && <ReplyChip onClick=\{onNext\}>\{isRepeatingKind\(card\.kind\) \? "Later" : "Not now"\}<\/ReplyChip>\}/);
+    assert.match(talk, /\{hasNext && <ReplyChip onClick=\{onNext\}>Not now<\/ReplyChip>\}/);
+    assert.match(deck, /hasNext=\{index < cards\.length - 1\}/);
     assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
     assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
   });

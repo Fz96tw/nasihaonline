@@ -532,6 +532,7 @@ export function SpotlightDeck({
                       titleId={titleId}
                       careerStage={careerStage}
                       intros={intros}
+                      hasNext={index < cards.length - 1}
                       onEngage={() => onEngage(card)}
                       onNext={() => go(1)}
                       onOptOut={() => onOptOut(card)}

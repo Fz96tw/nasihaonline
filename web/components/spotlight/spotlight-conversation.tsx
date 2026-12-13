@@ -79,7 +79,6 @@ function PersonSlide({
   intro,
   onIntroduce,
   onEngage,
-  onNext,
 }: {
   person: SpotlightPerson;
   position: number;
@@ -87,7 +86,6 @@ function PersonSlide({
   intro: IntroState | undefined;
   onIntroduce: (person: SpotlightPerson) => void;
   onEngage: () => void;
-  onNext: () => void;
 }) {
   return (
     <div
@@ -125,8 +123,8 @@ function PersonSlide({
         </div>
       </div>
       <InCommon interests={person.sharedInterests} expertise={person.sharedExpertise} />
-      {/* One action row: this member's action on the left, moving on on the right. */}
-      <div className="flex flex-wrap items-center justify-between gap-2">
+      {/* This member's own action. Moving on to the next card is a single "Not now" under the carousel. */}
+      <div className="flex flex-wrap items-center gap-2">
         {person.conversationHref ? (
           // Already in touch: open the latest thread instead of saying hello again.
           <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
@@ -152,7 +150,6 @@ function PersonSlide({
             Send a hello
           </ReplyChip>
         )}
-        <ReplyChip onClick={onNext}>Maybe later</ReplyChip>
       </div>
       {intro === "failed" && (
         <p role="alert" className="text-xs text-destructive">
@@ -174,13 +171,11 @@ function PeopleCarousel({
   intros,
   onIntroduce,
   onEngage,
-  onNext,
 }: {
   people: SpotlightPerson[];
   intros: Record<string, IntroState>;
   onIntroduce: (person: SpotlightPerson) => void;
   onEngage: () => void;
-  onNext: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -226,7 +221,6 @@ function PeopleCarousel({
             intro={intros[person.id]}
             onIntroduce={onIntroduce}
             onEngage={onEngage}
-            onNext={onNext}
           />
         ))}
       </div>
@@ -277,6 +271,7 @@ export function SpotlightConversation({
   titleId,
   careerStage,
   intros,
+  hasNext,
   onEngage,
   onNext,
   onOptOut,
@@ -288,6 +283,8 @@ export function SpotlightConversation({
   careerStage: string | null;
   /** Send-a-hello state per member id, for this page view. */
   intros: Record<string, IntroState>;
+  /** Whether another card follows: "Not now" / "Later" only show then (× closes the last one). */
+  hasNext: boolean;
   onEngage: () => void;
   onNext: () => void;
   onOptOut: () => void;
@@ -308,7 +305,7 @@ export function SpotlightConversation({
       </div>
 
       {people.length > 0 ? (
-        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onNext={onNext} />
+        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} />
       ) : (
         card.items.length > 0 && (
           <ul className="divide-y divide-foreground/10">
@@ -331,38 +328,41 @@ export function SpotlightConversation({
         )
       )}
 
-      {/* Reply chips: the card's actions (people cards have theirs on each member). */}
-      {people.length === 0 && (
-      <div className="flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
-        {card.kind === "launch" ? (
-          <>
-            <ReplyChip primary={primaryHelp === "need"} onClick={() => onHelpPick("need")}>
-              <HandHelping className="h-4 w-4" aria-hidden="true" />
-              Need help?
-            </ReplyChip>
-            <ReplyChip primary={primaryHelp === "can"} onClick={() => onHelpPick("can")}>
-              <HandHeart className="h-4 w-4" aria-hidden="true" />
-              Can help?
-            </ReplyChip>
+      {/* Reply chips: the card's actions. A people card's members carry their own, so it only
+          gets "Not now". "Not now" / "Later" (moving on) only show when another card follows. */}
+      {(people.length === 0 || hasNext) && (
+        <div className="flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
+          {people.length > 0 ? (
             <ReplyChip onClick={onNext}>Not now</ReplyChip>
-          </>
-        ) : (
-          <>
-            {card.action && (
-              <ReplyChip primary href={card.action.href} onClick={onEngage}>
-                {card.action.label}
+          ) : card.kind === "launch" ? (
+            <>
+              <ReplyChip primary={primaryHelp === "need"} onClick={() => onHelpPick("need")}>
+                <HandHelping className="h-4 w-4" aria-hidden="true" />
+                Need help?
               </ReplyChip>
-            )}
-            {card.seeAll && (
-              <ReplyChip primary={!card.action} href={card.seeAll.href} onClick={onEngage}>
-                {card.seeAll.label}
+              <ReplyChip primary={primaryHelp === "can"} onClick={() => onHelpPick("can")}>
+                <HandHeart className="h-4 w-4" aria-hidden="true" />
+                Can help?
               </ReplyChip>
-            )}
-            <ReplyChip onClick={onNext}>{isRepeatingKind(card.kind) ? "Later" : "Not now"}</ReplyChip>
-            {isRepeatingKind(card.kind) && <ReplyChip onClick={onOptOut}>Don&apos;t remind me</ReplyChip>}
-          </>
-        )}
-      </div>
+              {hasNext && <ReplyChip onClick={onNext}>Not now</ReplyChip>}
+            </>
+          ) : (
+            <>
+              {card.action && (
+                <ReplyChip primary href={card.action.href} onClick={onEngage}>
+                  {card.action.label}
+                </ReplyChip>
+              )}
+              {card.seeAll && (
+                <ReplyChip primary={!card.action} href={card.seeAll.href} onClick={onEngage}>
+                  {card.seeAll.label}
+                </ReplyChip>
+              )}
+              {hasNext && <ReplyChip onClick={onNext}>{isRepeatingKind(card.kind) ? "Later" : "Not now"}</ReplyChip>}
+              {isRepeatingKind(card.kind) && <ReplyChip onClick={onOptOut}>Don&apos;t remind me</ReplyChip>}
+            </>
+          )}
+        </div>
       )}
     </div>
   );
