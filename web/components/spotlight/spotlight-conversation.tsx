@@ -171,19 +171,18 @@ export function SpotlightConversation({
         Spotlight · {card.eyebrow}
       </div>
 
-      {typing ? (
-        <>
-          {/* The dialog keeps its accessible name while the dots show. */}
-          <DialogPrimitive.Title id={titleId} className="sr-only">
-            {card.title}
-          </DialogPrimitive.Title>
-          <TypingDots />
-        </>
-      ) : (
+      {/* The message and replies are laid out (invisible) while the dots show, so
+          the sheet opens at its full height instead of growing once they appear. */}
+      <div className="relative">
+        {typing && (
+          <div className="absolute left-0 top-0 z-10">
+            <TypingDots />
+          </div>
+        )}
         <motion.div
-          className="flex flex-col gap-2"
+          className={cn("flex flex-col gap-2", typing && "pointer-events-none")}
           initial={reduceMotion ? false : "hidden"}
-          animate="shown"
+          animate={typing ? "hidden" : "shown"}
           transition={{ staggerChildren: STAGGER_MS / 1000 }}
         >
           <motion.div variants={lineVariants} className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2.5">
@@ -299,7 +298,7 @@ export function SpotlightConversation({
             </p>
           )}
         </motion.div>
-      )}
+      </div>
     </div>
   );
 }

@@ -198,7 +198,10 @@ describe("conversational Spotlight (1.12)", () => {
   test("[AC:1c41e509:ac_1] each card types first, then its message and lines stagger in; reduced motion shows everything at once", () => {
     assert.match(talk, /const timer = window\.setTimeout\(\(\) => setTyping\(false\), TYPING_MS\);/);
     assert.match(talk, /if \(reduceMotion\) \{\s*setTyping\(false\);/);
-    assert.match(talk, /\{typing \? \([\s\S]*?<TypingDots \/>/);
+    assert.match(talk, /\{typing && \(\s*<div className="absolute left-0 top-0 z-10">\s*<TypingDots \/>/);
+    // Laid out while typing, so the sheet opens at full height in one step (2026-12-12).
+    assert.match(talk, /animate=\{typing \? "hidden" : "shown"\}/);
+    assert.equal(talk.match(/<DialogPrimitive\.Title/g)?.length, 1);
     assert.match(talk, /transition=\{\{ staggerChildren: STAGGER_MS \/ 1000 \}\}/);
     assert.match(talk, /initial=\{reduceMotion \? false : "hidden"\}/);
     assert.match(talk, /motion-safe:animate-bounce/);
