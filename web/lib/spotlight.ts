@@ -333,8 +333,6 @@ export function hasSpotlight(data: SpotlightData): boolean {
 
 // --- Conversation (1.12) -----------------------------------------------------
 
-/** Delay between a card's message and each following line (items, chips). */
-export const STAGGER_MS = 90;
 
 /** Where the deck is: which card, and which member on a people card. */
 export type DeckPosition = { card: number; person: number };

@@ -195,13 +195,10 @@ describe("conversational Spotlight (1.12)", () => {
   const route = read("app/api/me/spotlight/introduce/route.ts");
   const actions = read("components/spotlight/card-actions.ts");
 
-  test("[AC:1c41e509:ac_1] each card's message and lines stagger in, with no typing dots; reduced motion shows everything at once", () => {
-    // Typing dots removed on request (2026-12-12): the content is laid out from the start.
-    assert.doesNotMatch(talk, /TypingDots|useTyping|TYPING_MS|animate-bounce/);
-    assert.match(talk, /animate="shown"/);
+  test("[AC:1c41e509:ac_1] each card's message, lines and replies show at once: no typing dots and no fade-in", () => {
+    // Typing dots, then the fade-in, removed on request (2026-12-12).
+    assert.doesNotMatch(talk, /TypingDots|useTyping|TYPING_MS|animate-bounce|STAGGER_MS|staggerChildren|framer-motion|motion\./);
     assert.equal(talk.match(/<DialogPrimitive\.Title/g)?.length, 1);
-    assert.match(talk, /transition=\{\{ staggerChildren: STAGGER_MS \/ 1000 \}\}/);
-    assert.match(talk, /initial=\{reduceMotion \? false : "hidden"\}/);
     // The message itself is a speech bubble and the dialog's title.
     assert.match(talk, /rounded-2xl rounded-tl-sm bg-primary\/10[\s\S]*?<DialogPrimitive\.Title id=\{titleId\}/);
     assert.match(deck, /<SpotlightConversation/);

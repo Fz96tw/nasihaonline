@@ -3,17 +3,16 @@
 import type { ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
 import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
-import { STAGGER_MS, isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
+import { isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
 // The conversational inside of a Spotlight card (§4.19, 1.12): the card
-// "speaks" in message bubbles: the message and every following line fade in
-// one after another (no typing dots, on request). Actions are reply chips.
+// "speaks" in message bubbles, all shown at once (no typing dots or fade-in,
+// on request). Actions are reply chips.
 // People cards show one member at a time, with their avatar.
 
 export type IntroState = "sending" | IntroduceResult;
@@ -97,11 +96,6 @@ function PersonPanel({ person, position, total }: { person: SpotlightPerson; pos
   );
 }
 
-const lineVariants: Variants = {
-  hidden: { opacity: 0, y: 8 },
-  shown: { opacity: 1, y: 0 },
-};
-
 export function SpotlightConversation({
   card,
   person,
@@ -127,7 +121,6 @@ export function SpotlightConversation({
   onHelpPick: (mode: HelpMode) => void;
   onIntroduce: (person: SpotlightPerson) => void;
 }) {
-  const reduceMotion = useReducedMotion();
   const people = card.people ?? [];
   const current = people[person];
   const primaryHelp = primaryHelpMode(careerStage);
@@ -139,44 +132,29 @@ export function SpotlightConversation({
         Spotlight · {card.eyebrow}
       </div>
 
-      {/* Laid out from the start (only opacity animates), so the sheet opens at its full height. */}
+      {/* Everything shows at once: no typing dots or fade-in (removed on request, 2026-12-12). */}
       <div className="relative">
-        <motion.div
-          className="flex flex-col gap-2"
-          initial={reduceMotion ? false : "hidden"}
-          animate="shown"
-          transition={{ staggerChildren: STAGGER_MS / 1000 }}
-        >
-          <motion.div variants={lineVariants} className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2.5">
+        <div className="flex flex-col gap-2">
+          <div className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2.5">
             <DialogPrimitive.Title id={titleId} className="text-[15px] font-medium leading-snug">
               {card.title}
             </DialogPrimitive.Title>
-          </motion.div>
+          </div>
           {card.body && (
-            <motion.p variants={lineVariants} className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2 text-sm text-muted-foreground">
+            <p className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2 text-sm text-muted-foreground">
               {card.body}
-            </motion.p>
+            </p>
           )}
 
           {current ? (
-            <motion.div variants={lineVariants} className="mt-1">
-              <AnimatePresence mode="wait" initial={false}>
-                <motion.div
-                  key={current.id}
-                  initial={reduceMotion ? false : { opacity: 0, x: 24 }}
-                  animate={{ opacity: 1, x: 0 }}
-                  exit={reduceMotion ? undefined : { opacity: 0, x: -24 }}
-                  transition={{ duration: 0.18 }}
-                >
-                  <PersonPanel person={current} position={person} total={people.length} />
-                </motion.div>
-              </AnimatePresence>
-            </motion.div>
+            <div className="mt-1">
+              <PersonPanel person={current} position={person} total={people.length} />
+            </div>
           ) : (
             card.items.length > 0 && (
               <ul className="mt-1 flex flex-col gap-1.5">
                 {card.items.map((item) => (
-                  <motion.li key={item.id} variants={lineVariants}>
+                  <li key={item.id}>
                     <Link
                       href={item.href}
                       onClick={onEngage}
@@ -188,14 +166,14 @@ export function SpotlightConversation({
                       </span>
                       <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
                     </Link>
-                  </motion.li>
+                  </li>
                 ))}
               </ul>
             )
           )}
 
           {/* Reply chips: the card's actions. */}
-          <motion.div variants={lineVariants} className="mt-2 flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
+          <div className="mt-2 flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
             {current ? (
               <>
                 {current.conversationHref ? (
@@ -253,13 +231,13 @@ export function SpotlightConversation({
                 {isRepeatingKind(card.kind) && <ReplyChip onClick={onOptOut}>Don&apos;t remind me</ReplyChip>}
               </>
             )}
-          </motion.div>
+          </div>
           {intro === "failed" && (
             <p role="alert" className="text-right text-xs text-destructive">
               Couldn&apos;t send that. Please try again.
             </p>
           )}
-        </motion.div>
+        </div>
       </div>
     </div>
   );
