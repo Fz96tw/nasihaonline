@@ -89,7 +89,7 @@ function PersonSlide({
       role="listitem"
       aria-label={`${position + 1} of ${total}`}
       data-spotlight-person
-      className={cn("flex flex-shrink-0 snap-start flex-col gap-2", total > 1 ? "w-[85%]" : "w-full")}
+      className="flex w-full flex-shrink-0 snap-center flex-col gap-2"
     >
       <div className="flex items-start gap-3">
         <Avatar name={person.name} src={person.avatarUrl} size="md" className="flex-shrink-0" />
@@ -146,8 +146,8 @@ function PersonSlide({
 
 /**
  * A people card's members as a horizontal, snapping carousel: swipe (or
- * scroll, or Tab through the buttons) to see the next one, which peeks in at
- * the right edge. Its own swipes never change the Spotlight card
+ * scroll, or Tab through the buttons) to see the next one. The member in view
+ * snaps to the centre, with its neighbours peeking in either side. Its own swipes never change the Spotlight card
  * (data-spotlight-carousel is skipped by the deck's swipe handling).
  */
 function PeopleCarousel({
@@ -189,7 +189,12 @@ function PeopleCarousel({
         data-spotlight-carousel
         role="list"
         aria-label="Members"
-        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+        // Centre snapping (2026-12-12): equal padding either side lets the first and last
+        // member centre too, and both neighbours peek in around the one in the middle.
+        className={cn(
+          "-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden",
+          people.length > 1 ? "px-[10%]" : "px-4",
+        )}
       >
         {people.map((person, position) => (
           <PersonSlide

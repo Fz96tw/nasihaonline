@@ -234,10 +234,13 @@ describe("conversational Spotlight (1.12)", () => {
 
   test("[AC:1c41e509:ac_3] members are a swipeable carousel, each with avatar, name, location and shared interests and expertise", () => {
     assert.match(talk, /<Avatar name=\{person\.name\} src=\{person\.avatarUrl\} size="md"/);
-    // Carousel (2026-12-12): horizontal snap scroll, the next member peeks in, dots show where you are.
+    // Carousel (2026-12-12): horizontal snap scroll, neighbours peek in, dots show where you are.
     assert.match(talk, /data-spotlight-carousel/);
     assert.match(talk, /flex snap-x snap-mandatory gap-3 overflow-x-auto/);
-    assert.match(talk, /total > 1 \? "w-\[85%\]" : "w-full"/);
+    // Centred (2026-12-12): each member snaps to the middle with equal padding either side.
+    assert.match(talk, /className="flex w-full flex-shrink-0 snap-center flex-col gap-2"/);
+    assert.match(talk, /people\.length > 1 \? "px-\[10%\]" : "px-4"/);
+    assert.doesNotMatch(talk, /snap-start/);
     assert.match(talk, /people\.map\(\(person, position\) => \(\s*<PersonSlide/);
     // Desktop (2026-12-12): ‹ › arrows for mouse/trackpad only, and clickable dots everywhere.
     assert.match(talk, /aria-label="Previous member"/);
