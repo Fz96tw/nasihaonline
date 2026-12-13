@@ -353,9 +353,9 @@ export function SpotlightDeck({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              // No dim (2026-12-12): like the live-events sheet, the page stays as it is; this
-              // invisible layer only catches a tap outside the sheet, which closes it.
-              "fixed inset-0 z-50 bg-transparent duration-300",
+              // Dims the page like the app's other dialogs (components/ui/dialog.tsx), no blur;
+              // a tap on it closes the sheet.
+              "fixed inset-0 z-50 bg-black/40 duration-300",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             )}
           />

@@ -64,8 +64,10 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   });
 
   test("[AC:6a458de9:ac_2] the deck slides up as a full-width bottom sheet over the feed, fading only under reduced motion", () => {
-    // No dim since 2026-12-12 (matches the live-events sheet); the layer only catches outside taps.
-    assert.match(deck, /"fixed inset-0 z-50 bg-transparent duration-300"/);
+    // The page behind is dimmed like the app's other dialogs (no blur); a tap on it closes the sheet.
+    assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
+    assert.match(deck, /"fixed inset-0 z-50 bg-black\/40 duration-300"/);
+    assert.doesNotMatch(deck, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)[^"]*duration-300/);
     // Bottom sheet (2026-12-12): docked to the bottom edge, full width, rounded top, grab handle.
     assert.match(deck, /"pointer-events-none fixed inset-x-0 bottom-0 z-50"/);
     assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
@@ -179,8 +181,6 @@ describe("Spotlight on demand (1.11)", () => {
       assert.ok(drawer.includes(piece), `live-events sheet: ${piece}`);
       assert.ok(deck.includes(piece), `Spotlight sheet: ${piece}`);
     }
-    // No dark scrim any more, like the live-events sheet.
-    assert.doesNotMatch(deck, /bg-black\/\d+/);
   });
 
   test("[AC:a4ae71e6:ac_5] every card type uses the brand blue; no per-type colour schemes", () => {
