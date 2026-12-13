@@ -335,21 +335,15 @@ export function hasSpotlight(data: SpotlightData): boolean {
 
 
 /** Where the deck is: which card, and which member on a people card. */
-export type DeckPosition = { card: number; person: number };
-
 /**
- * One step forward or back. On a people card, steps walk through its members
- * first, then move on to the next card (entering a card backwards lands on
- * its last member). "done" past the last card; null before the first.
+ * One step forward or back between cards (members of a people card are
+ * browsed in their own carousel). "done" past the last card; null before the first.
  */
-export function deckStep(cards: SpotlightCard[], at: DeckPosition, step: 1 | -1): DeckPosition | "done" | null {
-  const peopleOf = (index: number) => cards[index]?.people?.length ?? 0;
-  const person = at.person + step;
-  if (person >= 0 && person < peopleOf(at.card)) return { card: at.card, person };
-  const card = at.card + step;
-  if (card < 0) return null;
-  if (card >= cards.length) return "done";
-  return { card, person: step === 1 ? 0 : Math.max(0, peopleOf(card) - 1) };
+export function deckStep(count: number, index: number, step: 1 | -1): number | "done" | null {
+  const next = index + step;
+  if (next < 0) return null;
+  if (next >= count) return "done";
+  return next;
 }
 
 /** "a", "a and b", "a, b and c". */

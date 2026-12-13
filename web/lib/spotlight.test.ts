@@ -317,15 +317,12 @@ describe("conversation (1.12)", () => {
     card("new-members", "new-members:n1"),
   ];
 
-  test("[AC:1c41e509:ac_3] next and previous walk through a people card's members before moving to the next card", () => {
-    assert.deepEqual(deckStep(deck, { card: 0, person: 0 }, 1), { card: 1, person: 0 });
-    assert.deepEqual(deckStep(deck, { card: 1, person: 0 }, 1), { card: 1, person: 1 });
-    assert.deepEqual(deckStep(deck, { card: 1, person: 2 }, 1), { card: 2, person: 0 });
-    // Backwards into a people card lands on its last member.
-    assert.deepEqual(deckStep(deck, { card: 2, person: 0 }, -1), { card: 1, person: 2 });
-    assert.deepEqual(deckStep(deck, { card: 1, person: 1 }, -1), { card: 1, person: 0 });
-    assert.equal(deckStep(deck, { card: 0, person: 0 }, -1), null);
-    assert.equal(deckStep(deck, { card: 2, person: 0 }, 1), "done");
+  test("[AC:1c41e509:ac_3] next and previous move between cards; members are browsed in their own carousel", () => {
+    assert.equal(deckStep(deck.length, 0, 1), 1);
+    assert.equal(deckStep(deck.length, 1, 1), 2, "a people card is one step, whatever its members");
+    assert.equal(deckStep(deck.length, 2, -1), 1);
+    assert.equal(deckStep(deck.length, 0, -1), null);
+    assert.equal(deckStep(deck.length, 2, 1), "done");
   });
 
   test("[AC:1c41e509:ac_4] the introduction names the sender and up to three shared interests", () => {

@@ -1,6 +1,6 @@
 "use client";
 
-import type { ReactNode } from "react";
+import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
@@ -10,10 +10,10 @@ import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
 import { isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
-// The conversational inside of a Spotlight card (§4.19, 1.12): the card
-// "speaks" in message bubbles, all shown at once (no typing dots or fade-in,
-// on request). Actions are reply chips.
-// People cards show one member at a time, with their avatar.
+// The inside of a Spotlight card (§4.19, 1.12): its message as plain text (no
+// bubbles or panels, on request), then its members, threads or items, then
+// reply chips. People cards show their members in a swipeable carousel, each
+// with their own Send a hello / See last message.
 
 export type IntroState = "sending" | IntroduceResult;
 
@@ -68,10 +68,29 @@ function SharedTags({ label, tags }: { label: string; tags: string[] }) {
   );
 }
 
-/** One member on a people card: avatar, name, location, what you share. */
-function PersonPanel({ person, position, total }: { person: SpotlightPerson; position: number; total: number }) {
+/** One member in the people carousel: avatar, name, location, what you share, and their action. */
+function PersonSlide({
+  person,
+  position,
+  total,
+  intro,
+  onIntroduce,
+  onEngage,
+}: {
+  person: SpotlightPerson;
+  position: number;
+  total: number;
+  intro: IntroState | undefined;
+  onIntroduce: (person: SpotlightPerson) => void;
+  onEngage: () => void;
+}) {
   return (
-    <div data-spotlight-person className="rounded-2xl border border-foreground/10 bg-background/50 p-3">
+    <div
+      role="listitem"
+      aria-label={`${position + 1} of ${total}`}
+      data-spotlight-person
+      className={cn("flex flex-shrink-0 snap-start flex-col gap-2", total > 1 ? "w-[85%]" : "w-full")}
+    >
       <div className="flex items-start gap-3">
         <Avatar name={person.name} src={person.avatarUrl} size="md" className="flex-shrink-0" />
         <div className="min-w-0 flex-1">
@@ -83,25 +102,115 @@ function PersonPanel({ person, position, total }: { person: SpotlightPerson; pos
             </p>
           )}
         </div>
-        <span className="flex-shrink-0 text-xs tabular-nums text-muted-foreground">
-          {position + 1} of {total}
-        </span>
       </div>
-      {person.note && <p className="mt-2 text-xs font-medium text-primary">{person.note}</p>}
-      <div className="mt-2 flex flex-col gap-1.5">
+      {person.note && <p className="text-xs font-medium text-primary">{person.note}</p>}
+      <div className="flex flex-col gap-1.5">
         <SharedTags label="Interests in common" tags={person.sharedInterests} />
         <SharedTags label="Expertise in common" tags={person.sharedExpertise} />
       </div>
+      <div className="mt-1 flex flex-wrap items-center gap-2">
+        {person.conversationHref ? (
+          // Already in touch: open the latest thread instead of saying hello again.
+          <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
+            <MessageCircle className="h-4 w-4" aria-hidden="true" />
+            See last message
+          </ReplyChip>
+        ) : intro === "sent" ? (
+          <span data-intro-sent className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+            <Check className="h-4 w-4" aria-hidden="true" />
+            Sent! They&apos;ll find it in their Inbox
+          </span>
+        ) : intro === "rate-limited" ? (
+          <span role="status" className="text-sm text-muted-foreground">
+            You&apos;ve sent a lot of introductions. Try again later.
+          </span>
+        ) : (
+          <ReplyChip primary disabled={intro === "sending"} onClick={() => onIntroduce(person)}>
+            {intro === "sending" ? (
+              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+            ) : (
+              <Hand className="h-4 w-4" aria-hidden="true" />
+            )}
+            Send a hello
+          </ReplyChip>
+        )}
+      </div>
+      {intro === "failed" && (
+        <p role="alert" className="text-xs text-destructive">
+          Couldn&apos;t send that. Please try again.
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * A people card's members as a horizontal, snapping carousel: swipe (or
+ * scroll, or Tab through the buttons) to see the next one, which peeks in at
+ * the right edge. Its own swipes never change the Spotlight card
+ * (data-spotlight-carousel is skipped by the deck's swipe handling).
+ */
+function PeopleCarousel({
+  people,
+  intros,
+  onIntroduce,
+  onEngage,
+}: {
+  people: SpotlightPerson[];
+  intros: Record<string, IntroState>;
+  onIntroduce: (person: SpotlightPerson) => void;
+  onEngage: () => void;
+}) {
+  const track = useRef<HTMLDivElement>(null);
+  const [active, setActive] = useState(0);
+  const onScroll = () => {
+    const el = track.current;
+    const first = el?.firstElementChild as HTMLElement | null;
+    if (!el || !first) return;
+    const step = first.offsetWidth + 12; // gap-3
+    setActive(Math.min(people.length - 1, Math.max(0, Math.round(el.scrollLeft / step))));
+  };
+  return (
+    <div className="flex flex-col gap-2">
+      <div
+        ref={track}
+        onScroll={onScroll}
+        data-spotlight-carousel
+        role="list"
+        aria-label="Members"
+        className="-mx-4 flex snap-x snap-mandatory gap-3 overflow-x-auto overscroll-x-contain scroll-px-4 px-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+      >
+        {people.map((person, position) => (
+          <PersonSlide
+            key={person.id}
+            person={person}
+            position={position}
+            total={people.length}
+            intro={intros[person.id]}
+            onIntroduce={onIntroduce}
+            onEngage={onEngage}
+          />
+        ))}
+      </div>
+      {people.length > 1 && (
+        <div className="flex justify-center gap-1.5" aria-hidden="true">
+          {people.map((person, position) => (
+            <span
+              key={person.id}
+              className={cn("h-1.5 rounded-full transition-all", position === active ? "w-4 bg-primary" : "w-1.5 bg-foreground/20")}
+            />
+          ))}
+        </div>
+      )}
     </div>
   );
 }
 
 export function SpotlightConversation({
   card,
-  person,
   titleId,
   careerStage,
-  intro,
+  intros,
   onEngage,
   onNext,
   onOptOut,
@@ -109,12 +218,10 @@ export function SpotlightConversation({
   onIntroduce,
 }: {
   card: SpotlightCard;
-  /** The member showing on a people card. */
-  person: number;
   titleId: string;
   careerStage: string | null;
-  /** Introduce-yourself state for the member showing, if any. */
-  intro: IntroState | undefined;
+  /** Send-a-hello state per member id, for this page view. */
+  intros: Record<string, IntroState>;
   onEngage: () => void;
   onNext: () => void;
   onOptOut: () => void;
@@ -122,122 +229,79 @@ export function SpotlightConversation({
   onIntroduce: (person: SpotlightPerson) => void;
 }) {
   const people = card.people ?? [];
-  const current = people[person];
   const primaryHelp = primaryHelpMode(careerStage);
 
   return (
-    <div className="flex flex-col gap-2">
+    <div className="flex flex-col gap-3">
       <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
         <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
         Spotlight · {card.eyebrow}
       </div>
 
-      {/* Everything shows at once: no typing dots or fade-in (removed on request, 2026-12-12). */}
-      <div className="relative">
-        <div className="flex flex-col gap-2">
-          <div className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2.5">
-            <DialogPrimitive.Title id={titleId} className="text-[15px] font-medium leading-snug">
-              {card.title}
-            </DialogPrimitive.Title>
-          </div>
-          {card.body && (
-            <p className="w-fit max-w-[95%] rounded-2xl rounded-tl-sm bg-primary/10 px-3.5 py-2 text-sm text-muted-foreground">
-              {card.body}
-            </p>
-          )}
+      {/* Plain text: no bubbles or panels (removed on request, 2026-12-12). */}
+      <div className="flex flex-col gap-1">
+        <DialogPrimitive.Title id={titleId} className="text-base font-semibold leading-snug">
+          {card.title}
+        </DialogPrimitive.Title>
+        {card.body && <p className="text-sm text-muted-foreground">{card.body}</p>}
+      </div>
 
-          {current ? (
-            <div className="mt-1">
-              <PersonPanel person={current} position={person} total={people.length} />
-            </div>
-          ) : (
-            card.items.length > 0 && (
-              <ul className="mt-1 flex flex-col gap-1.5">
-                {card.items.map((item) => (
-                  <li key={item.id}>
-                    <Link
-                      href={item.href}
-                      onClick={onEngage}
-                      className="flex items-center gap-3 rounded-xl border border-foreground/10 bg-background/50 px-3 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-accent"
-                    >
-                      <span className="min-w-0 flex-1">
-                        <span className="block truncate text-sm font-medium">{item.title}</span>
-                        {item.subtitle && <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>}
-                      </span>
-                      <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
-                    </Link>
-                  </li>
-                ))}
-              </ul>
-            )
-          )}
+      {people.length > 0 ? (
+        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} />
+      ) : (
+        card.items.length > 0 && (
+          <ul className="divide-y divide-foreground/10">
+            {card.items.map((item) => (
+              <li key={item.id}>
+                <Link
+                  href={item.href}
+                  onClick={onEngage}
+                  className="flex items-center gap-3 py-2.5 transition-colors [@media(hover:hover)]:hover:text-primary"
+                >
+                  <span className="min-w-0 flex-1">
+                    <span className="block truncate text-sm font-medium">{item.title}</span>
+                    {item.subtitle && <span className="block truncate text-xs text-muted-foreground">{item.subtitle}</span>}
+                  </span>
+                  <ChevronRight className="h-4 w-4 flex-shrink-0 text-muted-foreground" aria-hidden="true" />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        )
+      )}
 
-          {/* Reply chips: the card's actions. */}
-          <div className="mt-2 flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
-            {current ? (
-              <>
-                {current.conversationHref ? (
-                  // Already in touch: open the existing thread instead of introducing again.
-                  <ReplyChip primary href={current.conversationHref} onClick={onEngage}>
-                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
-                    See last message
-                  </ReplyChip>
-                ) : intro === "sent" ? (
-                  <span data-intro-sent className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-medium text-primary">
-                    <Check className="h-4 w-4" aria-hidden="true" />
-                    Sent! They&apos;ll find it in their Inbox
-                  </span>
-                ) : intro === "rate-limited" ? (
-                  <span role="status" className="text-sm text-muted-foreground">
-                    You&apos;ve sent a lot of introductions. Try again later.
-                  </span>
-                ) : (
-                  <ReplyChip primary disabled={intro === "sending"} onClick={() => onIntroduce(current)}>
-                    {intro === "sending" ? (
-                      <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                    ) : (
-                      <Hand className="h-4 w-4" aria-hidden="true" />
-                    )}
-                    Send a hello
-                  </ReplyChip>
-                )}
-                <ReplyChip onClick={onNext}>{person < people.length - 1 ? "Next person" : "Maybe later"}</ReplyChip>
-              </>
-            ) : card.kind === "launch" ? (
-              <>
-                <ReplyChip primary={primaryHelp === "need"} onClick={() => onHelpPick("need")}>
-                  <HandHelping className="h-4 w-4" aria-hidden="true" />
-                  Need help?
-                </ReplyChip>
-                <ReplyChip primary={primaryHelp === "can"} onClick={() => onHelpPick("can")}>
-                  <HandHeart className="h-4 w-4" aria-hidden="true" />
-                  Can help?
-                </ReplyChip>
-                <ReplyChip onClick={onNext}>Not now</ReplyChip>
-              </>
-            ) : (
-              <>
-                {card.action && (
-                  <ReplyChip primary href={card.action.href} onClick={onEngage}>
-                    {card.action.label}
-                  </ReplyChip>
-                )}
-                {card.seeAll && (
-                  <ReplyChip primary={!card.action} href={card.seeAll.href} onClick={onEngage}>
-                    {card.seeAll.label}
-                  </ReplyChip>
-                )}
-                <ReplyChip onClick={onNext}>{isRepeatingKind(card.kind) ? "Later" : "Not now"}</ReplyChip>
-                {isRepeatingKind(card.kind) && <ReplyChip onClick={onOptOut}>Don&apos;t remind me</ReplyChip>}
-              </>
+      {/* Reply chips: the card's actions. */}
+      <div className="flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
+        {people.length > 0 ? (
+          <ReplyChip onClick={onNext}>Maybe later</ReplyChip>
+        ) : card.kind === "launch" ? (
+          <>
+            <ReplyChip primary={primaryHelp === "need"} onClick={() => onHelpPick("need")}>
+              <HandHelping className="h-4 w-4" aria-hidden="true" />
+              Need help?
+            </ReplyChip>
+            <ReplyChip primary={primaryHelp === "can"} onClick={() => onHelpPick("can")}>
+              <HandHeart className="h-4 w-4" aria-hidden="true" />
+              Can help?
+            </ReplyChip>
+            <ReplyChip onClick={onNext}>Not now</ReplyChip>
+          </>
+        ) : (
+          <>
+            {card.action && (
+              <ReplyChip primary href={card.action.href} onClick={onEngage}>
+                {card.action.label}
+              </ReplyChip>
             )}
-          </div>
-          {intro === "failed" && (
-            <p role="alert" className="text-right text-xs text-destructive">
-              Couldn&apos;t send that. Please try again.
-            </p>
-          )}
-        </div>
+            {card.seeAll && (
+              <ReplyChip primary={!card.action} href={card.seeAll.href} onClick={onEngage}>
+                {card.seeAll.label}
+              </ReplyChip>
+            )}
+            <ReplyChip onClick={onNext}>{isRepeatingKind(card.kind) ? "Later" : "Not now"}</ReplyChip>
+            {isRepeatingKind(card.kind) && <ReplyChip onClick={onOptOut}>Don&apos;t remind me</ReplyChip>}
+          </>
+        )}
       </div>
     </div>
   );

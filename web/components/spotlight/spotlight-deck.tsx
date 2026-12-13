@@ -146,8 +146,6 @@ export function SpotlightDeck({
   // by a later automatic deck.
   const [viewedKeys, setViewedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [index, setIndex] = useState(0);
-  // The member showing on a people card (§4.19: one at a time).
-  const [person, setPerson] = useState(0);
   const [direction, setDirection] = useState(1);
   // "Send a hello" per member id, for this page view.
   const [intros, setIntros] = useState<Record<string, IntroState>>({});
@@ -217,7 +215,6 @@ export function SpotlightDeck({
     setMode(next);
     setCards(deck);
     setIndex(0);
-    setPerson(0);
     setDirection(1);
     setOpen(true);
   }
@@ -261,17 +258,16 @@ export function SpotlightDeck({
     });
   }
 
-  /** Arrows, chevrons, swipes and "Next": through a people card's members first, then to the next card. */
+  /** Arrows, chevrons, swipes and "Next": between cards (a people card's members have their own carousel). */
   function go(step: 1 | -1) {
-    const next = deckStep(cards, { card: index, person }, step);
+    const next = deckStep(cards.length, index, step);
     if (next === null) return;
     if (next === "done") {
       close("done");
       return;
     }
     setDirection(step);
-    setIndex(next.card);
-    setPerson(next.person);
+    setIndex(next);
   }
 
   /** One tap sends the template Inbox message; the deck stays open whatever happens. */
@@ -307,7 +303,6 @@ export function SpotlightDeck({
     }
     setDirection(1);
     setIndex(nextCard);
-    setPerson(0);
   }
 
   function onHelpPick(helpPick: HelpMode) {
@@ -331,6 +326,8 @@ export function SpotlightDeck({
   // Touch/pen drags only: a mouse drag would fight text selection and links.
   function onPointerDown(event: ReactPointerEvent) {
     if (event.pointerType === "mouse") return;
+    // The people carousel scrolls on its own; its swipes never change card.
+    if ((event.target as Element).closest("[data-spotlight-carousel]")) return;
     swipeStart.current = { x: event.clientX, y: event.clientY, t: event.timeStamp, id: event.pointerId };
   }
 
@@ -465,10 +462,9 @@ export function SpotlightDeck({
 
                     <SpotlightConversation
                       card={card}
-                      person={person}
                       titleId={titleId}
                       careerStage={careerStage}
-                      intro={card.people?.[person] ? intros[card.people[person].id] : undefined}
+                      intros={intros}
                       onEngage={() => onEngage(card)}
                       onNext={() => go(1)}
                       onOptOut={() => onOptOut(card)}
@@ -483,7 +479,7 @@ export function SpotlightDeck({
                       variant="ghost"
                       size="sm"
                       onClick={() => go(-1)}
-                      disabled={deckStep(cards, { card: index, person }, -1) === null}
+                      disabled={deckStep(cards.length, index, -1) === null}
                       aria-label="Previous"
                     >
                       <ChevronLeft className="h-4 w-4" aria-hidden="true" />
@@ -491,7 +487,7 @@ export function SpotlightDeck({
                     <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
                       {index + 1} of {cards.length}
                     </span>
-                    {deckStep(cards, { card: index, person }, 1) !== "done" ? (
+                    {deckStep(cards.length, index, 1) !== "done" ? (
                       <Button type="button" variant="ghost" size="sm" onClick={() => go(1)} aria-label="Next">
                         <ChevronRight className="h-4 w-4" aria-hidden="true" />
                       </Button>

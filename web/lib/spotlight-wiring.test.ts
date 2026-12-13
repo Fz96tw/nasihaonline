@@ -205,8 +205,9 @@ describe("conversational Spotlight (1.12)", () => {
     // Typing dots, then the fade-in, removed on request (2026-12-12).
     assert.doesNotMatch(talk, /TypingDots|useTyping|TYPING_MS|animate-bounce|STAGGER_MS|staggerChildren|framer-motion|motion\./);
     assert.equal(talk.match(/<DialogPrimitive\.Title/g)?.length, 1);
-    // The message itself is a speech bubble and the dialog's title.
-    assert.match(talk, /rounded-2xl rounded-tl-sm bg-primary\/10[\s\S]*?<DialogPrimitive\.Title id=\{titleId\}/);
+    // Plain text since 2026-12-12: no bubbles or panels around the message, members or items.
+    assert.match(talk, /<DialogPrimitive\.Title id=\{titleId\} className="text-base font-semibold leading-snug">/);
+    assert.doesNotMatch(talk, /rounded-tl-sm|bg-background\/50 p-|rounded-xl border border-foreground\/10/);
     assert.match(deck, /<SpotlightConversation/);
   });
 
@@ -224,19 +225,25 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(deck, /onNext=\{\(\) => go\(1\)\}/);
   });
 
-  test("[AC:1c41e509:ac_3] people show one at a time with avatar, name, location and shared interests and expertise", () => {
-    // Avatar added back on request (2026-12-12): one large avatar per member.
+  test("[AC:1c41e509:ac_3] members are a swipeable carousel, each with avatar, name, location and shared interests and expertise", () => {
     assert.match(talk, /<Avatar name=\{person\.name\} src=\{person\.avatarUrl\} size="md"/);
-    assert.match(talk, /<PersonPanel person=\{current\} position=\{person\} total=\{people\.length\} \/>/);
+    // Carousel (2026-12-12): horizontal snap scroll, the next member peeks in, dots show where you are.
+    assert.match(talk, /data-spotlight-carousel/);
+    assert.match(talk, /flex snap-x snap-mandatory gap-3 overflow-x-auto/);
+    assert.match(talk, /total > 1 \? "w-\[85%\]" : "w-full"/);
+    assert.match(talk, /people\.map\(\(person, position\) => \(\s*<PersonSlide/);
+    // Its swipes scroll the carousel, never change card; arrows and chevrons move between cards.
+    assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\)\) return;/);
     assert.match(talk, /\{person\.location && \(/);
     assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);
     assert.match(talk, /<SharedTags label="Expertise in common" tags=\{person\.sharedExpertise\} \/>/);
-    assert.match(deck, /const next = deckStep\(cards, \{ card: index, person \}, step\);/);
+    assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
     assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
   });
 
   test("[AC:1c41e509:ac_4] Send a hello posts once, stays in the deck, and shows it was sent", () => {
-    assert.match(talk, /onClick=\{\(\) => onIntroduce\(current\)\}/);
+    assert.match(talk, /onClick=\{\(\) => onIntroduce\(person\)\}/);
+    assert.match(talk, /intro=\{intros\[person\.id\]\}/);
     assert.match(talk, /intro === "sent" \? \(/);
     // Label renamed from "Introduce yourself" on request (2026-12-12): it says a message goes out.
     assert.match(talk, /\s+Send a hello\s*<\/ReplyChip>/);
@@ -263,7 +270,7 @@ describe("conversational Spotlight (1.12)", () => {
   });
 
   test("[AC:1c41e509:ac_5] members already in touch get See last message (their latest thread) instead of Send a hello", () => {
-    assert.match(talk, /\{current\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{current\.conversationHref\} onClick=\{onEngage\}>/);
+    assert.match(talk, /\{person\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{person\.conversationHref\} onClick=\{onEngage\}>/);
     assert.match(talk, /\s+See last message\s*<\/ReplyChip>/);
     assert.doesNotMatch(talk, /Open conversation/);
     assert.match(read("lib/spotlight-server.ts"), /conversationHref: `\/inbox\?item=\$\{match\.threadId\}`/);
@@ -288,7 +295,7 @@ describe("conversational Spotlight (1.12)", () => {
   test("[AC:1c41e509:ac_9] error case: a failed send keeps the deck open and offers the button again with a short error", () => {
     assert.match(actions, /\} catch \{\s*return "failed";\s*\}/);
     // "failed" isn't sent, sending or rate-limited, so the Introduce chip renders again.
-    assert.match(talk, /\) : \(\s*<ReplyChip primary disabled=\{intro === "sending"\} onClick=\{\(\) => onIntroduce\(current\)\}>/);
+    assert.match(talk, /\) : \(\s*<ReplyChip primary disabled=\{intro === "sending"\} onClick=\{\(\) => onIntroduce\(person\)\}>/);
     assert.match(talk, /\{intro === "failed" && \(\s*<p role="alert"[^>]*>\s*Couldn&apos;t send that\. Please try again\./);
     assert.match(route, /if \(error instanceof IntroduceError \|\| error instanceof SendMessageError\)/);
   });
