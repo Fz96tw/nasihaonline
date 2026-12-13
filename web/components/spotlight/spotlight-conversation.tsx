@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
@@ -163,12 +163,23 @@ function PeopleCarousel({
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
+  const stepWidth = () => {
+    const first = track.current?.firstElementChild as HTMLElement | null;
+    return first ? first.offsetWidth + 12 : 0; // gap-3
+  };
   const onScroll = () => {
     const el = track.current;
-    const first = el?.firstElementChild as HTMLElement | null;
-    if (!el || !first) return;
-    const step = first.offsetWidth + 12; // gap-3
+    const step = stepWidth();
+    if (!el || !step) return;
     setActive(Math.min(people.length - 1, Math.max(0, Math.round(el.scrollLeft / step))));
+  };
+  /** Arrows and dots: scroll the carousel to a member (the snap keeps it aligned). */
+  const scrollToMember = (position: number) => {
+    const el = track.current;
+    if (!el) return;
+    const target = Math.min(people.length - 1, Math.max(0, position));
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    el.scrollTo({ left: target * stepWidth(), behavior: reduce ? "auto" : "smooth" });
   };
   return (
     <div className="flex flex-col gap-2">
@@ -193,13 +204,41 @@ function PeopleCarousel({
         ))}
       </div>
       {people.length > 1 && (
-        <div className="flex justify-center gap-1.5" aria-hidden="true">
+        <div className="flex items-center justify-center gap-1">
+          {/* Arrows for mouse and trackpad (no swipe there); touch screens just swipe. */}
+          <button
+            type="button"
+            onClick={() => scrollToMember(active - 1)}
+            disabled={active === 0}
+            aria-label="Previous member"
+            className="hidden h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30 [@media(hover:hover)]:inline-flex [@media(hover:hover)]:hover:bg-foreground/5"
+          >
+            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
+          </button>
+          {/* Dots: where you are, and a click (or tap) jumps to that member. */}
           {people.map((person, position) => (
-            <span
+            <button
               key={person.id}
-              className={cn("h-1.5 rounded-full transition-all", position === active ? "w-4 bg-primary" : "w-1.5 bg-foreground/20")}
-            />
+              type="button"
+              onClick={() => scrollToMember(position)}
+              aria-label={`Show member ${position + 1} of ${people.length}`}
+              aria-current={position === active ? "true" : undefined}
+              className="flex h-6 items-center px-0.5 focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              <span
+                className={cn("block h-1.5 rounded-full transition-all", position === active ? "w-4 bg-primary" : "w-1.5 bg-foreground/20")}
+              />
+            </button>
           ))}
+          <button
+            type="button"
+            onClick={() => scrollToMember(active + 1)}
+            disabled={active === people.length - 1}
+            aria-label="Next member"
+            className="hidden h-7 w-7 items-center justify-center rounded-full text-muted-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30 [@media(hover:hover)]:inline-flex [@media(hover:hover)]:hover:bg-foreground/5"
+          >
+            <ChevronRight className="h-4 w-4" aria-hidden="true" />
+          </button>
         </div>
       )}
     </div>

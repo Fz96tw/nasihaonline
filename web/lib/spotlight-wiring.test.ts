@@ -236,6 +236,12 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(talk, /flex snap-x snap-mandatory gap-3 overflow-x-auto/);
     assert.match(talk, /total > 1 \? "w-\[85%\]" : "w-full"/);
     assert.match(talk, /people\.map\(\(person, position\) => \(\s*<PersonSlide/);
+    // Desktop (2026-12-12): ‹ › arrows for mouse/trackpad only, and clickable dots everywhere.
+    assert.match(talk, /aria-label="Previous member"/);
+    assert.match(talk, /aria-label="Next member"/);
+    assert.equal(talk.match(/hidden h-7 w-7 [^"]*\[@media\(hover:hover\)\]:inline-flex/g)?.length, 2);
+    assert.match(talk, /onClick=\{\(\) => scrollToMember\(position\)\}\s*aria-label=\{`Show member \$\{position \+ 1\} of \$\{people\.length\}`\}/);
+    assert.match(talk, /el\.scrollTo\(\{ left: target \* stepWidth\(\), behavior: reduce \? "auto" : "smooth" \}\);/);
     // Its swipes scroll the carousel, never change card; arrows and chevrons move between cards.
     assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\) \|\| event\.touches\.length !== 1\)/);
     assert.match(talk, /\{person\.location && \(/);
