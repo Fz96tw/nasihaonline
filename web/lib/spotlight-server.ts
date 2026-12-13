@@ -409,7 +409,7 @@ async function peopleCard(
   return {
     key: `people:${week}`,
     kind: "people",
-    eyebrow: "Your people",
+    eyebrow: "Shared interests",
     title: "I found some members who share your interests. Send them a quick hello.",
     body: isExpert ? "A few of them are looking for guidance." : "A few of them are open to mentoring.",
     items: shown.map((match) => personItem(match, noteFor(match))),
