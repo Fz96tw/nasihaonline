@@ -91,8 +91,9 @@ function PersonSlide({
       data-spotlight-person
       className="flex w-full flex-shrink-0 snap-center flex-col gap-2"
     >
-      <div className="flex items-start gap-3">
-        <Avatar name={person.name} src={person.avatarUrl} size="md" className="flex-shrink-0" />
+      <div className="flex items-center gap-3">
+        {/* Double the usual size (80px) so each member is easy to tell apart (2026-12-12). */}
+        <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-20 w-20 flex-shrink-0 text-2xl" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold">{person.name}</p>
           {person.location && (
