@@ -71,6 +71,8 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
     assert.match(deck, /rounded-t-3xl/);
     assert.match(deck, /Grab handle/);
+    // Compact (2026-12-12): one header row, and the body is capped and scrolls.
+    assert.match(deck, /relative max-h-\[60dvh\] overflow-y-auto/);
     assert.match(deck, /const reduceMotion = useReducedMotion\(\);/);
     assert.match(deck, /const slide = reduceMotion \? 0 : 60;/);
   });
@@ -166,10 +168,10 @@ describe("Spotlight on demand (1.11)", () => {
     assert.match(deck, /trigger: "manual"/);
   });
 
-  test("[AC:a4ae71e6:ac_5] the card is see-through (well under 1.10's bg-background/90, at most a 2px blur) over the app's usual unblurred dark scrim", () => {
+  test("[AC:a4ae71e6:ac_5] the card is see-through (under 1.10's bg-background/90, at most a 2px blur) over the app's usual unblurred dark scrim", () => {
     const alpha = (re: RegExp) => Number(deck.match(re)?.[1]);
     const cardClass = deck.match(/className="relative overflow-hidden rounded-t-3xl [^"]*"/)?.[0] ?? "";
-    assert.ok(alpha(/relative overflow-hidden rounded-t-3xl [^"]*bg-background\/(\d+)/) <= 60);
+    assert.ok(alpha(/relative overflow-hidden rounded-t-3xl [^"]*bg-background\/(\d+)/) <= 85); // raised from 60 on request (2026-12-12): more opaque, still not 1.10's /90
     assert.doesNotMatch(cardClass, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)\b|backdrop-saturate/);
     // The scrim matches components/ui/dialog.tsx: dark, never blurred.
     assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
@@ -218,7 +220,7 @@ describe("conversational Spotlight (1.12)", () => {
 
   test("[AC:1c41e509:ac_3] people show one at a time with avatar, name, location and shared interests and expertise", () => {
     // Avatar added back on request (2026-12-12): one large avatar per member.
-    assert.match(talk, /<Avatar name=\{person\.name\} src=\{person\.avatarUrl\} size="lg"/);
+    assert.match(talk, /<Avatar name=\{person\.name\} src=\{person\.avatarUrl\} size="md"/);
     assert.match(talk, /<PersonPanel person=\{current\} position=\{person\} total=\{people\.length\} \/>/);
     assert.match(talk, /\{person\.location && \(/);
     assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);

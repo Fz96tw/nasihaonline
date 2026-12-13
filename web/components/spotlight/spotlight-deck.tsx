@@ -383,18 +383,23 @@ export function SpotlightDeck({
                   onDragEnd={onDragEnd}
                   onPointerDown={onPointerDown}
                   style={{ touchAction: "none" }}
-                  className="relative overflow-hidden rounded-t-3xl border border-b-0 border-white/40 bg-background/60 shadow-2xl backdrop-blur-[2px] dark:border-white/10 sm:rounded-3xl sm:border-b"
+                  className="relative overflow-hidden rounded-t-3xl border border-b-0 border-white/40 bg-background/85 shadow-2xl backdrop-blur-[2px] dark:border-white/10 sm:rounded-3xl sm:border-b"
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${index + 1} of ${cards.length}`}
                 >
                   <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-primary/20 to-transparent" />
                   {/* Grab handle: the sheet closes with a swipe down. */}
-                  <div aria-hidden="true" className="relative mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-foreground/20" />
+                  <div aria-hidden="true" className="relative mx-auto mt-2 h-1.5 w-10 rounded-full bg-foreground/20" />
 
-                  <div className="relative px-5 pb-4 pt-3">
-                    {/* Progress: one segment per card. */}
-                    <div className="mb-4 flex gap-1" aria-hidden="true">
+                  {/* Capped so the sheet never covers most of the screen; long cards scroll. */}
+                  <div className="relative max-h-[60dvh] overflow-y-auto px-4 pb-3 pt-2">
+                    {/* One compact header row: card icon, progress (one segment per card), close. */}
+                    <div className="mb-2 flex items-center gap-2.5">
+                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
+                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
+                      </span>
+                      <div className="flex flex-1 gap-1" aria-hidden="true">
                       {cards.map((c, i) => (
                         <span
                           key={c.key}
@@ -404,19 +409,14 @@ export function SpotlightDeck({
                           )}
                         />
                       ))}
-                    </div>
-
-                    <div className="mb-3 flex items-center justify-between gap-2">
-                      <span className="flex h-8 w-8 items-center justify-center rounded-full bg-primary/15 text-primary">
-                        <Icon className="h-4 w-4" aria-hidden="true" />
-                      </span>
+                      </div>
                       <button
                         type="button"
                         onClick={() => {
                           methodRef.current = "x";
                           close("x");
                         }}
-                        className="rounded-full p-1.5 text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-foreground/5"
+                        className="-mr-1 rounded-full p-1.5 text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-foreground/5"
                       >
                         <X className="h-4 w-4" aria-hidden="true" />
                         <span className="sr-only">Close</span>
@@ -437,7 +437,7 @@ export function SpotlightDeck({
                     />
                   </div>
 
-                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
+                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
                     <Button
                       type="button"
                       variant="ghost"

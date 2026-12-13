@@ -103,9 +103,9 @@ function SharedTags({ label, tags }: { label: string; tags: string[] }) {
 /** One member on a people card: avatar, name, location, what you share. */
 function PersonPanel({ person, position, total }: { person: SpotlightPerson; position: number; total: number }) {
   return (
-    <div data-spotlight-person className="rounded-2xl border border-foreground/10 bg-background/50 p-4">
+    <div data-spotlight-person className="rounded-2xl border border-foreground/10 bg-background/50 p-3">
       <div className="flex items-start gap-3">
-        <Avatar name={person.name} src={person.avatarUrl} size="lg" className="flex-shrink-0" />
+        <Avatar name={person.name} src={person.avatarUrl} size="md" className="flex-shrink-0" />
         <div className="min-w-0 flex-1">
           <p className="truncate text-base font-semibold">{person.name}</p>
           {person.location && (
@@ -120,7 +120,7 @@ function PersonPanel({ person, position, total }: { person: SpotlightPerson; pos
         </span>
       </div>
       {person.note && <p className="mt-2 text-xs font-medium text-primary">{person.note}</p>}
-      <div className="mt-3 flex flex-col gap-2">
+      <div className="mt-2 flex flex-col gap-1.5">
         <SharedTags label="Interests in common" tags={person.sharedInterests} />
         <SharedTags label="Expertise in common" tags={person.sharedExpertise} />
       </div>
