@@ -262,11 +262,12 @@ model Profile {
 // only attach existing skills, not create new ones inline — anything not
 // in the seed list stays in Profile.expertiseAreas as free-text fallback.
 model Skill {
-  id        String         @id @default(cuid())
-  name      String         @unique
-  slug      String         @unique
-  createdAt DateTime       @default(now())
-  profiles  ProfileSkill[]
+  id          String            @id @default(cuid())
+  name        String            @unique
+  slug        String            @unique
+  createdAt   DateTime          @default(now())
+  profiles    ProfileSkill[]
+  reviewItems ReviewItemSkill[]
 
   @@map("skills")
 }
@@ -2333,6 +2334,7 @@ model ReviewItem {
 
   categories      ReviewItemCategory[]
   tags            ReviewItemTag[]
+  skills          ReviewItemSkill[]
   attachments     ReviewItemAttachment[]
   invitees        ReviewItemInvitee[]
   comments        ReviewComment[]
@@ -2451,6 +2453,21 @@ model ReviewItemTag {
   @@id([reviewItemId, tagId])
   @@index([tagId])
   @@map("review_item_tags")
+}
+
+// Expertise the submitter wants reviewers to have, drawn from the same Skill
+// catalog as ProfileSkill — matched against members' profile skills to
+// suggest reviewers (invite mode) and to flag open calls a member is a good
+// fit for (volunteer mode). Optional: an item may have none.
+model ReviewItemSkill {
+  reviewItemId String
+  reviewItem   ReviewItem @relation(fields: [reviewItemId], references: [id], onDelete: Cascade)
+  skillId      String
+  skill        Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([reviewItemId, skillId])
+  @@index([skillId])
+  @@map("review_item_skills")
 }
 
 // A member's offer to review a `seekingReviewers` ReviewItem they weren't

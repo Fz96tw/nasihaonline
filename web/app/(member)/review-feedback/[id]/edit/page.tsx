@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getReviewItemForEdit, getReviewCategories, getReviewTags } from "@/lib/review-server";
+import { getAllSkills } from "@/lib/skills-server";
 import { getAllCommunities } from "@/lib/profile-server";
 import { SubmitReviewItemForm } from "@/components/review/submit-review-item-form";
 import { Role, ReviewItemStatus } from "@/lib/generated/prisma/enums";
@@ -32,10 +33,11 @@ export default async function EditReviewItemPage({ params }: { params: Promise<{
   const isSubmitter = item.submitterId === user.id;
   if (!isPrivileged && !isSubmitter) notFound();
 
-  const [categories, tags, communities] = await Promise.all([
+  const [categories, tags, communities, skills] = await Promise.all([
     getReviewCategories(),
     getReviewTags(),
     getAllCommunities(),
+    getAllSkills(),
   ]);
 
   return (
@@ -45,7 +47,7 @@ export default async function EditReviewItemPage({ params }: { params: Promise<{
         <p className="text-muted-foreground">{STATUS_NOTE[item.status]}</p>
       </div>
 
-      <SubmitReviewItemForm categories={categories} communities={communities} tags={tags} existingItem={item} />
+      <SubmitReviewItemForm categories={categories} communities={communities} tags={tags} skills={skills.map(({ id, name }) => ({ id, name }))} existingItem={item} />
     </main>
   );
 }

@@ -25,6 +25,7 @@ const FIELD_STEP: Record<string, ReviewFieldStepId> = {
   level: "basics",
   categoryIds: "basics",
   tagIds: "basics",
+  skillIds: "basics",
   youtubeUrl: "material",
   externalUrl: "material",
   deidentificationConfirmed: "material",

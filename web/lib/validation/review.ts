@@ -1,6 +1,8 @@
 import { z } from "zod";
 import { KnowledgeContentType, KnowledgeLevel } from "@/lib/generated/prisma/enums";
 
+export const MAX_REVIEW_SKILLS = 10;
+
 /**
  * Fields shared by "Submit an Item" (create) and editing a submission —
  * mirrors knowledgeItemBaseSchema (lib/validation/knowledge.ts) exactly,
@@ -15,6 +17,9 @@ const reviewItemBaseSchema = z.object({
   level: z.nativeEnum(KnowledgeLevel, { message: "Select a career-stage level" }),
   categoryIds: z.array(z.string()).min(1, "Select at least one category"),
   tagIds: z.array(z.string()),
+  // Expertise wanted from reviewers (Skill catalog) — optional; used to
+  // suggest matching reviewers and flag open calls to members who have it.
+  skillIds: z.array(z.string()).max(MAX_REVIEW_SKILLS, `Pick at most ${MAX_REVIEW_SKILLS} skills`),
   youtubeUrl: z
     .string()
     .trim()

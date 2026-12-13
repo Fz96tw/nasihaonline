@@ -18,6 +18,7 @@ import {
 import { Form } from "@/components/ui/form";
 import { KnowledgeContentType, KnowledgeLevel } from "@/lib/generated/prisma/enums";
 import type { ReviewCategoryOption, ReviewItemForEdit, ReviewTagOption } from "@/lib/review";
+import type { TagOption } from "@/components/tag-picker";
 import { createReviewItemSchema, editReviewItemFormSchema, type CreateReviewItemValues } from "@/lib/validation/review";
 import { getCsrfToken } from "@/lib/csrf-client";
 import { BasicsStep } from "@/components/review/item-form/basics-step";
@@ -42,6 +43,7 @@ const DEFAULT_VALUES: CreateReviewItemValues = {
   level: "" as KnowledgeLevel,
   categoryIds: [],
   tagIds: [],
+  skillIds: [],
   youtubeUrl: null,
   externalUrl: null,
   deidentificationConfirmed: false,
@@ -67,12 +69,15 @@ export function SubmitReviewItemForm({
   categories,
   communities,
   tags,
+  skills,
   existingItem,
   currentUserId,
 }: {
   categories: ReviewCategoryOption[];
   communities: { id: string; name: string }[];
   tags: ReviewTagOption[];
+  /** The Skill catalog — expertise the submitter can ask reviewers to have. */
+  skills: TagOption[];
   existingItem?: ReviewItemForEdit;
   /** Current user's id — excludes them from the invitee picker's suggestions (create mode only). */
   currentUserId?: string;
@@ -98,6 +103,7 @@ export function SubmitReviewItemForm({
           level: existingItem.level,
           categoryIds: existingItem.categoryIds,
           tagIds: existingItem.tagIds,
+          skillIds: existingItem.skillIds,
           youtubeUrl: existingItem.youtubeUrl,
           externalUrl: existingItem.externalUrl,
           deidentificationConfirmed: existingItem.deidentificationConfirmed,
@@ -227,6 +233,7 @@ export function SubmitReviewItemForm({
       formData.append("level", values.level);
       values.categoryIds.forEach((categoryId) => formData.append("categoryIds", categoryId));
       values.tagIds.forEach((tagId) => formData.append("tagIds", tagId));
+      values.skillIds.forEach((skillId) => formData.append("skillIds", skillId));
       if (isRecordedLecture && values.youtubeUrl) formData.append("youtubeUrl", values.youtubeUrl);
       if (!isRecordedLecture && sourceMode === "link" && values.externalUrl) {
         formData.append("externalUrl", values.externalUrl);
@@ -286,7 +293,7 @@ export function SubmitReviewItemForm({
           onSelect={handleStepSelect}
         >
           <WizardPanel id="basics">
-            <BasicsStep form={form} categories={categories} communities={communities} tags={tags} />
+            <BasicsStep form={form} categories={categories} communities={communities} tags={tags} skills={skills} />
           </WizardPanel>
 
           <WizardPanel id="material">
@@ -307,7 +314,7 @@ export function SubmitReviewItemForm({
 
           {showReviewersStep && (
             <WizardPanel id="reviewers">
-              <ReviewersStep form={form} existingItem={existingItem} currentUserId={currentUserId} />
+              <ReviewersStep form={form} existingItem={existingItem} currentUserId={currentUserId} skills={skills} onEditSkills={() => handleStepSelect("basics", "map")} />
             </WizardPanel>
           )}
 
@@ -319,6 +326,7 @@ export function SubmitReviewItemForm({
               communities={communities}
               categories={categories}
               tags={tags}
+              skills={skills}
               issuesByStep={issuesByStep}
               statuses={stepStatuses}
               file={file}

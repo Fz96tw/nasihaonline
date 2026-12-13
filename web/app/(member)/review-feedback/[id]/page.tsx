@@ -23,6 +23,7 @@ import { ReviewCommentThread } from "@/components/review/review-comment-thread";
 import { VolunteerOffersPanel } from "@/components/review/volunteer-offers-panel";
 import { ReviewLifecycleActions } from "@/components/review/review-lifecycle-actions";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
+import { ReviewerExpertise } from "@/components/review/reviewer-expertise";
 import { SavedBanner } from "@/components/saved-banner";
 import { HighlightText } from "@/components/highlight-text";
 import { RestrictedAccessNotice } from "@/components/restricted-access-notice";
@@ -117,6 +118,7 @@ export default async function ReviewItemDetailPage({
               Looking for: <HighlightText text={item.volunteerNote} query={q} />
             </p>
           )}
+          <ReviewerExpertise skills={item.skills} className="mb-4" />
           <ReviewOfferButton itemId={item.id} initialStatus={item.myOfferStatus} />
         </div>
 
@@ -202,6 +204,8 @@ export default async function ReviewItemDetailPage({
           Looking for: <HighlightText text={item.volunteerNote} query={q} />
         </p>
       )}
+
+      <ReviewerExpertise skills={item.skills} className="mb-8" />
 
       <ResourcePreview
         title={item.title}

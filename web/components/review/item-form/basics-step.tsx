@@ -4,24 +4,27 @@ import type { UseFormReturn } from "react-hook-form";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
-import { FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { TagPicker, type TagOption } from "@/components/tag-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CategoryCheckboxField } from "@/components/shared/category-checkbox-field";
 import { KnowledgeContentType, KnowledgeLevel } from "@/lib/generated/prisma/enums";
 import { CONTENT_TYPE_LABELS, LEVEL_LABELS, type ReviewCategoryOption, type ReviewTagOption } from "@/lib/review";
 import type { CreateReviewItemValues } from "@/lib/validation/review";
 
-/** "Basics" section of the peer-review item form: title, description, content type, level, categories, tags. */
+/** "Basics" section of the peer-review item form: title, description, content type, level, categories, tags, reviewer expertise. */
 export function BasicsStep({
   form,
   categories,
   communities,
   tags,
+  skills,
 }: {
   form: UseFormReturn<CreateReviewItemValues>;
   categories: ReviewCategoryOption[];
   communities: { id: string; name: string }[];
   tags: ReviewTagOption[];
+  skills: TagOption[];
 }) {
   return (
     <section className="flex flex-col gap-5">
@@ -151,6 +154,30 @@ export function BasicsStep({
                   );
                 })}
               </div>
+              <FormMessage />
+            </FormItem>
+          )}
+        />
+      )}
+
+      {skills.length > 0 && (
+        <FormField
+          control={form.control}
+          name="skillIds"
+          render={({ field }) => (
+            <FormItem>
+              <FormLabel>Expertise you&apos;d like from reviewers (optional)</FormLabel>
+              <TagPicker
+                options={skills}
+                value={field.value}
+                onChange={field.onChange}
+                triggerLabel="Add a skill…"
+                searchPlaceholder="Search skills…"
+                emptyText="No skill found."
+              />
+              <FormDescription>
+                We&apos;ll suggest members with these skills as reviewers, and flag your open call to them.
+              </FormDescription>
               <FormMessage />
             </FormItem>
           )}

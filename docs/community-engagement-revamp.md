@@ -59,7 +59,7 @@ The work comes in two phases:
 Up to 4 cards per deck, in this order:
 
 1. **One onboarding or launch card**, if one is due (§3.5).
-2. **Members looking for help** — Need help threads (§3.4.1) and open peer-review calls (`seekingReviewers`) from the last 14 days whose categories match the member's interest areas, expertise or skills. Never their own, ones they already replied to or volunteered for, or ones they were invited to review. Key `help:{newest id}`.
+2. **Members looking for help** — Need help threads (§3.4.1) and open peer-review calls (`seekingReviewers`) from the last 14 days whose categories match the member's interest areas, expertise or skills. A review call also matches on the expertise it asks for (`ReviewItemSkill`, added 2026-12-13), and that skill is the one the card names. Never their own, ones they already replied to or volunteered for, or ones they were invited to review. Key `help:{newest id}`.
 3. **Unanswered questions** — forum threads from the last 14 days in the member's field, open to the whole community, that nobody but the author has posted in. Never event, Library or article discussion threads, never invite-only or group-message threads, and never a forum the member can't open. Key `unanswered:{newest id}`.
 4. **Members who share your interests or expertise** — Directory members sharing an interest area or skill, scored by overlap. Students and early-career members see members open to mentoring first; experts see members open to being mentored first. Ties rotate weekly. Key `people:{ISO week}`; "See all" opens `/members?interest=…`.
 5. **New members in your field** — joined in the last 14 days and sharing an interest or skill. Key `new-members:{newest id}`. They are left off card 4, so nobody appears twice.

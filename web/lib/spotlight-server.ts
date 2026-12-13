@@ -81,8 +81,8 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
 
 /**
  * Members looking for help in your field: Need help threads and open review
- * calls from the last 14 days whose categories match the member's interests,
- * expertise or skills. Never the member's own, never one they already replied
+ * calls from the last 14 days whose categories (or, for a review call, the
+ * expertise it asks for) match the member's interests, expertise or skills. Never the member's own, never one they already replied
  * to, offered on or were invited to.
  */
 async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCard | null> {
@@ -107,6 +107,7 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
         lastActivityAt: true,
         submitter: { select: { name: true } },
         categories: { select: { category: { select: { name: true } } } },
+        skills: { select: { skill: { select: { name: true } } } },
       },
     }),
     db.forumThread.findMany({
@@ -135,7 +136,11 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
 
   const items: (SpotlightItem & { at: number })[] = [];
   for (const item of reviewCalls) {
-    const fields = matchingFields(item.categories.map(({ category }) => category.name), terms);
+    // The expertise the submitter asked for comes first, so a skill match is the one the subtitle names.
+    const fields = matchingFields(
+      [...item.skills.map(({ skill }) => skill.name), ...item.categories.map(({ category }) => category.name)],
+      terms,
+    );
     if (fields.length === 0) continue;
     items.push({
       id: item.id,
