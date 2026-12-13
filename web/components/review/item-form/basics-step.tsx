@@ -5,6 +5,7 @@ import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Checkbox } from "@/components/ui/checkbox";
 import { FormControl, FormDescription, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { Lightbulb } from "lucide-react";
 import { TagPicker, type TagOption } from "@/components/tag-picker";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { CategoryCheckboxField } from "@/components/shared/category-checkbox-field";
@@ -175,9 +176,20 @@ export function BasicsStep({
                 searchPlaceholder="Search skills…"
                 emptyText="No skill found."
               />
-              <FormDescription>
-                We&apos;ll suggest members with these skills as reviewers, and flag your open call to them.
-              </FormDescription>
+              {field.value.length === 0 ? (
+                <p className="flex items-start gap-2 rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-sm text-muted-foreground">
+                  <Lightbulb className="mt-0.5 h-4 w-4 shrink-0 text-primary" />
+                  <span>
+                    <span className="font-medium text-foreground">Tip:</span> adding a few skills helps your request
+                    reach the right people. We&apos;ll suggest members who have them as reviewers, and highlight your open
+                    call to them.
+                  </span>
+                </p>
+              ) : (
+                <FormDescription>
+                  We&apos;ll suggest members with these skills as reviewers, and highlight your open call to them.
+                </FormDescription>
+              )}
               <FormMessage />
             </FormItem>
           )}
