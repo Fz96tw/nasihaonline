@@ -46,7 +46,8 @@ export type SpotlightEvent =
   | "card-opted-out"
   | "need-help"
   | "can-help"
-  | "introduced";
+  | "introduced"
+  | "followed";
 
 export function trackSpotlight(
   event: SpotlightEvent,

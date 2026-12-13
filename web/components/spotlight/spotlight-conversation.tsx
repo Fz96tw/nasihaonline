@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { Check, ChevronLeft, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle } from "lucide-react";
+import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
@@ -79,6 +80,7 @@ function PersonSlide({
   intro,
   onIntroduce,
   onEngage,
+  onFollow,
 }: {
   person: SpotlightPerson;
   position: number;
@@ -86,6 +88,7 @@ function PersonSlide({
   intro: IntroState | undefined;
   onIntroduce: (person: SpotlightPerson) => void;
   onEngage: () => void;
+  onFollow: () => void;
 }) {
   return (
     <div
@@ -150,6 +153,11 @@ function PersonSlide({
             Send a hello
           </ReplyChip>
         )}
+        {/* Private follow ("My people", no notification), same button as the Directory and feed.
+            It updates in place and counts as acting on the card; the Spotlight stays open. */}
+        <span onClickCapture={onFollow} className="contents">
+          <FollowMemberButton memberId={person.id} memberName={person.name} className="h-[34px] rounded-full px-3.5 text-sm" />
+        </span>
       </div>
       {intro === "failed" && (
         <p role="alert" className="text-xs text-destructive">
@@ -171,11 +179,13 @@ function PeopleCarousel({
   intros,
   onIntroduce,
   onEngage,
+  onFollow,
 }: {
   people: SpotlightPerson[];
   intros: Record<string, IntroState>;
   onIntroduce: (person: SpotlightPerson) => void;
   onEngage: () => void;
+  onFollow: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -221,6 +231,7 @@ function PeopleCarousel({
             intro={intros[person.id]}
             onIntroduce={onIntroduce}
             onEngage={onEngage}
+            onFollow={onFollow}
           />
         ))}
       </div>
@@ -277,6 +288,7 @@ export function SpotlightConversation({
   onOptOut,
   onHelpPick,
   onIntroduce,
+  onFollow,
 }: {
   card: SpotlightCard;
   titleId: string;
@@ -290,6 +302,7 @@ export function SpotlightConversation({
   onOptOut: () => void;
   onHelpPick: (mode: HelpMode) => void;
   onIntroduce: (person: SpotlightPerson) => void;
+  onFollow: () => void;
 }) {
   const people = card.people ?? [];
   const primaryHelp = primaryHelpMode(careerStage);
@@ -305,7 +318,7 @@ export function SpotlightConversation({
       </div>
 
       {people.length > 0 ? (
-        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} />
+        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
       ) : (
         card.items.length > 0 && (
           <ul className="divide-y divide-foreground/10">

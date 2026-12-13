@@ -306,6 +306,13 @@ export function SpotlightDeck({
     }
   }
 
+  /** Follow on a people card: counts as acting on it, but the deck stays open (like Send a hello). */
+  function onFollow(target: SpotlightCard) {
+    engagedRef.current = true;
+    postCardAction(target.key, "acted");
+    trackSpotlight("followed", { cardType: cardKeyType(target.key), careerStage });
+  }
+
   /** An item, See all or the primary button was tapped: counts as engaging, then the link navigates. */
   function onEngage(target: SpotlightCard) {
     engagedRef.current = true;
@@ -538,6 +545,7 @@ export function SpotlightDeck({
                       onOptOut={() => onOptOut(card)}
                       onHelpPick={onHelpPick}
                       onIntroduce={onIntroduce}
+                      onFollow={() => onFollow(card)}
                     />
                   </div>
 

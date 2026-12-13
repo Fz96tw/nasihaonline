@@ -268,6 +268,12 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(talk, /\{hasNext && <ReplyChip onClick=\{onNext\}>\{isRepeatingKind\(card\.kind\) \? "Later" : "Not now"\}<\/ReplyChip>\}/);
     assert.match(talk, /\{hasNext && <ReplyChip onClick=\{onNext\}>Not now<\/ReplyChip>\}/);
     assert.match(deck, /hasNext=\{index < cards\.length - 1\}/);
+    // Follow (2026-12-13): the existing private follow button on every member; acted, deck stays open.
+    assert.match(talk, /<span onClickCapture=\{onFollow\} className="contents">\s*<FollowMemberButton memberId=\{person\.id\} memberName=\{person\.name\}/);
+    const follow = deck.slice(deck.indexOf("function onFollow("), deck.indexOf("function onEngage("));
+    assert.match(follow, /postCardAction\(target\.key, "acted"\);/);
+    assert.match(follow, /trackSpotlight\("followed", \{ cardType: cardKeyType\(target\.key\), careerStage \}\);/);
+    assert.doesNotMatch(follow, /close\(/);
     assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
     assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
   });
@@ -297,7 +303,7 @@ describe("conversational Spotlight (1.12)", () => {
 
   test("[INV:analytics-no-personal-data] [AC:1c41e509:ac_7] introductions are tracked with only the card type and career stage", () => {
     assert.match(deck, /trackSpotlight\("introduced", \{ cardType: cardKeyType\(card\.key\), careerStage \}\);/);
-    assert.match(read("lib/analytics.ts"), /\| "introduced";/);
+    assert.match(read("lib/analytics.ts"), /\| "introduced"\s*\| "followed";/);
   });
 
   test("[AC:1c41e509:ac_5] members already in touch get See last message (their latest thread) instead of Send a hello", () => {
