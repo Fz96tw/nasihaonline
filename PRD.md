@@ -577,7 +577,7 @@ What's New stays the post-sign-in landing page. While a member scrolls it, What'
   - no cards, no deck.
 - **On demand, the ✨ button** (added 2026-12-12): a small ✨ icon button at the end of the What's New filter row (any type filter, never in search results) opens the deck whenever the member likes. It shows only when there is at least one card. It glows with a gentle pulse (still under reduced motion) while the automatic deck holds a card the member hasn't viewed yet. The on-demand deck includes cards already seen, though onboarding cards still follow their schedule. Opening it by hand never stamps the day or changes the ignored-deck streak, and cards viewed this way don't pop up again automatically in the same visit. Analytics tag it `trigger: manual`.
 - **Look and controls:**
-  - a translucent card over a lightly dimmed, blurred feed (the feed stays visible through it), springing in; a fade only under reduced motion;
+  - a see-through card in the brand blue (no per-type colours; the icon tells card types apart) over the app's usual dark, unblurred dialog scrim, with the feed visible through the card, springing in; a fade only under reduced motion;
   - one card at a time, with a progress bar per card and the next card peeking out behind;
   - swipe left or right (touch), press the arrow keys, or tap the chevrons to move between cards; swipe down, ×, a click on the scrim, or Esc to close;
   - built on the Radix dialog (focus trap, focus returns on close); `data-no-swipe`, so it never moves the What's New panes.

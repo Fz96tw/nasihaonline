@@ -64,7 +64,7 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   });
 
   test("[AC:6a458de9:ac_2] the deck is centered over a blurred, dimmed feed and animates in, fading only under reduced motion", () => {
-    assert.match(deck, /fixed inset-0 z-50 bg-black\/\d+ backdrop-blur-/);
+    assert.match(deck, /fixed inset-0 z-50 bg-black\/\d+ /);
     assert.match(deck, /fixed inset-0 z-50 flex items-center justify-center/);
     assert.match(deck, /data-\[state=open\]:zoom-in-90 data-\[state=open\]:slide-in-from-bottom-8/);
     assert.match(deck, /motion-reduce:data-\[state=open\]:zoom-in-100 motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
@@ -160,12 +160,20 @@ describe("Spotlight on demand (1.11)", () => {
     assert.match(deck, /trigger: "manual"/);
   });
 
-  test("[AC:a4ae71e6:ac_5] the card and scrim are more translucent than 1.10's (bg-background/90, bg-black/30), still blurred behind", () => {
+  test("[AC:a4ae71e6:ac_5] the card is see-through (well under 1.10's bg-background/90, at most a 2px blur) over the app's usual unblurred dark scrim", () => {
     const alpha = (re: RegExp) => Number(deck.match(re)?.[1]);
-    assert.ok(alpha(/relative overflow-hidden rounded-2xl [^"]*bg-background\/(\d+)/) < 90);
-    assert.ok(alpha(/fixed inset-0 z-50 bg-black\/(\d+)/) < 30);
-    assert.match(deck, /relative overflow-hidden rounded-2xl [^"]*backdrop-blur-xl/);
-    assert.ok(alpha(/rounded-xl border border-foreground\/5 bg-background\/(\d+)/) < 70);
+    const cardClass = deck.match(/className="relative overflow-hidden rounded-2xl [^"]*"/)?.[0] ?? "";
+    assert.ok(alpha(/relative overflow-hidden rounded-2xl [^"]*bg-background\/(\d+)/) <= 60);
+    assert.doesNotMatch(cardClass, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)\b|backdrop-saturate/);
+    // The scrim matches components/ui/dialog.tsx: dark, never blurred.
+    assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
+    assert.match(deck, /"fixed inset-0 z-50 bg-black\/40 duration-300"/);
+    assert.ok(alpha(/rounded-xl border border-foreground\/10 bg-background\/(\d+)/) <= 50);
+  });
+
+  test("[AC:a4ae71e6:ac_5] every card type uses the brand blue; no per-type colour schemes", () => {
+    assert.doesNotMatch(deck, /\b(amber|orange|sky|cyan|violet|fuchsia|emerald|teal)-\d{3}/);
+    assert.match(deck, /from-primary\/20 to-transparent/);
   });
 });
 

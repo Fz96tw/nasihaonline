@@ -43,21 +43,14 @@ type CloseMethod = "x" | "scrim" | "esc" | "swipe" | "done" | "navigate";
 /** auto: floated in mid-scroll and paced; manual: opened from the ✨ button, never paced. */
 type DeckMode = "auto" | "manual";
 
-const KIND_STYLE: Record<SpotlightCardKind, { icon: LucideIcon; accent: string; iconTint: string }> = {
-  help: { icon: HandHeart, accent: "from-amber-400/30 via-orange-300/10", iconTint: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
-  unanswered: {
-    icon: MessageCircleQuestion,
-    accent: "from-sky-400/30 via-cyan-300/10",
-    iconTint: "bg-sky-500/15 text-sky-600 dark:text-sky-400",
-  },
-  people: { icon: Users, accent: "from-violet-400/30 via-fuchsia-300/10", iconTint: "bg-violet-500/15 text-violet-600 dark:text-violet-400" },
-  "new-members": {
-    icon: Sparkles,
-    accent: "from-emerald-400/30 via-teal-300/10",
-    iconTint: "bg-emerald-500/15 text-emerald-600 dark:text-emerald-400",
-  },
-  onboarding: { icon: UserRoundPen, accent: "from-primary/30 via-primary/10", iconTint: "bg-primary/15 text-primary" },
-  launch: { icon: Megaphone, accent: "from-primary/30 via-primary/10", iconTint: "bg-primary/15 text-primary" },
+// One brand-blue look for every card; the icon alone tells the card types apart.
+const KIND_ICON: Record<SpotlightCardKind, LucideIcon> = {
+  help: HandHeart,
+  unanswered: MessageCircleQuestion,
+  people: Users,
+  "new-members": Sparkles,
+  onboarding: UserRoundPen,
+  launch: Megaphone,
 };
 
 /** Reads and sets the one-deck-per-visit flag. Null when storage is blocked: then no deck shows at all. */
@@ -298,8 +291,7 @@ export function SpotlightDeck({
     }
   }
 
-  const style = card ? KIND_STYLE[card.kind] : KIND_STYLE.help;
-  const Icon = style.icon;
+  const Icon = card ? KIND_ICON[card.kind] : HandHeart;
   const titleId = "spotlight-card-title";
   const slide = reduceMotion ? 0 : 60;
 
@@ -318,7 +310,7 @@ export function SpotlightDeck({
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              "fixed inset-0 z-50 bg-black/15 backdrop-blur-[2px] duration-300",
+              "fixed inset-0 z-50 bg-black/40 duration-300",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             )}
           />
@@ -348,7 +340,7 @@ export function SpotlightDeck({
               {index < cards.length - 1 && (
                 <div
                   aria-hidden="true"
-                  className="absolute inset-x-4 -bottom-2.5 top-3 rounded-2xl border border-white/20 bg-background/35 shadow-lg backdrop-blur-md"
+                  className="absolute inset-x-4 -bottom-2.5 top-3 rounded-2xl border border-white/20 bg-background/30 shadow-lg"
                 />
               )}
 
@@ -369,12 +361,12 @@ export function SpotlightDeck({
                   onDragEnd={onDragEnd}
                   onPointerDown={onPointerDown}
                   style={{ touchAction: "none" }}
-                  className="relative overflow-hidden rounded-2xl border border-white/40 bg-background/65 shadow-2xl backdrop-blur-xl backdrop-saturate-150 dark:border-white/10"
+                  className="relative overflow-hidden rounded-2xl border border-white/40 bg-background/60 shadow-2xl backdrop-blur-[2px] dark:border-white/10"
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${index + 1} of ${cards.length}`}
                 >
-                  <div aria-hidden="true" className={cn("pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b to-transparent", style.accent)} />
+                  <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-primary/20 to-transparent" />
 
                   <div className="relative p-5">
                     {/* Progress: one segment per card. */}
@@ -392,7 +384,7 @@ export function SpotlightDeck({
 
                     <div className="mb-3 flex items-center justify-between gap-2">
                       <span className="flex items-center gap-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
-                        <span className={cn("flex h-7 w-7 items-center justify-center rounded-full", style.iconTint)}>
+                        <span className="flex h-7 w-7 items-center justify-center rounded-full bg-primary/15 text-primary">
                           <Icon className="h-4 w-4" aria-hidden="true" />
                         </span>
                         {card.eyebrow}
@@ -422,7 +414,7 @@ export function SpotlightDeck({
                             <Link
                               href={item.href}
                               onClick={() => onEngage(card)}
-                              className="flex items-center gap-3 rounded-xl border border-foreground/5 bg-background/45 px-3 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-accent"
+                              className="flex items-center gap-3 rounded-xl border border-foreground/10 bg-background/50 px-3 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-accent"
                             >
                               {item.avatar && <Avatar name={item.avatar.name} src={item.avatar.src} size="sm" />}
                               <span className="min-w-0 flex-1">

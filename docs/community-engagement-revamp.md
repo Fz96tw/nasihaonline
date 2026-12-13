@@ -44,7 +44,7 @@ The work comes in two phases:
 
 ### 3.2 Look and controls
 
-- Centered over a lightly dimmed, blurred feed; the card itself is translucent (frosted glass), so the feed shows through; springs in from below; under reduced motion it fades only.
+- Centered over the same dark, unblurred scrim as the app's other dialogs (`bg-black/40`). The card itself is see-through (60% opaque, at most a 2px blur), so the feed shows through it. Every card type uses the brand blue; only the icon differs. Springs in from below; under reduced motion it fades only.
 - One card at a time: a segmented progress bar, an icon and eyebrow per card type, a title, up to 3 items (avatar or icon, name or thread title, a one-line reason) and a "See all" link. The next card peeks out behind.
 - Swipe left or right on touch screens, arrow keys, or the chevrons move between cards; going past the last card closes the deck. Swipe down, ×, a click on the scrim or Esc closes it.
 - Built on the Radix dialog (focus trap, focus returns on close). It carries `data-no-swipe`, so it never moves the What's New panes, and mouse drags never move cards.
