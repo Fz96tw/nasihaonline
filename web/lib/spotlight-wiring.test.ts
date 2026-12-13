@@ -156,7 +156,10 @@ describe("Spotlight on demand (1.11)", () => {
     assert.match(row, /<SpotlightLoader /);
     assert.match(row, /<\/div>\s*$/);
     assert.match(loader, /if \(!hasSpotlight\(data\)\) return null;/);
-    assert.match(deck, /if \(!hasSpotlight\(data\)\) return null;[\s\S]*<SpotlightButton glowing=\{glowing\} onClick=\{openOnDemand\} \/>/);
+    assert.match(deck, /if \(!hasSpotlight\(data\)\) return null;[\s\S]*<SpotlightButton glowing=\{glowing\} open=\{open\} onClick=\{toggleFromButton\} \/>/);
+    // The button toggles (2026-12-12): a second click closes whichever deck is open.
+    assert.match(deck, /function toggleFromButton\(\) \{\s*if \(open\) close\("button"\);\s*else openOnDemand\(\);/);
+    assert.match(deck, /aria-expanded=\{open\}/);
     assert.match(deck, /<Sparkles /);
   });
 

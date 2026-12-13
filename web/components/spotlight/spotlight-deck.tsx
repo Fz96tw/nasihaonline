@@ -43,7 +43,7 @@ import {
 } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
-type CloseMethod = "x" | "scrim" | "esc" | "swipe" | "done" | "navigate";
+type CloseMethod = "x" | "scrim" | "esc" | "swipe" | "done" | "navigate" | "button";
 /** auto: floated in mid-scroll and paced; manual: opened from the ✨ button, never paced. */
 type DeckMode = "auto" | "manual";
 
@@ -245,6 +245,12 @@ export function SpotlightDeck({
     trackSpotlight("deck-shown", { careerStage, cardCount: data.manualCards.length, trigger: "manual" });
   }
 
+  /** The ✨ button toggles: opens the on-demand deck, or closes whichever deck is open. */
+  function toggleFromButton() {
+    if (open) close("button");
+    else openOnDemand();
+  }
+
   const card = cards[index];
 
   // Record each card the first time it comes up: discovery cards never come
@@ -384,7 +390,7 @@ export function SpotlightDeck({
 
   return (
     <>
-      <SpotlightButton glowing={glowing} onClick={openOnDemand} />
+      <SpotlightButton glowing={glowing} open={open} onClick={toggleFromButton} />
 
       {card && (
       <DialogPrimitive.Root
@@ -581,7 +587,7 @@ export function SpotlightDeck({
  * visit it glows with a gentle pulse; under reduced motion the glow is still
  * (motion-safe only).
  */
-export function SpotlightButton({ glowing, onClick }: { glowing: boolean; onClick: () => void }) {
+export function SpotlightButton({ glowing, open, onClick }: { glowing: boolean; open: boolean; onClick: () => void }) {
   return (
     <button
       type="button"
@@ -589,6 +595,7 @@ export function SpotlightButton({ glowing, onClick }: { glowing: boolean; onClic
       data-spotlight-button
       data-glowing={glowing ? "true" : undefined}
       aria-label={glowing ? "Spotlight: new for you" : "Spotlight"}
+      aria-expanded={open}
       title="Spotlight"
       className={cn(
         "relative flex items-center justify-center rounded-full border border-primary/40 bg-primary/5 px-2.5 py-0.5 text-primary transition-colors sm:px-3 sm:py-1",
