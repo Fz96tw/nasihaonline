@@ -339,6 +339,11 @@ function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
   };
 }
 
+/** More shared interest areas and tagged skills first. */
+function mostInCommon(a: DirectoryMatch, b: DirectoryMatch): number {
+  return b.shared.length - a.shared.length;
+}
+
 /** Members the viewer hasn't talked to yet come first; ones already in an Inbox conversation after them. */
 function inTouchLast(a: DirectoryMatch, b: DirectoryMatch): number {
   return Number(a.threadId !== null) - Number(b.threadId !== null);
@@ -361,7 +366,8 @@ function person(match: DirectoryMatch, note?: string): SpotlightPerson {
 async function newMembersCard(userId: string, profile: MemberProfile): Promise<SpotlightCard | null> {
   const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
   if (matches.length === 0) return null;
-  matches.sort((a, b) => inTouchLast(a, b) || b.createdAt.getTime() - a.createdAt.getTime());
+  // Most in common first (2026-12-12), then newest; members already in touch after the rest.
+  matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || b.createdAt.getTime() - a.createdAt.getTime());
   const shown = matches.slice(0, CARD_MAX_PEOPLE);
   return {
     key: `new-members:${shown[0].userId}`,
@@ -394,7 +400,8 @@ async function peopleCard(
   const matches = (await directoryMatches(userId, profile)).filter((match) => !exclude.has(match.userId));
   if (matches.length === 0) return null;
   const score = (match: DirectoryMatch) => match.shared.length * 2 + (match.openTo.includes(preferredOpenTo) ? 1 : 0);
-  matches.sort((a, b) => inTouchLast(a, b) || score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
+  // Most in common first (2026-12-12); the mentoring match only breaks ties.
+  matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
   const shown = matches.slice(0, CARD_MAX_PEOPLE);
   const noteFor = (match: DirectoryMatch) =>
     match.openTo.includes(preferredOpenTo) ? (isExpert ? "Looking for guidance" : "Open to mentoring") : undefined;

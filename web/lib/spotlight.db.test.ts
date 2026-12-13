@@ -362,6 +362,21 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.ok(await db.notification.findFirst({ where: { recipientId: recipient.id, type: "inbox_message" } }));
   });
 
+  it("[AC:1c41e509:ac_3] people and new-member carousels put the members with the most in common first", async () => {
+    const viewer = await member("o12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["arts_crafts", "culinary_arts", "architecture", "history"] });
+    const old = { createdAt: new Date(Date.now() - 60 * DAY) };
+    const one = await member("o12-one", old, { interestAreas: ["arts_crafts"] });
+    const three = await member("o12-three", old, { interestAreas: ["arts_crafts", "culinary_arts", "architecture"] });
+    const two = await member("o12-two", old, { interestAreas: ["culinary_arts", "history"] });
+    const order = (card: Card | undefined, ids: string[]) => (card?.people ?? []).map((p) => p.id).filter((id) => ids.includes(id));
+    assert.deepEqual(order(await cardOf(viewer, "people"), [one.id, two.id, three.id]), [three.id, two.id, one.id]);
+
+    // New members: most in common first too, even when a member with less in common joined later.
+    const newOne = await member("o12-new-one", { createdAt: new Date(Date.now() - 1 * DAY) }, { interestAreas: ["history"] });
+    const newThree = await member("o12-new-three", { createdAt: new Date(Date.now() - 3 * DAY) }, { interestAreas: ["arts_crafts", "culinary_arts", "history"] });
+    assert.deepEqual(order(await cardOf(viewer, "new-members"), [newOne.id, newThree.id]), [newThree.id, newOne.id]);
+  });
+
   it("[AC:1c41e509:ac_5] never introduces the same pair twice; members already in an Inbox conversation stay on people cards, after the others, with a link to that conversation", async () => {
     const old = { createdAt: new Date(Date.now() - 60 * DAY) };
     const viewer = await member("t12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["nature_wildlife"] }, { skill: true });
