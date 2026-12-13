@@ -344,8 +344,8 @@ export function SpotlightDeck({
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             )}
           />
-          {/* Centering wrapper: pointer-events-none so a click beside the deck reaches the scrim. */}
-          <div className="pointer-events-none fixed inset-0 z-50 flex items-center justify-center p-4">
+          {/* Bottom-sheet wrapper: pointer-events-none so a click above the sheet reaches the scrim. */}
+          <div className="pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center sm:p-4">
             <DialogPrimitive.Content
               data-no-swipe
               data-spotlight-deck
@@ -360,20 +360,12 @@ export function SpotlightDeck({
                 methodRef.current = "scrim";
               }}
               className={cn(
-                "pointer-events-auto relative w-full max-w-[420px] outline-none duration-300",
-                "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:zoom-in-90 data-[state=open]:slide-in-from-bottom-8",
-                "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:zoom-out-95",
-                "motion-reduce:data-[state=open]:zoom-in-100 motion-reduce:data-[state=open]:slide-in-from-bottom-0 motion-reduce:data-[state=closed]:zoom-out-100",
+                "pointer-events-auto relative w-full outline-none duration-300 sm:max-w-[480px]",
+                "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=open]:slide-in-from-bottom-full",
+                "data-[state=closed]:animate-out data-[state=closed]:fade-out-0 data-[state=closed]:slide-out-to-bottom-full",
+                "motion-reduce:data-[state=open]:slide-in-from-bottom-0 motion-reduce:data-[state=closed]:slide-out-to-bottom-0",
               )}
             >
-              {/* The next card peeking out behind this one. */}
-              {index < cards.length - 1 && (
-                <div
-                  aria-hidden="true"
-                  className="absolute inset-x-4 -bottom-2.5 top-3 rounded-2xl border border-white/20 bg-background/30 shadow-lg"
-                />
-              )}
-
               <AnimatePresence mode="popLayout" initial={false} custom={direction}>
                 <motion.div
                   key={card.key}
@@ -391,14 +383,16 @@ export function SpotlightDeck({
                   onDragEnd={onDragEnd}
                   onPointerDown={onPointerDown}
                   style={{ touchAction: "none" }}
-                  className="relative overflow-hidden rounded-2xl border border-white/40 bg-background/60 shadow-2xl backdrop-blur-[2px] dark:border-white/10"
+                  className="relative overflow-hidden rounded-t-3xl border border-b-0 border-white/40 bg-background/60 shadow-2xl backdrop-blur-[2px] dark:border-white/10 sm:rounded-3xl sm:border-b"
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${index + 1} of ${cards.length}`}
                 >
                   <div aria-hidden="true" className="pointer-events-none absolute inset-x-0 top-0 h-28 bg-gradient-to-b from-primary/20 to-transparent" />
+                  {/* Grab handle: the sheet closes with a swipe down. */}
+                  <div aria-hidden="true" className="relative mx-auto mt-2.5 h-1.5 w-10 rounded-full bg-foreground/20" />
 
-                  <div className="relative p-5">
+                  <div className="relative px-5 pb-4 pt-3">
                     {/* Progress: one segment per card. */}
                     <div className="mb-4 flex gap-1" aria-hidden="true">
                       {cards.map((c, i) => (
@@ -443,7 +437,7 @@ export function SpotlightDeck({
                     />
                   </div>
 
-                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-3 py-2">
+                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-3 pb-[max(0.5rem,env(safe-area-inset-bottom))] pt-2">
                     <Button
                       type="button"
                       variant="ghost"

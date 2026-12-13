@@ -63,11 +63,14 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     assert.match(read("lib/spotlight.ts"), /export const TRIGGER_DWELL_MS = 30_000;/);
   });
 
-  test("[AC:6a458de9:ac_2] the deck is centered over a blurred, dimmed feed and animates in, fading only under reduced motion", () => {
+  test("[AC:6a458de9:ac_2] the deck slides up as a bottom sheet over the dimmed feed, fading only under reduced motion", () => {
     assert.match(deck, /fixed inset-0 z-50 bg-black\/\d+ /);
-    assert.match(deck, /fixed inset-0 z-50 flex items-center justify-center/);
-    assert.match(deck, /data-\[state=open\]:zoom-in-90 data-\[state=open\]:slide-in-from-bottom-8/);
-    assert.match(deck, /motion-reduce:data-\[state=open\]:zoom-in-100 motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
+    // Bottom sheet (2026-12-12): docked to the bottom edge, full width on phones, rounded top, grab handle.
+    assert.match(deck, /pointer-events-none fixed inset-x-0 bottom-0 z-50 flex justify-center/);
+    assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
+    assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
+    assert.match(deck, /rounded-t-3xl/);
+    assert.match(deck, /Grab handle/);
     assert.match(deck, /const reduceMotion = useReducedMotion\(\);/);
     assert.match(deck, /const slide = reduceMotion \? 0 : 60;/);
   });
@@ -165,8 +168,8 @@ describe("Spotlight on demand (1.11)", () => {
 
   test("[AC:a4ae71e6:ac_5] the card is see-through (well under 1.10's bg-background/90, at most a 2px blur) over the app's usual unblurred dark scrim", () => {
     const alpha = (re: RegExp) => Number(deck.match(re)?.[1]);
-    const cardClass = deck.match(/className="relative overflow-hidden rounded-2xl [^"]*"/)?.[0] ?? "";
-    assert.ok(alpha(/relative overflow-hidden rounded-2xl [^"]*bg-background\/(\d+)/) <= 60);
+    const cardClass = deck.match(/className="relative overflow-hidden rounded-t-3xl [^"]*"/)?.[0] ?? "";
+    assert.ok(alpha(/relative overflow-hidden rounded-t-3xl [^"]*bg-background\/(\d+)/) <= 60);
     assert.doesNotMatch(cardClass, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)\b|backdrop-saturate/);
     // The scrim matches components/ui/dialog.tsx: dark, never blurred.
     assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
