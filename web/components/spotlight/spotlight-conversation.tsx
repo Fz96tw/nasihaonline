@@ -53,18 +53,34 @@ export function ReplyChip({
   );
 }
 
-/** Everything a member shares with the viewer, as one row of tags; expertise tags are outlined. */
-function InCommon({ interests, expertise }: { interests: string[]; expertise: string[] }) {
-  if (interests.length + expertise.length === 0) return null;
+/**
+ * All of a member's pills in one wrapping row: what they're open to (the viewer's match filled
+ * and first, the rest outlined grey), then shared interests (filled) and expertise (outlined blue).
+ */
+function MemberPills({ person }: { person: SpotlightPerson }) {
+  const { openTo, sharedInterests, sharedExpertise } = person;
+  if (openTo.length + sharedInterests.length + sharedExpertise.length === 0) return null;
+  const pill = "rounded-full px-2.5 py-0.5 text-xs font-medium";
   return (
-    <ul className="flex flex-wrap gap-1.5" aria-label="In common">
-      {interests.map((tag) => (
-        <li key={`i:${tag}`} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+    <ul className="flex flex-wrap gap-1.5" aria-label="About this member">
+      {openTo.map((item) => (
+        <li
+          key={`o:${item.label}`}
+          className={cn(pill, item.match ? "bg-primary text-primary-foreground" : "border border-foreground/15 text-muted-foreground")}
+        >
+          <span className="sr-only">Open to: </span>
+          {item.label}
+        </li>
+      ))}
+      {sharedInterests.map((tag) => (
+        <li key={`i:${tag}`} className={cn(pill, "bg-primary/10 text-primary")}>
+          <span className="sr-only">Interest in common: </span>
           {tag}
         </li>
       ))}
-      {expertise.map((tag) => (
-        <li key={`e:${tag}`} className="rounded-full border border-primary/30 px-2.5 py-0.5 text-xs font-medium text-primary">
+      {sharedExpertise.map((tag) => (
+        <li key={`e:${tag}`} className={cn(pill, "border border-primary/30 text-primary")}>
+          <span className="sr-only">Expertise in common: </span>
           {tag}
         </li>
       ))}
@@ -122,23 +138,8 @@ function PersonSlide({
           )}
         </div>
       </div>
-      {/* Everything they're open to, in their profile's wording; the one matching the viewer filled and first. */}
-      {person.openTo.length > 0 && (
-        <ul className="flex flex-wrap gap-1.5" aria-label="Open to">
-          {person.openTo.map((item) => (
-            <li
-              key={item.label}
-              className={cn(
-                "rounded-full px-2 py-0.5 text-[11px] font-medium",
-                item.match ? "bg-primary text-primary-foreground" : "border border-foreground/15 text-muted-foreground",
-              )}
-            >
-              {item.label}
-            </li>
-          ))}
-        </ul>
-      )}
-      <InCommon interests={person.sharedInterests} expertise={person.sharedExpertise} />
+      {/* One row of pills: open to, then interests and expertise in common. */}
+      <MemberPills person={person} />
       {/* This member's own action. Moving on to the next card is a single "Not now" under the carousel. */}
       <div className="flex flex-wrap items-center gap-2">
         {person.conversationHref ? (

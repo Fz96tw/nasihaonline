@@ -257,11 +257,15 @@ describe("conversational Spotlight (1.12)", () => {
     assert.doesNotMatch(talk, /View profile/);
     assert.match(talk, /truncate text-base font-semibold text-primary/);
     assert.match(read("lib/spotlight-server.ts"), /profileHref: `\/members\/\$\{match\.userId\}`,/);
-    // One "In common" row of tags (expertise outlined), and the mentoring note as a badge by the name.
-    assert.match(talk, /<InCommon interests=\{person\.sharedInterests\} expertise=\{person\.sharedExpertise\} \/>/);
+    // Shared interests and expertise are pills in the same row as what they are open to.
+    assert.match(talk, /\{sharedInterests\.map\(\(tag\) =>/);
     // Every "open to" choice (2026-12-13), profile wording, the viewer's match filled and first.
     assert.doesNotMatch(talk, /person\.note/);
-    assert.match(talk, /<ul className="flex flex-wrap gap-1\.5" aria-label="Open to">\s*\{person\.openTo\.map\(\(item\) =>/);
+    // All pills in one wrapping row (2026-12-13): open to, then interests and expertise in common.
+    assert.match(talk, /<MemberPills person=\{person\} \/>/);
+    const pills = talk.slice(talk.indexOf("function MemberPills("), talk.indexOf("function PersonSlide("));
+    assert.equal(pills.match(/<ul /g)?.length, 1);
+    assert.match(pills, /\{openTo\.map\(\(item\) =>[\s\S]*\{sharedInterests\.map\(\(tag\) =>[\s\S]*\{sharedExpertise\.map\(\(tag\) =>/);
     assert.match(talk, /item\.match \? "bg-primary text-primary-foreground" : "border border-foreground\/15 text-muted-foreground"/);
     const server = read("lib/spotlight-server.ts");
     assert.match(server, /const ticked = OPEN_TO_OPTIONS\.filter\(\(tag\) => match\.openTo\.includes\(tag\)\);\s*ticked\.sort\(\(a, b\) => Number\(b === preferred\) - Number\(a === preferred\)\);/);
