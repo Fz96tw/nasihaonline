@@ -149,7 +149,7 @@ export function SpotlightDeck({
   // The member showing on a people card (§4.19: one at a time).
   const [person, setPerson] = useState(0);
   const [direction, setDirection] = useState(1);
-  // "Introduce yourself" per member id, for this page view.
+  // "Send a hello" per member id, for this page view.
   const [intros, setIntros] = useState<Record<string, IntroState>>({});
   const [helpMode, setHelpMode] = useState<HelpMode | null>(null);
   const engagedRef = useRef(false);

@@ -349,7 +349,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.ok("avatarUrl" in entry!, "each member carries an avatar (or null for initials)");
   });
 
-  it("[AC:1c41e509:ac_4] Introduce yourself sends the template Inbox message from the signed-in member, naming them and what they share", async () => {
+  it("[AC:1c41e509:ac_4] Send a hello sends the template Inbox message from the signed-in member, naming them and what they share", async () => {
     const sender = await member("i12-sender", {}, { interestAreas: ["camping_hiking"] });
     const recipient = await member("i12-recipient", {}, { interestAreas: ["camping_hiking"] });
     await intro.introduceMember(await fresh(sender), recipient.id);

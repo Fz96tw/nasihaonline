@@ -37,7 +37,7 @@ export function postDeckEvent(event: { event: "shown" } | { event: "closed"; eng
 export type IntroduceResult = "sent" | "rate-limited" | "failed";
 
 /**
- * "Introduce yourself" on a people card (§4.19). Unlike the writes above it
+ * "Send a hello" on a people card (§4.19). Unlike the writes above it
  * is awaited, so the card can say whether the message went out.
  */
 export async function postIntroduction(recipientId: string): Promise<IntroduceResult> {

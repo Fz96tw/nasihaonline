@@ -198,7 +198,7 @@ export function SpotlightConversation({
                     ) : (
                       <Hand className="h-4 w-4" aria-hidden="true" />
                     )}
-                    Introduce yourself
+                    Send a hello
                   </ReplyChip>
                 )}
                 <ReplyChip onClick={onNext}>{person < people.length - 1 ? "Next person" : "Maybe later"}</ReplyChip>

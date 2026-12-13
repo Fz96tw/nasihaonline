@@ -359,7 +359,7 @@ export function listPhrase(items: string[]): string {
 }
 
 /**
- * The one-tap "Introduce yourself" Inbox message. Names the sender and up to
+ * The one-tap "Send a hello" Inbox message. Names the sender and up to
  * three things the two members share.
  */
 export function introductionMessage(input: {

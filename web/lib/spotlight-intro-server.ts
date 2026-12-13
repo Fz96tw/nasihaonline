@@ -7,7 +7,7 @@ import { introductionMessage } from "@/lib/spotlight";
 import { inboxThreadsByMember } from "@/lib/spotlight-server";
 import type { Tier } from "@/lib/generated/prisma/enums";
 
-// The Spotlight's one-tap "Introduce yourself" (PRD §4.19, 1.12): sends a
+// The Spotlight's one-tap "Send a hello" (PRD §4.19, 1.12): sends a
 // template Inbox message from the signed-in member to a member on their
 // people card. Only to someone that card could have offered them: listed in
 // the Directory, on a Directory tier, not suspended, sharing an interest area

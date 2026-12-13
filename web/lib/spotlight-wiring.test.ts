@@ -235,9 +235,12 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
   });
 
-  test("[AC:1c41e509:ac_4] Introduce yourself posts once, stays in the deck, and shows it was sent", () => {
+  test("[AC:1c41e509:ac_4] Send a hello posts once, stays in the deck, and shows it was sent", () => {
     assert.match(talk, /onClick=\{\(\) => onIntroduce\(current\)\}/);
     assert.match(talk, /intro === "sent" \? \(/);
+    // Label renamed from "Introduce yourself" on request (2026-12-12): it says a message goes out.
+    assert.match(talk, /\s+Send a hello\s*<\/ReplyChip>/);
+    assert.doesNotMatch(talk, /Introduce yourself/);
     assert.match(talk, /Sent! They&apos;ll find it in their Inbox/);
     assert.match(actions, /fetch\("\/api\/me\/spotlight\/introduce"/);
     const handler = deck.slice(deck.indexOf("async function onIntroduce"), deck.indexOf("function onEngage"));
@@ -259,7 +262,7 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(read("lib/analytics.ts"), /\| "introduced";/);
   });
 
-  test("[AC:1c41e509:ac_5] members already in touch get Open conversation (their thread) instead of Introduce yourself", () => {
+  test("[AC:1c41e509:ac_5] members already in touch get Open conversation (their thread) instead of Send a hello", () => {
     assert.match(talk, /\{current\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{current\.conversationHref\} onClick=\{onEngage\}>/);
     assert.match(talk, /Open conversation/);
     assert.match(read("lib/spotlight-server.ts"), /conversationHref: `\/inbox\?item=\$\{match\.threadId\}`/);
