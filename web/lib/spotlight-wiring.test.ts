@@ -106,9 +106,9 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   test("[AC:6a458de9:ac_5] arrows, buttons and swipes move between cards with a progress bar; ×, scrim, Esc and swipe-down close", () => {
     assert.match(deck, /if \(event\.key === "ArrowRight"\) \{\s*event\.preventDefault\(\);\s*go\(1\);/);
     assert.match(deck, /else if \(event\.key === "ArrowLeft"\) \{\s*event\.preventDefault\(\);\s*go\(-1\);/);
-    // Chevrons move between cards (members have their own carousel since 2026-12-12).
-    assert.match(deck, /aria-label="Previous"/);
-    assert.match(deck, /aria-label="Next"/);
+    // Decluttered (2026-12-12): no footer bar of chevrons; the reply chips, swipes and arrow keys move on,
+    // and the progress bars under the header show where you are.
+    assert.doesNotMatch(deck, /aria-label="Previous"|aria-label="Next"|\{index \+ 1\} of \{cards\.length\}/);
     assert.match(deck, /\{cards\.map\(\(c, i\) => \(\s*<span/);
     assert.match(deck, /if \(outcome === "next"\) go\(1\);\s*else if \(outcome === "prev"\) go\(-1\);/);
     assert.match(deck, /close\("swipe"\)/);
@@ -198,7 +198,7 @@ describe("Spotlight on demand (1.11)", () => {
 
   test("[AC:a4ae71e6:ac_5] every card type uses the brand blue; no per-type colour schemes", () => {
     assert.doesNotMatch(deck, /\b(amber|orange|sky|cyan|violet|fuchsia|emerald|teal)-\d{3}/);
-    assert.match(read("components/spotlight/spotlight-deck.tsx"), /bg-primary\/15 text-primary/);
+    assert.match(read("components/spotlight/spotlight-deck.tsx"), /<Icon className="h-3\.5 w-3\.5 text-primary" aria-hidden="true" \/>/);
   });
 });
 
@@ -238,7 +238,7 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(talk, /data-spotlight-carousel/);
     assert.match(talk, /flex snap-x snap-mandatory gap-3 overflow-x-auto/);
     // Centred (2026-12-12): each member snaps to the middle with equal padding either side.
-    assert.match(talk, /className="flex w-full flex-shrink-0 snap-center flex-col gap-2"/);
+    assert.match(talk, /className="flex w-full flex-shrink-0 snap-center flex-col gap-2\.5"/);
     assert.match(talk, /people\.length > 1 \? "px-\[10%\]" : "px-4"/);
     assert.doesNotMatch(talk, /snap-start/);
     assert.match(talk, /people\.map\(\(person, position\) => \(\s*<PersonSlide/);
@@ -251,12 +251,17 @@ describe("conversational Spotlight (1.12)", () => {
     // Its swipes scroll the carousel, never change card; arrows and chevrons move between cards.
     assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\) \|\| event\.touches\.length !== 1\)/);
     assert.match(talk, /\{person\.location && \(/);
-    // Profile links (2026-12-12): avatar, name and "View profile" open /members/{id}; tapping one closes the Spotlight.
-    assert.equal(talk.match(/<Link\s+href=\{person\.profileHref\}\s+onClick=\{onEngage\}/g)?.length, 3);
-    assert.match(talk, /View profile/);
+    // Profile links (2026-12-12): the avatar and the name (in the link colour) open /members/{id};
+    // "View profile" was dropped when the layout was decluttered.
+    assert.equal(talk.match(/<Link\s+href=\{person\.profileHref\}\s+onClick=\{onEngage\}/g)?.length, 2);
+    assert.doesNotMatch(talk, /View profile/);
+    assert.match(talk, /truncate text-base font-semibold text-primary/);
     assert.match(read("lib/spotlight-server.ts"), /profileHref: `\/members\/\$\{match\.userId\}`,/);
-    assert.match(talk, /<SharedTags label="Interests in common" tags=\{person\.sharedInterests\} \/>/);
-    assert.match(talk, /<SharedTags label="Expertise in common" tags=\{person\.sharedExpertise\} \/>/);
+    // One "In common" row of tags (expertise outlined), and the mentoring note as a badge by the name.
+    assert.match(talk, /<InCommon interests=\{person\.sharedInterests\} expertise=\{person\.sharedExpertise\} \/>/);
+    assert.match(talk, /\{person\.note && \(\s*<span className="rounded-full bg-primary\/10/);
+    // One action row per member: their action, then Maybe later.
+    assert.match(talk, /Send a hello\s*<\/ReplyChip>\s*\)\}\s*<ReplyChip onClick=\{onNext\}>Maybe later<\/ReplyChip>/);
     assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
     assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, noteFor\(match\)\)\)/);
   });

@@ -4,8 +4,6 @@ import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, 
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import {
-  ChevronLeft,
-  ChevronRight,
   HandHeart,
   Megaphone,
   MessageCircleQuestion,
@@ -15,7 +13,6 @@ import {
   X,
   type LucideIcon,
 } from "lucide-react";
-import { Button } from "@/components/ui/button";
 import { HelpChoicesDialog } from "@/components/help/help-choices";
 import { postCardAction, postDeckEvent, postIntroduction } from "@/components/spotlight/card-actions";
 import { SpotlightConversation, type IntroState } from "@/components/spotlight/spotlight-conversation";
@@ -494,34 +491,40 @@ export function SpotlightDeck({
                   )}
 
                   {/* Capped so the sheet never covers most of the screen; long cards scroll. */}
-                  <div ref={bodyRef} className={cn("relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-3", corner ? "pt-3" : "pt-2")}>
-                    {/* One compact header row: card icon, progress (one segment per card), close. */}
-                    <div className="mb-2 flex items-center gap-2.5">
-                      <span className="flex h-7 w-7 flex-shrink-0 items-center justify-center rounded-full bg-primary/15 text-primary">
-                        <Icon className="h-3.5 w-3.5" aria-hidden="true" />
-                      </span>
-                      <div className="flex flex-1 gap-1" aria-hidden="true">
-                      {cards.map((c, i) => (
-                        <span
-                          key={c.key}
-                          className={cn(
-                            "h-1 flex-1 rounded-full transition-colors duration-300",
-                            i <= index ? "bg-foreground/70" : "bg-foreground/15",
-                          )}
-                        />
-                      ))}
+                  <div ref={bodyRef} className={cn("relative max-h-[60dvh] overflow-y-auto overscroll-contain px-4 pb-[max(1rem,env(safe-area-inset-bottom))]", corner ? "pt-3" : "pt-2")}>
+                    {/* Header (2026-12-12, decluttered): the card's label and ×, with the progress
+                        bars (one per card) underneath. No footer bar: the reply chips move on. */}
+                    <div className="mb-3">
+                      <div className="flex items-center justify-between gap-2">
+                        <span className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                          <Icon className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
+                          {card.eyebrow}
+                        </span>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            methodRef.current = "x";
+                            close("x");
+                          }}
+                          className="-mr-1.5 rounded-full p-1.5 text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-foreground/5"
+                        >
+                          <X className="h-4 w-4" aria-hidden="true" />
+                          <span className="sr-only">Close</span>
+                        </button>
                       </div>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          methodRef.current = "x";
-                          close("x");
-                        }}
-                        className="-mr-1 rounded-full p-1.5 text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-foreground/5"
-                      >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                        <span className="sr-only">Close</span>
-                      </button>
+                      {cards.length > 1 && (
+                        <div className="mt-1.5 flex gap-1" aria-hidden="true">
+                          {cards.map((c, i) => (
+                            <span
+                              key={c.key}
+                              className={cn(
+                                "h-1 flex-1 rounded-full transition-colors duration-300",
+                                i <= index ? "bg-primary/70" : "bg-foreground/15",
+                              )}
+                            />
+                          ))}
+                        </div>
+                      )}
                     </div>
 
                     <SpotlightConversation
@@ -537,30 +540,6 @@ export function SpotlightDeck({
                     />
                   </div>
 
-                  <div className="relative flex items-center justify-between border-t border-foreground/5 px-2 pb-[max(0.25rem,env(safe-area-inset-bottom))] pt-1">
-                    <Button
-                      type="button"
-                      variant="ghost"
-                      size="sm"
-                      onClick={() => go(-1)}
-                      disabled={deckStep(cards.length, index, -1) === null}
-                      aria-label="Previous"
-                    >
-                      <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-                    </Button>
-                    <span className="text-xs tabular-nums text-muted-foreground" aria-live="polite">
-                      {index + 1} of {cards.length}
-                    </span>
-                    {deckStep(cards.length, index, 1) !== "done" ? (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => go(1)} aria-label="Next">
-                        <ChevronRight className="h-4 w-4" aria-hidden="true" />
-                      </Button>
-                    ) : (
-                      <Button type="button" variant="ghost" size="sm" onClick={() => go(1)}>
-                        Done
-                      </Button>
-                    )}
-                  </div>
                 </motion.div>
               </AnimatePresence>
             </DialogPrimitive.Content>

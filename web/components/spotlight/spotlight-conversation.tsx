@@ -3,7 +3,7 @@
 import { useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
-import { Check, ChevronLeft, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
+import { Check, ChevronLeft, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
@@ -52,19 +52,22 @@ export function ReplyChip({
   );
 }
 
-function SharedTags({ label, tags }: { label: string; tags: string[] }) {
-  if (tags.length === 0) return null;
+/** Everything a member shares with the viewer, as one row of tags; expertise tags are outlined. */
+function InCommon({ interests, expertise }: { interests: string[]; expertise: string[] }) {
+  if (interests.length + expertise.length === 0) return null;
   return (
-    <div>
-      <p className="text-xs font-medium text-muted-foreground">{label}</p>
-      <ul className="mt-1 flex flex-wrap gap-1.5">
-        {tags.map((tag) => (
-          <li key={tag} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
-            {tag}
-          </li>
-        ))}
-      </ul>
-    </div>
+    <ul className="flex flex-wrap gap-1.5" aria-label="In common">
+      {interests.map((tag) => (
+        <li key={`i:${tag}`} className="rounded-full bg-primary/10 px-2.5 py-0.5 text-xs font-medium text-primary">
+          {tag}
+        </li>
+      ))}
+      {expertise.map((tag) => (
+        <li key={`e:${tag}`} className="rounded-full border border-primary/30 px-2.5 py-0.5 text-xs font-medium text-primary">
+          {tag}
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -76,6 +79,7 @@ function PersonSlide({
   intro,
   onIntroduce,
   onEngage,
+  onNext,
 }: {
   person: SpotlightPerson;
   position: number;
@@ -83,50 +87,46 @@ function PersonSlide({
   intro: IntroState | undefined;
   onIntroduce: (person: SpotlightPerson) => void;
   onEngage: () => void;
+  onNext: () => void;
 }) {
   return (
     <div
       role="listitem"
       aria-label={`${position + 1} of ${total}`}
       data-spotlight-person
-      className="flex w-full flex-shrink-0 snap-center flex-col gap-2"
+      className="flex w-full flex-shrink-0 snap-center flex-col gap-2.5"
     >
       <div className="flex items-center gap-3">
-        {/* Avatar and name open their profile (2026-12-12); like any link here, the Spotlight closes. */}
+        {/* Avatar and name open their profile; like any link here, the Spotlight closes. */}
         <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
-          {/* Double the usual size (80px) so each member is easy to tell apart (2026-12-12). */}
+          {/* Double the usual size (80px) so each member is easy to tell apart. */}
           <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-20 w-20 flex-shrink-0 text-2xl" />
         </Link>
         <div className="min-w-0 flex-1">
-          <Link
-            href={person.profileHref}
-            onClick={onEngage}
-            className="block truncate text-base font-semibold focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
-          >
-            {person.name}
-          </Link>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            {/* The name is in the link colour, so it reads as tappable without a separate profile link. */}
+            <Link
+              href={person.profileHref}
+              onClick={onEngage}
+              className="min-w-0 truncate text-base font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
+            >
+              {person.name}
+            </Link>
+            {person.note && (
+              <span className="rounded-full bg-primary/10 px-2 py-0.5 text-[11px] font-medium text-primary">{person.note}</span>
+            )}
+          </div>
           {person.location && (
             <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
               {person.location}
             </p>
           )}
-          <Link
-            href={person.profileHref}
-            onClick={onEngage}
-            className="mt-1 inline-flex items-center gap-0.5 text-xs font-medium text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
-          >
-            View profile
-            <ChevronRight className="h-3 w-3" aria-hidden="true" />
-          </Link>
         </div>
       </div>
-      {person.note && <p className="text-xs font-medium text-primary">{person.note}</p>}
-      <div className="flex flex-col gap-1.5">
-        <SharedTags label="Interests in common" tags={person.sharedInterests} />
-        <SharedTags label="Expertise in common" tags={person.sharedExpertise} />
-      </div>
-      <div className="mt-1 flex flex-wrap items-center gap-2">
+      <InCommon interests={person.sharedInterests} expertise={person.sharedExpertise} />
+      {/* One action row: this member's action on the left, moving on on the right. */}
+      <div className="flex flex-wrap items-center justify-between gap-2">
         {person.conversationHref ? (
           // Already in touch: open the latest thread instead of saying hello again.
           <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
@@ -152,6 +152,7 @@ function PersonSlide({
             Send a hello
           </ReplyChip>
         )}
+        <ReplyChip onClick={onNext}>Maybe later</ReplyChip>
       </div>
       {intro === "failed" && (
         <p role="alert" className="text-xs text-destructive">
@@ -173,11 +174,13 @@ function PeopleCarousel({
   intros,
   onIntroduce,
   onEngage,
+  onNext,
 }: {
   people: SpotlightPerson[];
   intros: Record<string, IntroState>;
   onIntroduce: (person: SpotlightPerson) => void;
   onEngage: () => void;
+  onNext: () => void;
 }) {
   const track = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
@@ -223,6 +226,7 @@ function PeopleCarousel({
             intro={intros[person.id]}
             onIntroduce={onIntroduce}
             onEngage={onEngage}
+            onNext={onNext}
           />
         ))}
       </div>
@@ -295,11 +299,6 @@ export function SpotlightConversation({
 
   return (
     <div className="flex flex-col gap-3">
-      <div className="flex items-center gap-1.5 text-xs font-medium text-muted-foreground">
-        <Sparkles className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-        Spotlight · {card.eyebrow}
-      </div>
-
       {/* Plain text: no bubbles or panels (removed on request, 2026-12-12). */}
       <div className="flex flex-col gap-1">
         <DialogPrimitive.Title id={titleId} className="text-base font-semibold leading-snug">
@@ -309,7 +308,7 @@ export function SpotlightConversation({
       </div>
 
       {people.length > 0 ? (
-        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} />
+        <PeopleCarousel people={people} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onNext={onNext} />
       ) : (
         card.items.length > 0 && (
           <ul className="divide-y divide-foreground/10">
@@ -332,11 +331,10 @@ export function SpotlightConversation({
         )
       )}
 
-      {/* Reply chips: the card's actions. */}
+      {/* Reply chips: the card's actions (people cards have theirs on each member). */}
+      {people.length === 0 && (
       <div className="flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
-        {people.length > 0 ? (
-          <ReplyChip onClick={onNext}>Maybe later</ReplyChip>
-        ) : card.kind === "launch" ? (
+        {card.kind === "launch" ? (
           <>
             <ReplyChip primary={primaryHelp === "need"} onClick={() => onHelpPick("need")}>
               <HandHelping className="h-4 w-4" aria-hidden="true" />
@@ -365,6 +363,7 @@ export function SpotlightConversation({
           </>
         )}
       </div>
+      )}
     </div>
   );
 }
