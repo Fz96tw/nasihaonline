@@ -135,6 +135,7 @@ export function selectDeck(
   candidates: SpotlightCard[],
   states: Map<string, EngagementCardStateLite>,
   now: Date,
+  { includeSeen = false }: { includeSeen?: boolean } = {},
 ): SpotlightCard[] {
   const deck: SpotlightCard[] = [];
 
@@ -152,7 +153,9 @@ export function selectDeck(
   if (nudge) deck.push(nudge);
 
   for (const kind of CONTENT_KIND_ORDER) {
-    const card = candidates.find((candidate) => candidate.kind === kind && candidate.items.length > 0 && !states.has(candidate.key));
+    const card = candidates.find(
+      (candidate) => candidate.kind === kind && candidate.items.length > 0 && (includeSeen || !states.has(candidate.key)),
+    );
     if (card) deck.push(card);
   }
 
@@ -252,14 +255,17 @@ export function deckSwipeOutcome(drag: {
 
 /** What the What's New page needs to decide on and show a deck. */
 export type SpotlightData = {
+  /** The automatic deck: only cards the member hasn't seen yet. */
   cards: SpotlightCard[];
+  /** The on-demand deck behind the ✨ button: the same, plus cards already seen. */
+  manualCards: SpotlightCard[];
   /** The member's last deck, for the pacing check on their own clock. */
   lastShownAt: string | null;
   ignoredStreak: number;
   careerStage: string | null;
 };
 
-export const NO_SPOTLIGHT: SpotlightData = { cards: [], lastShownAt: null, ignoredStreak: 0, careerStage: null };
+export const NO_SPOTLIGHT: SpotlightData = { cards: [], manualCards: [], lastShownAt: null, ignoredStreak: 0, careerStage: null };
 
 /**
  * Runs the deck load, or returns no cards if it throws. The Spotlight is an
@@ -280,3 +286,20 @@ export async function loadSpotlightOrNone(
 
 /** What the member did with a card — see recordEngagementCardAction in lib/spotlight-server.ts. */
 export type EngagementCardAction = "shown" | "seen" | "acted" | "opted_out";
+
+// --- On demand (the ✨ button) ----------------------------------------------
+
+/** The automatic deck minus anything already viewed this visit (e.g. from the ✨ button). */
+export function autoDeckCards(cards: SpotlightCard[], viewed: ReadonlySet<string>): SpotlightCard[] {
+  return cards.filter((card) => !viewed.has(card.key));
+}
+
+/** The ✨ button glows while the automatic deck still holds a card not viewed this visit. */
+export function hasUnseenCard(cards: SpotlightCard[], viewed: ReadonlySet<string>): boolean {
+  return autoDeckCards(cards, viewed).length > 0;
+}
+
+/** Whether there is anything to render at all: no cards in either deck means no button and no deck. */
+export function hasSpotlight(data: SpotlightData): boolean {
+  return data.cards.length > 0 || data.manualCards.length > 0;
+}

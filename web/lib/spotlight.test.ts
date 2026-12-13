@@ -7,10 +7,14 @@ import { describe, test } from "node:test";
 import {
   CONTENT_KIND_ORDER,
   DECK_MAX_CARDS,
+  NO_SPOTLIGHT,
   TRIGGER_ROWS,
+  autoDeckCards,
   cardKeyType,
   deckGapDays,
   deckSwipeOutcome,
+  hasSpotlight,
+  hasUnseenCard,
   isDeckDue,
   isOnboardingDue,
   loadSpotlightOrNone,
@@ -242,5 +246,60 @@ describe("Need help? / Can help?", () => {
     const mentor = helpChoices("need", ["fishing", "law"]).find((choice) => choice.label === "Find a mentor");
     assert.equal(mentor?.href, `/members?openTo=mentoring&interest=${encodeURIComponent("fishing,law")}`);
     assert.equal(helpChoices("need", []).find((choice) => choice.label === "Find a mentor")?.href, "/members?openTo=mentoring");
+  });
+});
+
+describe("on demand (the ✨ button)", () => {
+  const discovery = [card("help", "help:h1"), card("unanswered", "unanswered:t1"), card("people", "people:2026-W50")];
+
+  test("[AC:a4ae71e6:ac_2] the on-demand deck includes cards already seen; the automatic deck doesn't", () => {
+    const seen = states(state("help:h1"), state("unanswered:t1", { outcome: "acted" }));
+    assert.deepEqual(
+      selectDeck(discovery, seen, NOW).map((c) => c.key),
+      ["people:2026-W50"],
+    );
+    assert.deepEqual(
+      selectDeck(discovery, seen, NOW, { includeSeen: true }).map((c) => c.key),
+      ["help:h1", "unanswered:t1", "people:2026-W50"],
+    );
+  });
+
+  test("[AC:a4ae71e6:ac_2] on demand still never shows an opted-out or not-yet-due onboarding card, nor an empty card", () => {
+    const candidates = [card("onboarding", "onboarding:interests", 0), card("help", "help:h1", 0), card("unanswered", "unanswered:t1")];
+    const deck = selectDeck(candidates, states(state("onboarding:interests", { outcome: "opted_out" })), NOW, { includeSeen: true });
+    assert.deepEqual(
+      deck.map((c) => c.key),
+      ["unanswered:t1"],
+    );
+  });
+
+  test("[AC:a4ae71e6:ac_3] the button glows while the automatic deck holds a card not viewed this visit, and stops once all are viewed", () => {
+    const cards = [card("help", "help:h1"), card("people", "people:2026-W50")];
+    assert.equal(hasUnseenCard(cards, new Set()), true);
+    assert.equal(hasUnseenCard(cards, new Set(["help:h1"])), true);
+    assert.equal(hasUnseenCard(cards, new Set(["help:h1", "people:2026-W50"])), false);
+    assert.equal(hasUnseenCard([], new Set()), false, "only seen cards left: no glow");
+  });
+
+  test("[AC:a4ae71e6:ac_4] cards viewed on demand are skipped by a later automatic deck in the same visit", () => {
+    const cards = [card("help", "help:h1"), card("people", "people:2026-W50")];
+    assert.deepEqual(
+      autoDeckCards(cards, new Set(["help:h1"])).map((c) => c.key),
+      ["people:2026-W50"],
+    );
+    assert.deepEqual(autoDeckCards(cards, new Set(["help:h1", "people:2026-W50"])), []);
+  });
+
+  test("[AC:a4ae71e6:ac_1] there's a button whenever either deck has a card, and none when both are empty", () => {
+    assert.equal(hasSpotlight(NO_SPOTLIGHT), false);
+    assert.equal(hasSpotlight({ ...NO_SPOTLIGHT, manualCards: [card("help", "help:h1")] }), true, "only seen cards: still a button");
+    assert.equal(hasSpotlight({ ...NO_SPOTLIGHT, cards: [card("help", "help:h1")] }), true);
+  });
+
+  test("[AC:a4ae71e6:ac_6] error case: a failing card load gives no button", async () => {
+    const data = await loadSpotlightOrNone(async () => {
+      throw new Error("db down");
+    });
+    assert.equal(hasSpotlight(data), false);
   });
 });

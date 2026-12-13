@@ -191,6 +191,14 @@ export default async function WhatsNewPage({
           </Fragment>
         ))}
         <ThisWeekPill />
+        {/* Spotlight (§4.19): the ✨ button at the end of the row, and the deck
+            itself. Its own Suspense boundary, so a slow card query never delays
+            the feed; the paced mid-scroll deck only on the plain browse view. */}
+        {!q && (
+          <Suspense fallback={null}>
+            <SpotlightLoader user={user} interestAreas={profile.interestAreas} autoOpen={spotlightAllowed(q, activeType)} />
+          </Suspense>
+        )}
       </div>
 
       <ThisWeekEventsStrip />
@@ -245,13 +253,6 @@ export default async function WhatsNewPage({
         </>
       )}
       {!q && <ComposeFab help={{ interestAreas: profile.interestAreas, careerStage: profile.careerStage }} />}
-      {/* Spotlight deck (§4.19): plain browse view only, in its own Suspense
-          boundary so a slow card query never delays the feed. */}
-      {spotlightAllowed(q, activeType) && (
-        <Suspense fallback={null}>
-          <SpotlightLoader user={user} interestAreas={profile.interestAreas} />
-        </Suspense>
-      )}
     </main>
   );
 }

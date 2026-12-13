@@ -25,8 +25,11 @@ import type { HelpMode } from "@/lib/help-choices";
 import {
   DECK_VISIT_STORAGE_KEY,
   TRIGGER_DWELL_MS,
+  autoDeckCards,
   cardKeyType,
   deckSwipeOutcome,
+  hasSpotlight,
+  hasUnseenCard,
   isDeckDue,
   isRepeatingKind,
   scrolledPastRows,
@@ -37,6 +40,8 @@ import {
 import { cn } from "@/lib/utils";
 
 type CloseMethod = "x" | "scrim" | "esc" | "swipe" | "done" | "navigate";
+/** auto: floated in mid-scroll and paced; manual: opened from the ✨ button, never paced. */
+type DeckMode = "auto" | "manual";
 
 const KIND_STYLE: Record<SpotlightCardKind, { icon: LucideIcon; accent: string; iconTint: string }> = {
   help: { icon: HandHeart, accent: "from-amber-400/30 via-orange-300/10", iconTint: "bg-amber-500/15 text-amber-600 dark:text-amber-400" },
@@ -114,21 +119,39 @@ function useDeckTrigger(enabled: boolean, onTrigger: (trigger: "scroll" | "dwell
 }
 
 /**
- * The Spotlight deck on What's New (§4.19): up to four discovery cards that
- * float in mid-scroll over a blurred, dimmed feed, at most once a day. Built
- * on the Radix dialog (focus trap, Esc, focus returns on close). Move between
- * cards by swiping sideways, the arrow keys or the chevron buttons; close by
+ * The Spotlight on What's New (§4.19): up to four discovery cards that float
+ * in mid-scroll over a blurred, dimmed feed, at most once a day, plus a ✨
+ * button at the end of the filter row that opens them on demand. Built on the
+ * Radix dialog (focus trap, Esc, focus returns on close). Move between cards
+ * by swiping sideways, the arrow keys or the chevron buttons; close by
  * swiping down, ×, a click on the scrim or Esc.
+ *
+ * autoOpen: whether the paced mid-scroll deck may float in (plain browse view
+ * only); the button works on any filter.
  */
-export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; interestAreas: string[] }) {
-  const { cards, careerStage } = data;
+export function SpotlightDeck({
+  data,
+  interestAreas,
+  autoOpen,
+}: {
+  data: SpotlightData;
+  interestAreas: string[];
+  autoOpen: boolean;
+}) {
+  const { careerStage } = data;
   const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState<DeckMode>("auto");
+  const [cards, setCards] = useState<SpotlightCard[]>(data.cards);
+  // Keys viewed this visit, in either mode: they stop the glow and are skipped
+  // by a later automatic deck.
+  const [viewedKeys, setViewedKeys] = useState<ReadonlySet<string>>(() => new Set());
   const [index, setIndex] = useState(0);
   const [direction, setDirection] = useState(1);
   const [helpMode, setHelpMode] = useState<HelpMode | null>(null);
   const engagedRef = useRef(false);
   const methodRef = useRef<CloseMethod | null>(null);
   const viewed = useRef(new Set<string>());
+  const viewedThisDeck = useRef(new Set<string>());
   const reduceMotion = useReducedMotion();
   const dragControls = useDragControls();
   const cardRef = useRef<HTMLDivElement>(null);
@@ -136,7 +159,7 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
   // Decide once, on mount, whether this visit may get a deck at all.
   const [armed, setArmed] = useState(false);
   useEffect(() => {
-    if (cards.length === 0) return;
+    if (!autoOpen || data.cards.length === 0) return;
     if (!isDeckDue(data.lastShownAt, data.ignoredStreak, new Date())) return;
     const flag = visitFlag();
     // Storage blocked: fail closed rather than risk a deck on every visit.
@@ -149,34 +172,61 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
   useDeckTrigger(armed && !open, (trigger) => {
     const flag = visitFlag();
     if (!flag || flag.shown) return;
+    // Cards already viewed from the ✨ button don't pop up again this visit.
+    const remaining = autoDeckCards(data.cards, viewed.current);
+    if (remaining.length === 0) return;
     flag.claim();
-    setOpen(true);
+    openDeck("auto", remaining);
     postDeckEvent({ event: "shown" });
-    trackSpotlight("deck-shown", { careerStage, cardCount: cards.length, trigger });
+    trackSpotlight("deck-shown", { careerStage, cardCount: remaining.length, trigger });
   });
+
+  function openDeck(next: DeckMode, deck: SpotlightCard[]) {
+    engagedRef.current = false;
+    viewedThisDeck.current = new Set();
+    setMode(next);
+    setCards(deck);
+    setIndex(0);
+    setDirection(1);
+    setOpen(true);
+  }
+
+  /** The ✨ button: the on-demand deck, seen cards included, and never paced. */
+  function openOnDemand() {
+    if (open || data.manualCards.length === 0) return;
+    openDeck("manual", data.manualCards);
+    trackSpotlight("deck-shown", { careerStage, cardCount: data.manualCards.length, trigger: "manual" });
+  }
 
   const card = cards[index];
 
   // Record each card the first time it comes up: discovery cards never come
   // back once seen; onboarding cards count a showing for their schedule.
   useEffect(() => {
-    if (!open || !card || viewed.current.has(card.key)) return;
+    if (!open || !card) return;
+    viewedThisDeck.current.add(card.key);
+    if (viewed.current.has(card.key)) return;
     viewed.current.add(card.key);
+    setViewedKeys(new Set(viewed.current));
     postCardAction(card.key, isRepeatingKind(card.kind) ? "shown" : "seen");
     trackSpotlight("card-viewed", { cardType: cardKeyType(card.key), careerStage });
   }, [open, card, careerStage]);
 
-  if (cards.length === 0 || !card) return null;
+  if (!hasSpotlight(data)) return null;
+  const glowing = hasUnseenCard(data.cards, viewedKeys);
 
   function close(method: CloseMethod) {
     if (!open) return;
     setOpen(false);
-    postDeckEvent({ event: "closed", engaged: engagedRef.current });
+    // Only the automatic deck is paced: opening it from the button never
+    // stamps the day or touches the ignored-deck streak.
+    if (mode === "auto") postDeckEvent({ event: "closed", engaged: engagedRef.current });
     trackSpotlight("deck-closed", {
       careerStage,
       method,
       engaged: engagedRef.current,
-      cardCount: viewed.current.size,
+      cardCount: viewedThisDeck.current.size,
+      trigger: mode === "manual" ? "manual" : undefined,
     });
   }
 
@@ -205,12 +255,12 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
     go(1);
   }
 
-  function onHelpPick(mode: HelpMode) {
+  function onHelpPick(helpPick: HelpMode) {
     engagedRef.current = true;
     postCardAction(card.key, "acted");
-    trackSpotlight(mode === "need" ? "need-help" : "can-help", { careerStage, source: "spotlight" });
+    trackSpotlight(helpPick === "need" ? "need-help" : "can-help", { careerStage, source: "spotlight" });
     close("navigate");
-    setHelpMode(mode);
+    setHelpMode(helpPick);
   }
 
   function onKeyDown(event: ReactKeyboardEvent) {
@@ -248,13 +298,16 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
     }
   }
 
-  const style = KIND_STYLE[card.kind];
+  const style = card ? KIND_STYLE[card.kind] : KIND_STYLE.help;
   const Icon = style.icon;
   const titleId = "spotlight-card-title";
   const slide = reduceMotion ? 0 : 60;
 
   return (
     <>
+      <SpotlightButton glowing={glowing} onClick={openOnDemand} />
+
+      {card && (
       <DialogPrimitive.Root
         open={open}
         onOpenChange={(next) => {
@@ -265,7 +318,7 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
         <DialogPrimitive.Portal>
           <DialogPrimitive.Overlay
             className={cn(
-              "fixed inset-0 z-50 bg-black/30 backdrop-blur-sm duration-300",
+              "fixed inset-0 z-50 bg-black/15 backdrop-blur-[2px] duration-300",
               "data-[state=open]:animate-in data-[state=open]:fade-in-0 data-[state=closed]:animate-out data-[state=closed]:fade-out-0",
             )}
           />
@@ -295,7 +348,7 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
               {index < cards.length - 1 && (
                 <div
                   aria-hidden="true"
-                  className="absolute inset-x-4 -bottom-2.5 top-3 rounded-2xl border border-white/20 bg-background/60 shadow-lg backdrop-blur-md"
+                  className="absolute inset-x-4 -bottom-2.5 top-3 rounded-2xl border border-white/20 bg-background/35 shadow-lg backdrop-blur-md"
                 />
               )}
 
@@ -316,7 +369,7 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
                   onDragEnd={onDragEnd}
                   onPointerDown={onPointerDown}
                   style={{ touchAction: "none" }}
-                  className="relative overflow-hidden rounded-2xl border border-white/30 bg-background/90 shadow-2xl backdrop-blur-xl dark:border-white/10"
+                  className="relative overflow-hidden rounded-2xl border border-white/40 bg-background/65 shadow-2xl backdrop-blur-xl backdrop-saturate-150 dark:border-white/10"
                   role="group"
                   aria-roledescription="slide"
                   aria-label={`${index + 1} of ${cards.length}`}
@@ -369,7 +422,7 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
                             <Link
                               href={item.href}
                               onClick={() => onEngage(card)}
-                              className="flex items-center gap-3 rounded-xl border border-foreground/5 bg-background/70 px-3 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-accent"
+                              className="flex items-center gap-3 rounded-xl border border-foreground/5 bg-background/45 px-3 py-2.5 transition-colors [@media(hover:hover)]:hover:bg-accent"
                             >
                               {item.avatar && <Avatar name={item.avatar.name} src={item.avatar.src} size="sm" />}
                               <span className="min-w-0 flex-1">
@@ -443,6 +496,7 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
           </div>
         </DialogPrimitive.Portal>
       </DialogPrimitive.Root>
+      )}
 
       {/* The launch card's Need help? / Can help? open the same choices as the + menu. */}
       <HelpChoicesDialog
@@ -453,5 +507,37 @@ export function SpotlightDeck({ data, interestAreas }: { data: SpotlightData; in
         }}
       />
     </>
+  );
+}
+
+/**
+ * The ✨ button at the end of the What's New filter row: opens the Spotlight
+ * on demand. While the automatic deck still holds a card not viewed this
+ * visit it glows with a gentle pulse; under reduced motion the glow is still
+ * (motion-safe only).
+ */
+export function SpotlightButton({ glowing, onClick }: { glowing: boolean; onClick: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      data-spotlight-button
+      data-glowing={glowing ? "true" : undefined}
+      aria-label={glowing ? "Spotlight: new for you" : "Spotlight"}
+      title="Spotlight"
+      className={cn(
+        "relative flex items-center justify-center rounded-full border border-primary/40 bg-primary/5 px-2.5 py-0.5 text-primary transition-colors sm:px-3 sm:py-1",
+        "focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-primary/10",
+        glowing && "shadow-[0_0_10px_2px] shadow-primary/40",
+      )}
+    >
+      {glowing && (
+        <span
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-0 rounded-full ring-2 ring-primary/50 motion-safe:animate-ping motion-safe:[animation-duration:2s]"
+        />
+      )}
+      <Sparkles className="h-3.5 w-3.5 sm:h-4 sm:w-4" aria-hidden="true" />
+    </button>
   );
 }

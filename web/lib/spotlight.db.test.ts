@@ -268,6 +268,23 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.ok(itemIds(after).includes(second.id));
   });
 
+  it("[AC:a4ae71e6:ac_2] [AC:a4ae71e6:ac_4] the on-demand deck still has a seen card; the automatic deck and the pacing row don't change", async () => {
+    const asker = await member("demand-asker", {}, { careerStage: "student" });
+    const viewer = await member("demand-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const help = await needHelpThread(asker.id, `On demand ${suffix}`);
+    const key = `help:${help.id}`;
+    await sp.recordEngagementCardAction(viewer.id, key, "seen");
+
+    const row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
+    const data = await sp.getSpotlight(row as Member);
+    assert.ok(!data.cards.some((card) => card.key === key), "the automatic deck skips it");
+    assert.ok(data.manualCards.some((card) => card.key === key), "the ✨ deck still has it");
+    // Building either deck never stamps pacing.
+    const after = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
+    assert.equal(after.spotlightShownAt, null);
+    assert.equal(after.spotlightIgnoredStreak, 0);
+  });
+
   it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:6a458de9:ac_8] question cards skip own, removed, invite-only and community-gated threads", async () => {
     const author = await member("vis-author", {}, { careerStage: "student" });
     // Follows one other community only (a profile following none is healed to "all").

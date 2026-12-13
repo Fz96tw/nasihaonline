@@ -48,7 +48,9 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   });
 
   test("[AC:6a458de9:ac_2] What's New mounts the deck on the plain browse view; it waits for ~8 rows scrolled or 30s on the feed", () => {
-    assert.match(page, /\{spotlightAllowed\(q, activeType\) && \(\s*<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
+    // Mounted in the filter row (for the ✨ button, 1.11); the paced deck only floats in on the plain browse view.
+    assert.match(page, /<Suspense fallback=\{null\}>\s*<SpotlightLoader [^>]*autoOpen=\{spotlightAllowed\(q, activeType\)\}/);
+    assert.match(deck, /if \(!autoOpen \|\| data\.cards\.length === 0\) return;/);
     const importers = sourceFiles("app")
       .concat(sourceFiles("components"))
       .filter((path) => /from "@\/components\/spotlight\/spotlight-(loader|deck)"/.test(read(path)));
@@ -62,7 +64,7 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   });
 
   test("[AC:6a458de9:ac_2] the deck is centered over a blurred, dimmed feed and animates in, fading only under reduced motion", () => {
-    assert.match(deck, /fixed inset-0 z-50 bg-black\/30 backdrop-blur-sm/);
+    assert.match(deck, /fixed inset-0 z-50 bg-black\/\d+ backdrop-blur-/);
     assert.match(deck, /fixed inset-0 z-50 flex items-center justify-center/);
     assert.match(deck, /data-\[state=open\]:zoom-in-90 data-\[state=open\]:slide-in-from-bottom-8/);
     assert.match(deck, /motion-reduce:data-\[state=open\]:zoom-in-100 motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
@@ -115,6 +117,55 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     for (const { path, args } of calls) {
       assert.doesNotMatch(args.replace(/cardKeyType\(\w+\.key\)/g, ""), /\.key\b|\bid\b|Id\b|\.title|\.name/, `${path}: ${args}`);
     }
+  });
+});
+
+describe("Spotlight on demand (1.11)", () => {
+  const page = read("app/(member)/whats-new/page.tsx");
+  const deck = read("components/spotlight/spotlight-deck.tsx");
+  const loader = read("components/spotlight/spotlight-loader.tsx");
+
+  test("[AC:a4ae71e6:ac_1] the ✨ button sits at the end of the filter row, not in search results, and only when there is a card", () => {
+    // Right after the This week pill, inside the pill row, and never while searching.
+    assert.match(page, /<ThisWeekPill \/>[\s\S]{0,400}\{!q && \(\s*<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
+    const row = page.slice(page.indexOf("<ThisWeekPill />"), page.indexOf("<ThisWeekEventsStrip />"));
+    assert.match(row, /<SpotlightLoader /);
+    assert.match(row, /<\/div>\s*$/);
+    assert.match(loader, /if \(!hasSpotlight\(data\)\) return null;/);
+    assert.match(deck, /if \(!hasSpotlight\(data\)\) return null;[\s\S]*<SpotlightButton glowing=\{glowing\} onClick=\{openOnDemand\} \/>/);
+    assert.match(deck, /<Sparkles /);
+  });
+
+  test("[AC:a4ae71e6:ac_2] the button opens the on-demand deck (seen cards included) in the same dialog and controls", () => {
+    assert.match(deck, /function openOnDemand\(\) \{\s*if \(open \|\| data\.manualCards\.length === 0\) return;\s*openDeck\("manual", data\.manualCards\);/);
+    assert.match(read("lib/spotlight-server.ts"), /manualCards: selectDeck\(candidates, states, now, \{ includeSeen: true \}\)/);
+    // One dialog for both modes: the same cards state feeds the carousel.
+    assert.equal(deck.match(/<DialogPrimitive\.Root/g)?.length, 1);
+    assert.match(deck, /setCards\(deck\);/);
+  });
+
+  test("[AC:a4ae71e6:ac_3] the button pulses while an unseen card remains, stops once viewed, and is still under reduced motion", () => {
+    assert.match(deck, /const glowing = hasUnseenCard\(data\.cards, viewedKeys\);/);
+    assert.match(deck, /setViewedKeys\(new Set\(viewed\.current\)\);/);
+    assert.match(deck, /\{glowing && \(\s*<span[\s\S]*?motion-safe:animate-ping/);
+    assert.doesNotMatch(deck, /[\s"'`]animate-ping/, "the pulse must be motion-safe only");
+  });
+
+  test("[AC:a4ae71e6:ac_4] an on-demand deck never posts pacing events, and the automatic deck skips cards viewed on demand", () => {
+    assert.match(deck, /if \(mode === "auto"\) postDeckEvent\(\{ event: "closed"/);
+    const onDemand = deck.slice(deck.indexOf("function openOnDemand()"), deck.indexOf("function openOnDemand()") + 400);
+    assert.doesNotMatch(onDemand, /postDeckEvent/);
+    assert.equal(deck.match(/postDeckEvent\(\{ event: "shown" \}\)/g)?.length, 1);
+    assert.match(deck, /const remaining = autoDeckCards\(data\.cards, viewed\.current\);\s*if \(remaining\.length === 0\) return;/);
+    assert.match(deck, /trigger: "manual"/);
+  });
+
+  test("[AC:a4ae71e6:ac_5] the card and scrim are more translucent than 1.10's (bg-background/90, bg-black/30), still blurred behind", () => {
+    const alpha = (re: RegExp) => Number(deck.match(re)?.[1]);
+    assert.ok(alpha(/relative overflow-hidden rounded-2xl [^"]*bg-background\/(\d+)/) < 90);
+    assert.ok(alpha(/fixed inset-0 z-50 bg-black\/(\d+)/) < 30);
+    assert.match(deck, /relative overflow-hidden rounded-2xl [^"]*backdrop-blur-xl/);
+    assert.ok(alpha(/rounded-xl border border-foreground\/5 bg-background\/(\d+)/) < 70);
   });
 });
 
@@ -200,7 +251,7 @@ describe("error cases", () => {
   test("[INV:your-nasiha-never-breaks-feed] [AC:6a458de9:ac_9] error case: the cards load in their own Suspense boundary and a failure means no deck", () => {
     const loader = read("components/spotlight/spotlight-loader.tsx");
     assert.match(loader, /const data = await loadSpotlightOrNone\(\(\) => getSpotlight\(user\)\);/);
-    assert.match(loader, /if \(data\.cards\.length === 0\) return null;/);
+    assert.match(loader, /if \(!hasSpotlight\(data\)\) return null;/);
     assert.match(read("app/(member)/whats-new/page.tsx"), /<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
   });
 
@@ -214,9 +265,23 @@ describe("error cases", () => {
     }
     const deck = read("components/spotlight/spotlight-deck.tsx");
     // close() updates the UI first; the write is fire-and-forget after it.
-    assert.match(deck, /setOpen\(false\);\s*postDeckEvent\(\{ event: "closed"/);
+    assert.match(deck, /setOpen\(false\);\s*(\/\/[^\n]*\n\s*)*if \(mode === "auto"\) postDeckEvent\(\{ event: "closed"/);
     assert.match(deck, /\} catch \{\s*return null;\s*\}/);
     assert.match(deck, /if \(!flag \|\| flag\.shown\) return;/);
+  });
+
+  test("[AC:a4ae71e6:ac_6] error case: a failing card query means no ✨ button and a normal What's New", () => {
+    const loader = read("components/spotlight/spotlight-loader.tsx");
+    assert.match(loader, /const data = await loadSpotlightOrNone\(\(\) => getSpotlight\(user\)\);\s*\/\/[^\n]*\n\s*if \(!hasSpotlight\(data\)\) return null;/);
+    assert.match(read("app/(member)/whats-new/page.tsx"), /<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
+  });
+
+  test("[AC:a4ae71e6:ac_7] error case: a failed card-view write from an on-demand deck can't block opening or closing it", () => {
+    const deck = read("components/spotlight/spotlight-deck.tsx");
+    // The view is recorded fire-and-forget after the deck is already open; close() touches no network for manual decks.
+    assert.match(deck, /setViewedKeys\(new Set\(viewed\.current\)\);\s*postCardAction\(card\.key, isRepeatingKind\(card\.kind\) \? "shown" : "seen"\);/);
+    assert.match(deck, /function openDeck\([^)]*\) \{[^}]*setOpen\(true\);\s*\}/);
+    assert.doesNotMatch(deck, /await postCardAction|postCardAction\([^)]*\)\.then/);
   });
 
   test("[INV:engagement-state-own-row] [AC:6a458de9:ac_11] error case: the pacing route answers 401 without a session and 400 on a bad body, before writing anything", () => {

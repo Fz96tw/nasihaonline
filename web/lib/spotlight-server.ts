@@ -467,8 +467,10 @@ export async function getSpotlightCandidates(user: UserModel): Promise<{
  */
 export async function getSpotlight(user: UserModel): Promise<SpotlightData> {
   const { candidates, states, careerStage } = await getSpotlightCandidates(user);
+  const now = new Date();
   return {
-    cards: selectDeck(candidates, states, new Date()),
+    cards: selectDeck(candidates, states, now),
+    manualCards: selectDeck(candidates, states, now, { includeSeen: true }),
     lastShownAt: user.spotlightShownAt?.toISOString() ?? null,
     ignoredStreak: user.spotlightIgnoredStreak,
     careerStage,

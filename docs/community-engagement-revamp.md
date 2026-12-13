@@ -40,10 +40,11 @@ The work comes in two phases:
 - **At most once per local calendar day**, on any device: the server stamps `User.spotlightShownAt` when a deck appears. At most one per visit (a `sessionStorage` flag).
 - **Backoff:** a deck closed without any tap increments `User.spotlightIgnoredStreak`; a tap resets it. At 3 the gap becomes 2 days, at 6 it becomes 4.
 - **No cards, no deck.** A card with nothing to list is never built.
+- **On demand** (added 2026-12-12): a ✨ icon button at the end of the filter row (where the Your Nasiha button used to be) opens the deck whenever the member likes. It is shown on any type filter but not in search results, and only when there's a card. It pulses gently (`motion-safe` only) while the automatic deck still holds a card not viewed this visit. The on-demand deck includes already-seen discovery cards (`selectDeck(..., { includeSeen: true })`); onboarding cards still follow their schedule. Opening it never posts to `/api/me/spotlight`, so it never stamps the day or touches the streak. Cards viewed this way are dropped from a later automatic deck in the same visit.
 
 ### 3.2 Look and controls
 
-- Centered over a dimmed, blurred feed; springs in from below; under reduced motion it fades only.
+- Centered over a lightly dimmed, blurred feed; the card itself is translucent (frosted glass), so the feed shows through; springs in from below; under reduced motion it fades only.
 - One card at a time: a segmented progress bar, an icon and eyebrow per card type, a title, up to 3 items (avatar or icon, name or thread title, a one-line reason) and a "See all" link. The next card peeks out behind.
 - Swipe left or right on touch screens, arrow keys, or the chevrons move between cards; going past the last card closes the deck. Swipe down, ×, a click on the scrim or Esc closes it.
 - Built on the Radix dialog (focus trap, focus returns on close). It carries `data-no-swipe`, so it never moves the What's New panes, and mouse drags never move cards.
@@ -115,7 +116,7 @@ A new member sees welcome → intro before the launch card. Tapping a card's but
 
 ### 3.6 Measuring it
 
-Umami events (`lib/analytics.ts`), never with ids or names: `spotlight-deck-shown` (trigger: rows or dwell, card count), `spotlight-deck-closed` (method, engaged, cards viewed), `spotlight-card-viewed` / `-card-clicked` / `-card-opted-out` (card type, career stage), `spotlight-need-help`, `spotlight-can-help` (source: + menu or launch card).
+Umami events (`lib/analytics.ts`), never with ids or names: `spotlight-deck-shown` (trigger: scroll, dwell or manual, card count), `spotlight-deck-closed` (method, engaged, cards viewed; trigger: manual for the ✨ button), `spotlight-card-viewed` / `-card-clicked` / `-card-opted-out` (card type, career stage), `spotlight-need-help`, `spotlight-can-help` (source: + menu or launch card).
 
 Success indicators for the first 60 days:
 - **Engaged rate**: the share of decks with at least one tap. Below about 15–20%, the cards aren't earning the interruption; cut a card type before loosening anything.
