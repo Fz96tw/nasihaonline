@@ -247,6 +247,12 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(read("lib/analytics.ts"), /\| "introduced";/);
   });
 
+  test("[AC:1c41e509:ac_5] members already in touch get Open conversation (their thread) instead of Introduce yourself", () => {
+    assert.match(talk, /\{current\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{current\.conversationHref\} onClick=\{onEngage\}>/);
+    assert.match(talk, /Open conversation/);
+    assert.match(read("lib/spotlight-server.ts"), /conversationHref: `\/inbox\?item=\$\{match\.threadId\}`/);
+  });
+
   test("[AC:1c41e509:ac_8] error case: over 10 introductions an hour get 429, and the card says to try again later", () => {
     assert.match(route, /rateLimit\(`spotlight-introduce:\$\{user\.id\}`, \{ limit: MAX_INTRODUCTIONS_PER_HOUR, windowSeconds: 3600 \}\)/);
     assert.match(route, /\{ status: 429 \}/);

@@ -4,7 +4,7 @@ import { useEffect, useState, type ReactNode } from "react";
 import Link from "next/link";
 import * as DialogPrimitive from "@radix-ui/react-dialog";
 import { AnimatePresence, motion, useReducedMotion, type Variants } from "framer-motion";
-import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, Sparkles } from "lucide-react";
+import { Check, ChevronRight, HandHeart, HandHelping, Hand, Loader2, MapPin, MessageCircle, Sparkles } from "lucide-react";
 import type { IntroduceResult } from "@/components/spotlight/card-actions";
 import { primaryHelpMode, type HelpMode } from "@/lib/help-choices";
 import { STAGGER_MS, TYPING_MS, isRepeatingKind, type SpotlightCard, type SpotlightPerson } from "@/lib/spotlight";
@@ -235,7 +235,13 @@ export function SpotlightConversation({
           <motion.div variants={lineVariants} className="mt-2 flex flex-wrap justify-end gap-2" role="group" aria-label="Replies">
             {current ? (
               <>
-                {intro === "sent" ? (
+                {current.conversationHref ? (
+                  // Already in touch: open the existing thread instead of introducing again.
+                  <ReplyChip primary href={current.conversationHref} onClick={onEngage}>
+                    <MessageCircle className="h-4 w-4" aria-hidden="true" />
+                    Open conversation
+                  </ReplyChip>
+                ) : intro === "sent" ? (
                   <span data-intro-sent className="inline-flex items-center gap-1.5 rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-medium text-primary">
                     <Check className="h-4 w-4" aria-hidden="true" />
                     Sent! They&apos;ll find it in their Inbox

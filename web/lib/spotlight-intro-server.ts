@@ -4,7 +4,7 @@ import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { DIRECTORY_TIERS } from "@/lib/members";
 import { sendMessage } from "@/lib/inbox-server";
 import { introductionMessage } from "@/lib/spotlight";
-import { inboxCounterpartIds } from "@/lib/spotlight-server";
+import { inboxThreadsByMember } from "@/lib/spotlight-server";
 import type { Tier } from "@/lib/generated/prisma/enums";
 
 // The Spotlight's one-tap "Introduce yourself" (PRD §4.19, 1.12): sends a
@@ -55,7 +55,7 @@ export async function introduceMember(
   if (shared.length === 0) throw notFound();
 
   // Never twice to the same person, and never to someone already in touch.
-  if ((await inboxCounterpartIds(sender.id)).has(recipientId)) {
+  if ((await inboxThreadsByMember(sender.id)).has(recipientId)) {
     throw new IntroduceError(409, "You're already in touch with this member.");
   }
 

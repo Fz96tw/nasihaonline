@@ -251,20 +251,28 @@ type DirectoryMatch = {
   sharedExpertise: string[];
   shared: string[];
   openTo: string[];
+  /** The viewer's latest Inbox thread with this member, if they're already in touch. */
+  threadId: string | null;
 };
 
 /**
- * Members the viewer already has an Inbox conversation with, either way.
- * People cards skip them: an introduction would be redundant, and a second
- * one to the same member is refused (§4.19).
+ * Members the viewer already has an Inbox conversation with, either way,
+ * mapped to their most recent thread's id. People cards still show them,
+ * with "Open conversation" in place of "Introduce yourself", and a second
+ * introduction to them is refused (§4.19).
  */
-export async function inboxCounterpartIds(userId: string): Promise<Set<string>> {
+export async function inboxThreadsByMember(userId: string): Promise<Map<string, string>> {
   const rows = await db.inboxMessage.findMany({
     where: { OR: [{ senderId: userId }, { recipientId: userId }] },
-    select: { senderId: true, recipientId: true },
-    distinct: ["senderId", "recipientId"],
+    select: { id: true, parentId: true, senderId: true, recipientId: true },
+    orderBy: { createdAt: "desc" },
   });
-  return new Set(rows.map((row) => (row.senderId === userId ? row.recipientId : row.senderId)));
+  const threads = new Map<string, string>();
+  for (const row of rows) {
+    const other = row.senderId === userId ? row.recipientId : row.senderId;
+    if (!threads.has(other)) threads.set(other, row.parentId ?? row.id);
+  }
+  return threads;
 }
 
 /**
@@ -275,7 +283,7 @@ export async function inboxCounterpartIds(userId: string): Promise<Set<string>> 
 async function directoryMatches(userId: string, profile: MemberProfile, createdSince?: Date): Promise<DirectoryMatch[]> {
   const skillIds = profile.skills.map(({ skill }) => skill.id);
   if (profile.interestAreas.length === 0 && skillIds.length === 0) return [];
-  const alreadyInTouch = await inboxCounterpartIds(userId);
+  const threads = await inboxThreadsByMember(userId);
   const rows = await db.profile.findMany({
     where: {
       userId: { not: userId },
@@ -300,7 +308,6 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
   const myAreas = new Set<InterestArea>(profile.interestAreas);
   const mySkills = new Set(skillIds);
   return rows
-    .filter((row) => !alreadyInTouch.has(row.userId))
     .map((row) => {
       const sharedInterests = row.interestAreas.filter((area) => myAreas.has(area)).map((area) => INTEREST_AREA_LABELS[area]);
       const sharedExpertise = row.skills.filter(({ skillId }) => mySkills.has(skillId)).map(({ skill }) => skill.name);
@@ -313,6 +320,7 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
         sharedInterests,
         sharedExpertise,
         shared: [...sharedInterests, ...sharedExpertise],
+        threadId: threads.get(row.userId) ?? null,
       };
     });
 }
@@ -327,6 +335,11 @@ function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
   };
 }
 
+/** Members the viewer hasn't talked to yet come first; ones already in an Inbox conversation after them. */
+function inTouchLast(a: DirectoryMatch, b: DirectoryMatch): number {
+  return Number(a.threadId !== null) - Number(b.threadId !== null);
+}
+
 function person(match: DirectoryMatch, note?: string): SpotlightPerson {
   return {
     id: match.userId,
@@ -335,6 +348,7 @@ function person(match: DirectoryMatch, note?: string): SpotlightPerson {
     sharedInterests: match.sharedInterests,
     sharedExpertise: match.sharedExpertise,
     ...(note ? { note } : {}),
+    ...(match.threadId ? { conversationHref: `/inbox?item=${match.threadId}` } : {}),
   };
 }
 
@@ -342,7 +356,7 @@ function person(match: DirectoryMatch, note?: string): SpotlightPerson {
 async function newMembersCard(userId: string, profile: MemberProfile): Promise<SpotlightCard | null> {
   const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
   if (matches.length === 0) return null;
-  matches.sort((a, b) => b.createdAt.getTime() - a.createdAt.getTime());
+  matches.sort((a, b) => inTouchLast(a, b) || b.createdAt.getTime() - a.createdAt.getTime());
   const shown = matches.slice(0, CARD_MAX_PEOPLE);
   return {
     key: `new-members:${shown[0].userId}`,
@@ -375,7 +389,7 @@ async function peopleCard(
   const matches = (await directoryMatches(userId, profile)).filter((match) => !exclude.has(match.userId));
   if (matches.length === 0) return null;
   const score = (match: DirectoryMatch) => match.shared.length * 2 + (match.openTo.includes(preferredOpenTo) ? 1 : 0);
-  matches.sort((a, b) => score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
+  matches.sort((a, b) => inTouchLast(a, b) || score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
   const shown = matches.slice(0, CARD_MAX_PEOPLE);
   const noteFor = (match: DirectoryMatch) =>
     match.openTo.includes(preferredOpenTo) ? (isExpert ? "Looking for guidance" : "Open to mentoring") : undefined;

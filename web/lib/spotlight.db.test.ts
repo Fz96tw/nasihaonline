@@ -362,22 +362,33 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.ok(await db.notification.findFirst({ where: { recipientId: recipient.id, type: "inbox_message" } }));
   });
 
-  it("[AC:1c41e509:ac_5] never introduces the same pair twice, and people cards skip members already in an Inbox conversation", async () => {
+  it("[AC:1c41e509:ac_5] never introduces the same pair twice; members already in an Inbox conversation stay on people cards, after the others, with a link to that conversation", async () => {
     const old = { createdAt: new Date(Date.now() - 60 * DAY) };
     const viewer = await member("t12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["nature_wildlife"] }, { skill: true });
     const first = await member("t12-first", old, { interestAreas: ["nature_wildlife"] }, { skill: true });
     const other = await member("t12-other", old, { interestAreas: ["nature_wildlife"] }, { skill: true });
-    const before = (await cardOf(viewer, "people"))?.people?.map((p) => p.id) ?? [];
-    assert.ok(before.includes(first.id) && before.includes(other.id), before.join(", "));
+    const before = (await cardOf(viewer, "people"))?.people ?? [];
+    assert.ok(before.some((p) => p.id === first.id) && before.some((p) => p.id === other.id), before.map((p) => p.id).join(", "));
+    assert.ok(before.every((p) => !p.conversationHref), "nobody is in touch yet");
 
     await intro.introduceMember(await fresh(viewer), first.id);
     await assert.rejects(intro.introduceMember(await fresh(viewer), first.id), (error: { status?: number }) => error.status === 409);
     assert.equal(await db.inboxMessage.count({ where: { senderId: viewer.id, recipientId: first.id } }), 1);
 
     // A conversation the other member started counts too.
-    await db.inboxMessage.create({ data: { senderId: other.id, recipientId: viewer.id, subject: null, body: "hey", parentId: null } });
-    const after = (await cardOf(viewer, "people"))?.people?.map((p) => p.id) ?? [];
-    assert.ok(!after.includes(first.id) && !after.includes(other.id), after.join(", "));
+    const started = await db.inboxMessage.create({ data: { senderId: other.id, recipientId: viewer.id, subject: null, body: "hey", parentId: null } });
+    const reply = await db.inboxMessage.create({ data: { senderId: viewer.id, recipientId: other.id, subject: null, body: "hi!", parentId: started.id } });
+    const after = (await cardOf(viewer, "people"))?.people ?? [];
+    const firstEntry = after.find((p) => p.id === first.id);
+    const otherEntry = after.find((p) => p.id === other.id);
+    const introThread = await db.inboxMessage.findFirstOrThrow({ where: { senderId: viewer.id, recipientId: first.id } });
+    assert.equal(firstEntry?.conversationHref, `/inbox?item=${introThread.id}`);
+    // A reply links to its thread's root, not the reply itself.
+    assert.equal(otherEntry?.conversationHref, `/inbox?item=${started.id}`);
+    assert.notEqual(reply.parentId, null);
+    // Members not yet in touch come first; the ones already in touch after them.
+    const firstInTouch = after.findIndex((p) => p.conversationHref);
+    assert.ok(firstInTouch >= 0 && after.slice(firstInTouch).every((p) => p.conversationHref), after.map((p) => `${p.id}:${!!p.conversationHref}`).join(", "));
     await assert.rejects(intro.introduceMember(await fresh(viewer), other.id), (error: { status?: number }) => error.status === 409);
   });
 

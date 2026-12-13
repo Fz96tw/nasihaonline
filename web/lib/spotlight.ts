@@ -51,6 +51,12 @@ export type SpotlightPerson = {
   sharedExpertise: string[];
   /** e.g. "Open to mentoring". */
   note?: string;
+  /**
+   * Set when the viewer already has an Inbox conversation with this member:
+   * the card offers "Open conversation" (this link) instead of "Introduce
+   * yourself".
+   */
+  conversationHref?: string;
 };
 
 export type SpotlightCard = {
