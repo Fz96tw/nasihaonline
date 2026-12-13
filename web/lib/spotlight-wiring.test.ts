@@ -326,7 +326,7 @@ describe("conversational Spotlight (1.12)", () => {
     assert.match(deck, /const isPhone = useIsPhone\(\);\s*const corner = !isPhone;/);
     assert.match(deck, /modal=\{!corner\}/);
     assert.match(deck, /\{!corner && \(\s*<DialogPrimitive\.Overlay/);
-    assert.match(deck, /"pointer-events-none fixed right-4 z-50 w-\[24rem\] max-w-\[calc\(100vw-2rem\)\]"/);
+    assert.match(deck, /"pointer-events-none fixed right-4 z-50 w-\[28rem\] max-w-\[calc\(100vw-2rem\)\]"/);
     // The page stays usable: outside clicks and focus never close it, and an automatic popup doesn't take focus.
     assert.match(deck, /if \(corner\) return event\.preventDefault\(\);/);
     assert.match(deck, /onFocusOutside=\{\(event\) => \{\s*if \(corner\) event\.preventDefault\(\);/);

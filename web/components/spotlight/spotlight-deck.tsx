@@ -422,7 +422,7 @@ export function SpotlightDeck({
           <div
             className={
               corner
-                ? "pointer-events-none fixed right-4 z-50 w-[24rem] max-w-[calc(100vw-2rem)]"
+                ? "pointer-events-none fixed right-4 z-50 w-[28rem] max-w-[calc(100vw-2rem)]"
                 : "pointer-events-none fixed inset-x-0 bottom-0 z-50"
             }
             style={
