@@ -313,7 +313,7 @@ describe("conversational Spotlight (1.12)", () => {
 
   test("[INV:analytics-no-personal-data] [AC:1c41e509:ac_7] introductions are tracked with only the card type and career stage", () => {
     assert.match(deck, /trackSpotlight\("introduced", \{ cardType: cardKeyType\(card\.key\), careerStage \}\);/);
-    assert.match(read("lib/analytics.ts"), /\| "introduced"\s*\| "followed";/);
+    assert.match(read("lib/analytics.ts"), /\| "introduced"\s*\| "followed"/);
   });
 
   test("[AC:1c41e509:ac_5] members already in touch get See last message (their latest thread) instead of Send a hello", () => {
