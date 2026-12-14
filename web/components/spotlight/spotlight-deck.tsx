@@ -480,10 +480,12 @@ export function SpotlightDeck({
                   }}
                   style={{ touchAction: "none" }}
                   // Same look as the live-events sheet (components/sessions/live-events-drawer.tsx): frosted card, rounded top, soft upward shadow.
+                  // The corner popup has no scrim, so it dims what's behind it itself (brightness 0.6 =
+                  // the sheet's bg-black/40 scrim): otherwise, over the white feed it reads as solid white.
                   className={cn(
                     "relative overflow-hidden bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl",
                     corner
-                      ? "rounded-xl border shadow-lg"
+                      ? "rounded-xl border shadow-lg supports-[backdrop-filter]:backdrop-brightness-[0.6]"
                       : "rounded-t-2xl border border-b-0 shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)]",
                   )}
                   role="group"

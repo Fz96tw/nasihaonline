@@ -344,7 +344,7 @@ describe("conversational Spotlight (1.12)", () => {
     // Stacks above the event reminder card when it's showing.
     assert.match(deck, /setCornerBottom\(reminder \? 16 \+ reminder\.offsetHeight \+ 12 : 16\);/);
     assert.match(read("components/sessions/session-reminder.tsx"), /data-session-reminder/);
-    assert.match(deck, /"rounded-xl border shadow-lg"/);
+    assert.match(deck, /"rounded-xl border shadow-lg supports-\[backdrop-filter\]:backdrop-brightness-\[0\.6\]"/);
   });
 
   test("[AC:1c41e509:ac_8] error case: over 10 introductions an hour get 429, and the card says to try again later", () => {
