@@ -27,6 +27,12 @@ import {
   scrolledPastRows,
   selectDeck,
   spotlightAllowed,
+  RAIL_ANCHORS,
+  helloLabel,
+  railFromHash,
+  spotlightRails,
+  whatsNewInitialPane,
+  whatsNewPaneIds,
   type EngagementCardStateLite,
   type SpotlightCard,
   type SpotlightCardKind,
@@ -357,5 +363,77 @@ describe("Spotlight holds for a live event", () => {
     assert.equal(eventIsLive([evt], at("2026-12-12T19:00:00Z")), false, "over once it ends");
     const early = session("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z", true);
     assert.equal(eventIsLive([early], at("2026-12-12T17:50:00Z")), true, "host started it early");
+  });
+});
+
+describe("Spotlight tab (1.13)", () => {
+  const card = (kind: SpotlightCard["kind"], count: number, people = false): SpotlightCard => {
+    const items = Array.from({ length: count }, (_, i) => ({ id: `${kind}-${i}`, title: `T${i}`, href: `/x/${i}` }));
+    return {
+      key: `${kind}:1`,
+      kind,
+      eyebrow: kind,
+      title: kind,
+      items,
+      ...(people
+        ? {
+            people: items.map((item) => ({
+              id: item.id, name: item.title, avatarUrl: null, location: null,
+              sharedInterests: [], sharedExpertise: [], openTo: [], profileHref: item.href,
+            })),
+          }
+        : {}),
+    };
+  };
+
+  test("[AC:7689bd37:ac_1] every member gets All and Spotlight; Following only when they follow someone", () => {
+    assert.deepEqual(whatsNewPaneIds(true), ["all", "following", "spotlight"]);
+    assert.deepEqual(whatsNewPaneIds(false), ["all", "spotlight"]);
+  });
+
+  test("[AC:7689bd37:ac_2] one rail per discovery kind with items, in the order help, unanswered, people, new-members", () => {
+    const rails = spotlightRails([
+      card("new-members", 2, true),
+      card("onboarding", 0),
+      card("people", 3, true),
+      card("launch", 0),
+      card("unanswered", 1),
+      card("help", 4),
+    ]);
+    assert.deepEqual(rails.map((rail) => rail.kind), ["help", "unanswered", "people", "new-members"]);
+  });
+
+  test("[AC:7689bd37:ac_2] kinds with no items are left out, and onboarding/launch cards never become rails", () => {
+    const rails = spotlightRails([card("help", 0), card("unanswered", 2), card("people", 0, true), card("onboarding", 0), card("launch", 0)]);
+    assert.deepEqual(rails.map((rail) => rail.kind), ["unanswered"]);
+  });
+
+  test("[AC:7689bd37:ac_8] with nothing to show there are no rails (the pane shows its empty state instead)", () => {
+    assert.deepEqual(spotlightRails([]), []);
+    assert.deepEqual(spotlightRails([card("onboarding", 0), card("help", 0)]), []);
+  });
+
+  test("[AC:7689bd37:ac_6] ?view=spotlight opens the Spotlight pane; anything else opens All", () => {
+    assert.equal(whatsNewInitialPane("spotlight", false), "spotlight");
+    assert.equal(whatsNewInitialPane("spotlight", true), "spotlight");
+    assert.equal(whatsNewInitialPane("following", true), "following");
+    assert.equal(whatsNewInitialPane("following", false), "all", "no Following pane for members who follow nobody");
+    assert.equal(whatsNewInitialPane(undefined, true), "all");
+    assert.equal(whatsNewInitialPane("bogus", true), "all");
+  });
+
+  test("[AC:7689bd37:ac_6] #help, #unanswered, #people and #new-members name their rails", () => {
+    assert.equal(railFromHash("#help"), "help");
+    assert.equal(railFromHash("#unanswered"), "unanswered");
+    assert.equal(railFromHash("#people"), "people");
+    assert.equal(railFromHash("#new-members"), "new-members");
+    assert.equal(railFromHash("#onboarding"), null);
+    assert.equal(railFromHash(""), null);
+    assert.deepEqual(Object.values(RAIL_ANCHORS), ["help", "unanswered", "people", "new-members"]);
+  });
+
+  test("[AC:7689bd37:ac_4] the New here rail says Welcome them; Shared interests says Send a hello", () => {
+    assert.equal(helloLabel("new-members"), "Welcome them");
+    assert.equal(helloLabel("people"), "Send a hello");
   });
 });

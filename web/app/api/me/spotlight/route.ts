@@ -1,7 +1,32 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
-import { recordSpotlightDeckEvent } from "@/lib/spotlight-server";
+import { getSpotlightRails, recordSpotlightDeckEvent } from "@/lib/spotlight-server";
 import { spotlightDeckEventSchema } from "@/lib/validation/engagement-cards";
+
+export const dynamic = "force-dynamic";
+
+/**
+ * GET /api/me/spotlight — the Spotlight tab's rails (§4.19, 1.13) for the
+ * signed-in member only: the same discovery cards as the deck, built with the
+ * same visibility rules, just more items per card. Read-only: it never stamps
+ * the deck's pacing or any card state.
+ */
+export async function GET() {
+  let user;
+  try {
+    user = await requireUser();
+  } catch (error) {
+    if (error instanceof AuthError) return authErrorResponse(error);
+    throw error;
+  }
+
+  try {
+    return NextResponse.json(await getSpotlightRails(user));
+  } catch (error) {
+    console.error("[spotlight] loading rails failed", error);
+    return NextResponse.json({ error: "Couldn't load Spotlight" }, { status: 500 });
+  }
+}
 
 /**
  * POST /api/me/spotlight — paces the viewer's own Spotlight deck (§4.19):

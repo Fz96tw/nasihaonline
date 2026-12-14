@@ -57,7 +57,7 @@ export function ReplyChip({
  * All of a member's pills in one wrapping row: what they're open to (the viewer's match filled
  * and first, the rest outlined grey), then shared interests (filled) and expertise (outlined blue).
  */
-function MemberPills({ person }: { person: SpotlightPerson }) {
+export function MemberPills({ person }: { person: SpotlightPerson }) {
   const { openTo, sharedInterests, sharedExpertise } = person;
   if (openTo.length + sharedInterests.length + sharedExpertise.length === 0) return null;
   const pill = "rounded-full px-2.5 py-0.5 text-xs font-medium";

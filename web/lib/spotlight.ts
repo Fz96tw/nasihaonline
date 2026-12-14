@@ -32,12 +32,16 @@ export const DECK_MAX_CARDS = 4;
 export const CARD_MAX_ITEMS = 3;
 /** At most this many members to step through on one people card. */
 export const CARD_MAX_PEOPLE = 5;
+/** At most this many items or members on one Spotlight tab rail (1.13). */
+export const RAIL_MAX_ITEMS = 12;
 
 export type SpotlightItem = {
   id: string;
   title: string;
   subtitle?: string;
   href: string;
+  /** The item's own button on a Spotlight tab rail card, e.g. "Offer help", "Volunteer to review", "Reply". */
+  actionLabel?: string;
 };
 
 /**
@@ -385,4 +389,61 @@ export const MAX_INTRODUCTIONS_PER_HOUR = 10;
  */
 export function eventIsLive(sessions: readonly ReminderSession[], now: number): boolean {
   return sessions.some((session) => reminderStateOf(session, now) === "live");
+}
+
+// --- Spotlight tab (1.13) ---------------------------------------------------
+
+/** The Spotlight tab's rails, plus the viewer's career stage (for analytics only). */
+export type SpotlightRailsData = { rails: SpotlightCard[]; careerStage: string | null };
+
+/** The kinds that get a rail on the Spotlight tab, in rail order. */
+export const RAIL_KINDS: SpotlightCardKind[] = CONTENT_KIND_ORDER;
+
+/**
+ * Each rail's anchor on /whats-new?view=spotlight: #help, #unanswered,
+ * #people, #new-members scroll to that rail.
+ */
+export const RAIL_ANCHORS: Record<string, string> = {
+  help: "help",
+  unanswered: "unanswered",
+  people: "people",
+  "new-members": "new-members",
+};
+
+/**
+ * The rails to show: discovery cards only (never onboarding or launch), only
+ * those with at least one item or member, at most one per kind, in rail order.
+ */
+export function spotlightRails(cards: SpotlightCard[]): SpotlightCard[] {
+  return RAIL_KINDS.flatMap((kind) => {
+    const card = cards.find((candidate) => candidate.kind === kind);
+    if (!card) return [];
+    const count = card.people?.length ?? card.items.length;
+    return count > 0 ? [card] : [];
+  });
+}
+
+/** The rail kind a URL hash names (#help, #people…), or null. */
+export function railFromHash(hash: string | null | undefined): SpotlightCardKind | null {
+  const id = (hash ?? "").replace(/^#/, "");
+  const kind = RAIL_KINDS.find((candidate) => RAIL_ANCHORS[candidate] === id);
+  return kind ?? null;
+}
+
+/** What's New's panes: All, Following (only for members who follow someone), Spotlight. */
+export type WhatsNewPaneId = "all" | "following" | "spotlight";
+
+export function whatsNewPaneIds(followsSomeone: boolean): WhatsNewPaneId[] {
+  return followsSomeone ? ["all", "following", "spotlight"] : ["all", "spotlight"];
+}
+
+/** The pane What's New opens on: ?view=spotlight or ?view=following (when shown), else All. */
+export function whatsNewInitialPane(view: string | null | undefined, followsSomeone: boolean): WhatsNewPaneId {
+  const panes = whatsNewPaneIds(followsSomeone);
+  return panes.find((pane) => pane === view && pane !== "all") ?? "all";
+}
+
+/** The label on a people rail's hello button: New here says "Welcome them". */
+export function helloLabel(kind: SpotlightCardKind): string {
+  return kind === "new-members" ? "Welcome them" : "Send a hello";
 }

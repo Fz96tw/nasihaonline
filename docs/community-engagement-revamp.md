@@ -68,6 +68,18 @@ People cards (4, 5) only ever name Directory-listed, unsuspended members of a Di
 
 **Never in the Spotlight:** anything the bell or the This week strip already shows — meeting requests, hours to confirm, review volunteers, events starting soon, unread messages.
 
+### 3.3a The Spotlight tab (2026-12-14, objective 1.13)
+
+The deck's discovery cards also live in a pane of their own, so members can browse them whenever they like instead of waiting for the deck:
+
+- What's New's toggle is **All | Following | Spotlight** for every member outside search; members who follow nobody get **All | Spotlight**.
+- The pane is a stack of **rails**, one sideways-scrolling row per card kind with something to show: Can you help?, No replies yet, Shared interests, New here. Each holds up to 12 items or members (`RAIL_MAX_ITEMS`), built by the deck's own queries (`discoveryCards` in `lib/spotlight-server.ts`), so matching and visibility are identical.
+- Rows snap to each card; on phones each card is about 85% of the width so the next one peeks in; mouse and trackpad screens get ‹ › arrows; each row ends with a See all card. Rails carry `data-no-swipe`, so swiping a rail never switches panes.
+- Cards keep their actions: Offer help / Volunteer to review / Reply (open the thread or review), Send a hello (Welcome them on New here) or See last message, and Follow, in place.
+- `/whats-new?view=spotlight` opens the pane; `#help`, `#unanswered`, `#people`, `#new-members` scroll to a rail. Switching panes keeps `?view=` in the address bar.
+- Loaded from `GET /api/me/spotlight` on first opening the pane. Read-only: it never paces the deck. Opening the pane records its cards as seen and tracks `card-viewed` with `source: tab`. Empty: "Add more interests". Failed: "Try again", inside the pane only.
+- Next (separate objectives): retire the automatic deck and ✨ button (1.14), a new-items dot on the Spotlight pill (1.15), a Spotlight summary row in the All feed (1.16).
+
 ### 3.4 Need help / Can help
 
 - **Compose (+) menu:** **Get help** and **Offer help** entries open the Need help / Can help choices. They are the buttons' only permanent home.

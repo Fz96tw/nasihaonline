@@ -2,46 +2,85 @@
 
 import { useState, type ReactNode } from "react";
 import { FollowingFeed } from "@/components/feed/following-feed";
-import { PaneSlider } from "@/components/shared/pane-slider";
+import { PaneSlider, type Pane } from "@/components/shared/pane-slider";
+import { SpotlightPane } from "@/components/spotlight/spotlight-rails";
+import { whatsNewPaneIds, type WhatsNewPaneId } from "@/lib/spotlight";
+import { cn } from "@/lib/utils";
+
+const PANE_LABELS: Record<WhatsNewPaneId, string> = { all: "All", following: "Following", spotlight: "Spotlight" };
+
+/** Slightly tighter pills on phones, so All | Following | Spotlight fit beside the title. */
+const tabClassName = (selected: boolean) =>
+  cn(
+    "rounded-full px-2.5 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm",
+    selected ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
+  );
 
 /**
- * What's New as two sliding panes — the full feed ("All") and "Following"
- * (only members the viewer follows). The slide/tabs/swipe behavior lives in
- * the shared PaneSlider. Only rendered for members who follow at least one
- * person, outside search.
+ * Keeps ?view= in the address bar in step with the pane (All has none), so a
+ * reload or Back from a card's link lands on the same pane. The hash only
+ * means something on the Spotlight pane, so switching away drops it.
+ */
+function syncViewParam(id: WhatsNewPaneId) {
+  try {
+    const url = new URL(window.location.href);
+    if (id === "all") url.searchParams.delete("view");
+    else url.searchParams.set("view", id);
+    if (id !== "spotlight") url.hash = "";
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    // Only a convenience: the pane still switches.
+  }
+}
+
+/**
+ * What's New as sliding panes: the full feed (All), Following (only members
+ * the viewer follows; only for members who follow someone) and Spotlight (the
+ * discovery rails, §4.19 / 1.13). The slide/tabs/swipe behavior lives in the
+ * shared PaneSlider. Rendered for every member outside search.
  */
 export function WhatsNewPanes({
   header,
   allPaneControls,
   allPane,
   currentUserId,
+  showFollowing,
+  initialPane,
 }: {
-  /** The title — the tabs sit to its right. */
+  /** The title — the tabs sit to its right (or wrap under it on narrow phones). */
   header: ReactNode;
-  /** Controls under the title that only apply to the All pane (the "Show only my communities" checkbox) — hidden on Following. */
+  /** Controls under the title that only apply to the All pane (the "Show only my communities" checkbox) — hidden elsewhere. */
   allPaneControls?: ReactNode;
   /** The ordinary feed: type pills + list. Server-rendered by the page. */
   allPane: ReactNode;
   currentUserId: string;
+  /** Whether the member follows anyone; the Following pane only exists if so. */
+  showFollowing: boolean;
+  /** From ?view= (see whatsNewInitialPane). */
+  initialPane: WhatsNewPaneId;
 }) {
-  const [active, setActive] = useState("all");
+  const [active, setActive] = useState<string>(initialPane);
+
+  const content: Record<WhatsNewPaneId, ReactNode> = {
+    all: allPane,
+    following: <FollowingFeed active={active === "following"} currentUserId={currentUserId} />,
+    spotlight: <SpotlightPane active={active === "spotlight"} />,
+  };
+  const panes: Pane[] = whatsNewPaneIds(showFollowing).map((id) => ({ id, label: PANE_LABELS[id], content: content[id] }));
 
   return (
     <PaneSlider
       idPrefix="whats-new"
       tabsLabel="What's New view"
       value={active}
-      onValueChange={setActive}
-      panes={[
-        { id: "all", label: "All", content: allPane },
-        {
-          id: "following",
-          label: "Following",
-          content: <FollowingFeed active={active === "following"} currentUserId={currentUserId} />,
-        },
-      ]}
+      onValueChange={(id) => {
+        setActive(id);
+        syncViewParam(id as WhatsNewPaneId);
+      }}
+      panes={panes}
+      tabClassName={tabClassName}
       renderTabs={({ tabs, active: current }) => (
-        <div className="flex items-start justify-between gap-4">
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
           <div className="flex min-w-0 flex-col gap-1.5">
             {header}
             {current === "all" && allPaneControls}

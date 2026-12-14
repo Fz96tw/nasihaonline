@@ -16,7 +16,7 @@ import {
   type FeedFilter,
 } from "@/lib/feed";
 import { SpotlightLoader } from "@/components/spotlight/spotlight-loader";
-import { spotlightAllowed } from "@/lib/spotlight";
+import { spotlightAllowed, whatsNewInitialPane } from "@/lib/spotlight";
 import { FeedList } from "@/components/feed/feed-list";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
@@ -48,7 +48,7 @@ const WEEK_STRIP_DISMISSED_COOKIE = "whats_new_week_strip_dismissed";
 export default async function WhatsNewPage({
   searchParams,
 }: {
-  searchParams: { type?: string; q?: string; myCommunities?: string };
+  searchParams: { type?: string; q?: string; myCommunities?: string; view?: string };
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
@@ -72,9 +72,11 @@ export default async function WhatsNewPage({
     getAllCommunities(),
     getFollowingFeedAuthorIds(user.id),
   ]);
-  // The All | Following panes only exist for members who follow someone, and
-  // never during a search (search results are one merged list).
-  const showPanes = followedIds.length > 0 && !q;
+  // The All | Following | Spotlight panes show for every member, but never
+  // during a search (search results are one merged list). Following only
+  // exists for members who follow someone (§4.19, 1.13).
+  const showPanes = !q;
+  const followsSomeone = followedIds.length > 0;
   const communityIds = getMemberCommunityIdsForFiltering(profile, myCommunities);
   // Same rationale as CommunityFilterPills(Nav): once the member already
   // belongs to every community, "Show only my communities" is a no-op, so
@@ -242,6 +244,8 @@ export default async function WhatsNewPage({
           allPaneControls={communitiesControl}
           allPane={allPane}
           currentUserId={user.id}
+          showFollowing={followsSomeone}
+          initialPane={whatsNewInitialPane(searchParams.view, followsSomeone)}
         />
       ) : (
         <>

@@ -544,3 +544,86 @@ describe("error cases", () => {
     before(page, "getForumCategories(", "pickDefaultForum(forums, searchParams.forum)");
   });
 });
+
+describe("Spotlight tab (1.13)", () => {
+  const page = read("app/(member)/whats-new/page.tsx");
+  const panes = read("components/feed/whats-new-panes.tsx");
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+  const route = read("app/api/me/spotlight/route.ts");
+  const server = read("lib/spotlight-server.ts");
+
+  test("[AC:7689bd37:ac_1] the panes show for every member outside search, with Following only for members who follow someone", () => {
+    assert.match(page, /const showPanes = !q;/);
+    assert.match(page, /showFollowing=\{followsSomeone\}/);
+    assert.match(panes, /whatsNewPaneIds\(showFollowing\)/);
+    assert.match(panes, /spotlight: <SpotlightPane active=\{active === "spotlight"\} \/>/);
+    assert.match(panes, /spotlight: "Spotlight"/);
+  });
+
+  test("[AC:7689bd37:ac_3] each rail is a snapping sideways row of ~85%-wide cards, with hover-screen arrows and a See all card", () => {
+    assert.match(rails, /overflow-x-auto/);
+    assert.match(rails, /snap-x snap-mandatory/);
+    assert.match(rails, /const RAIL_CARD = "w-\[85%\] max-w-\[20rem\] flex-shrink-0 snap-start";/);
+    // Arrows only on hover-capable (mouse/trackpad) screens; touch screens swipe (see the touch-hover note in MEMORY).
+    assert.match(rails, /hidden h-8 w-8[^"]*\[@media\(hover:hover\)\]:inline-flex/);
+    assert.match(rails, /aria-label=\{`Previous in \$\{card\.eyebrow\}`\}/);
+    assert.match(rails, /aria-label=\{`Next in \$\{card\.eyebrow\}`\}/);
+    assert.match(rails, /data-rail-see-all\s+href=\{card\.seeAll\.href\}/);
+    // Every rail kind has a See all link: help and unanswered already did, the people rails go to the Directory.
+    assert.equal((server.match(/seeAll: directorySeeAll\(profile\)/g) ?? []).length, 2);
+    assert.match(server, /seeAll: \{ label: "See all help requests", href: "\/whats-new\?type=help" \}/);
+    assert.match(server, /seeAll: \{ label: "Browse forums", href: "\/forums" \}/);
+  });
+
+  test("[AC:7689bd37:ac_4] rail cards keep their actions: Offer help, Volunteer to review, Reply, Send a hello / Welcome them or See last message, Follow", () => {
+    assert.match(server, /actionLabel: "Volunteer to review"/);
+    assert.match(server, /actionLabel: "Offer help"/);
+    assert.match(server, /actionLabel: "Reply"/);
+    assert.match(rails, /\{item\.actionLabel \?\? "Open"\}/);
+    assert.match(rails, /\{helloLabel\(kind\)\}/);
+    assert.match(rails, /See last message/);
+    assert.match(rails, /<FollowMemberButton /);
+    // Send a hello posts in place (no navigation) and records the same outcome as the deck.
+    assert.match(rails, /const result = await postIntroduction\(target\.id\);/);
+    assert.match(rails, /if \(result === "sent"\) \{\s*postCardAction\(card\.key, "acted"\);/);
+  });
+
+  test("[AC:7689bd37:ac_5] a swipe that starts on a rail scrolls the rail, never the What's New panes", () => {
+    assert.match(rails, /data-no-swipe\s+data-rail-track/);
+    assert.match(read("components/shared/pane-slider.tsx"), /if \(\(event\.target as Element\)\.closest\("\[data-no-swipe\]"\)\) return;/);
+  });
+
+  test("[AC:7689bd37:ac_6] ?view= picks the first pane and stays in the address bar; the hash scrolls to its rail once loaded", () => {
+    assert.match(page, /initialPane=\{whatsNewInitialPane\(searchParams\.view, followsSomeone\)\}/);
+    assert.match(panes, /useState<string>\(initialPane\)/);
+    assert.match(panes, /url\.searchParams\.set\("view", id\)/);
+    assert.match(rails, /const kind = railFromHash\(window\.location\.hash\);/);
+    assert.match(rails, /document\.getElementById\(RAIL_ANCHORS\[kind\]\)\?\.scrollIntoView/);
+    assert.match(rails, /<section id=\{anchor\}/);
+  });
+
+  test("[INV:server-side-auth] [INV:spotlight-manual-never-paced] [AC:7689bd37:ac_7] the rails come from the signed-in member's own session through the deck's builders, and never pace the deck", () => {
+    const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
+    assert.match(get, /user = await requireUser\(\);/);
+    assert.match(get, /getSpotlightRails\(user\)/);
+    assert.doesNotMatch(get, /recordSpotlightDeckEvent|recordEngagementCardAction|searchParams|userId/);
+    // Same builders as the deck, only bigger limits.
+    assert.match(server, /discoveryCards\(user, profile, \{ items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS \}\)/);
+    assert.match(server, /discoveryCards\(user, profile, \{ items: CARD_MAX_ITEMS, people: CARD_MAX_PEOPLE \}\)/);
+    assert.doesNotMatch(rails, /postDeckEvent|\/api\/me\/spotlight", \{ method: "POST"/);
+  });
+
+  test("[AC:7689bd37:ac_8] error case: with no rails the pane shows an empty state linking to adding interests", () => {
+    assert.match(rails, /if \(rails\.length === 0\) \{[\s\S]*data-spotlight-empty[\s\S]*href="\/profile#interest-areas"/);
+  });
+
+  test("[AC:7689bd37:ac_9] error case: a failed load shows an error with Try again inside the Spotlight pane only", () => {
+    assert.match(rails, /if \(!response\.ok\) throw new Error/);
+    assert.match(rails, /\.catch\(\(\) => setStatus\("error"\)\)/);
+    assert.match(rails, /data-spotlight-error role="alert"[\s\S]*onClick=\{load\}[\s\S]*Try again/);
+    // Loaded by the pane itself on first activation, so the All and Following panes never wait on or break with it.
+    assert.match(rails, /if \(active && status === "idle"\) load\(\);/);
+    assert.doesNotMatch(page, /getSpotlightRails/);
+    assert.match(route, /status: 500/);
+  });
+});

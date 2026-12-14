@@ -13,15 +13,18 @@ import {
   CARD_MAX_ITEMS,
   CARD_MAX_PEOPLE,
   LAUNCH_CARD_KEY,
+  RAIL_MAX_ITEMS,
   LAUNCH_WINDOW_DAYS,
   nextIgnoredStreak,
   selectDeck,
+  spotlightRails,
   type EngagementCardAction,
   type EngagementCardStateLite,
   type SpotlightCard,
   type SpotlightData,
   type SpotlightItem,
   type SpotlightPerson,
+  type SpotlightRailsData,
 } from "@/lib/spotlight";
 
 // Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
@@ -84,7 +87,7 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
  * which are matched first) match the member's interests, expertise or skills. Never the member's own, never one they already replied
  * to, offered on or were invited to.
  */
-async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightCard | null> {
+async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
   if (terms.size === 0) return null;
   const userId = user.id;
   const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
@@ -153,6 +156,7 @@ async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightC
       title: item.title,
       subtitle: `${displayName(item.submitter.name)} wants reviewers · ${fields[0]}`,
       href: `/review-feedback/${item.id}`,
+      actionLabel: "Volunteer to review",
       at: item.lastActivityAt.getTime(),
     });
   }
@@ -170,12 +174,15 @@ async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightC
       title: thread.title,
       subtitle: `${displayName(thread.author.name)} is asking for help · ${fields[0]}`,
       href: `/forums/${thread.forum.slug}/${thread.id}`,
+      actionLabel: "Offer help",
       at: thread.createdAt.getTime(),
     });
   }
   if (items.length === 0) return null;
   items.sort((a, b) => b.at - a.at);
-  const shown: SpotlightItem[] = items.slice(0, CARD_MAX_ITEMS).map((item) => ({ id: item.id, title: item.title, subtitle: item.subtitle, href: item.href }));
+  const shown: SpotlightItem[] = items
+    .slice(0, limit)
+    .map((item) => ({ id: item.id, title: item.title, subtitle: item.subtitle, href: item.href, actionLabel: item.actionLabel }));
   return {
     // The newest item keys the card: a new request makes a new card.
     key: `help:${shown[0].id}`,
@@ -197,7 +204,7 @@ async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightC
  * those), never removed, invite-only or group-message threads, never one in a
  * community forum the member can't open, never the member's own.
  */
-async function unansweredCard(user: UserModel, terms: Set<string>): Promise<SpotlightCard | null> {
+async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
   if (terms.size === 0) return null;
   const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
   const [threads, member] = await Promise.all([
@@ -245,10 +252,11 @@ async function unansweredCard(user: UserModel, terms: Set<string>): Promise<Spot
       title: thread.title,
       subtitle: `${displayName(thread.author.name)} in ${thread.forum.name} · ${fields[0]}`,
       href: `/forums/${thread.forum.slug}/${thread.id}`,
+      actionLabel: "Reply",
     });
   }
   if (items.length === 0) return null;
-  const shown = items.slice(0, CARD_MAX_ITEMS);
+  const shown = items.slice(0, limit);
   return {
     key: `unanswered:${shown[0].id}`,
     kind: "unanswered",
@@ -349,6 +357,12 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
     });
 }
 
+/** "See all" for the people rails: the Directory, filtered to the member's interest areas when they have any. */
+function directorySeeAll(profile: MemberProfile): { label: string; href: string } {
+  const interest = profile.interestAreas.length > 0 ? `?interest=${encodeURIComponent(profile.interestAreas.join(","))}` : "";
+  return { label: "See all in the Directory", href: `/members${interest}` };
+}
+
 function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
   const shared = match.shared.slice(0, 2).join(", ");
   return {
@@ -396,12 +410,12 @@ function preferredOpenToOf(profile: MemberProfile): string {
 }
 
 /** New members in your field: joined in the last 14 days and sharing an interest or skill. */
-async function newMembersCard(userId: string, profile: MemberProfile): Promise<SpotlightCard | null> {
+async function newMembersCard(userId: string, profile: MemberProfile, limit = CARD_MAX_PEOPLE): Promise<SpotlightCard | null> {
   const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
   if (matches.length === 0) return null;
   // Most in common first (2026-12-12), then newest; members already in touch after the rest.
   matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || b.createdAt.getTime() - a.createdAt.getTime());
-  const shown = matches.slice(0, CARD_MAX_PEOPLE);
+  const shown = matches.slice(0, limit);
   return {
     key: `new-members:${shown[0].userId}`,
     kind: "new-members",
@@ -413,6 +427,7 @@ async function newMembersCard(userId: string, profile: MemberProfile): Promise<S
     body: "A quick hello makes a big difference in someone's first week.",
     items: shown.map((match) => personItem(match)),
     people: shown.map((match) => person(match, preferredOpenToOf(profile))),
+    seeAll: directorySeeAll(profile),
   };
 }
 
@@ -427,6 +442,7 @@ async function peopleCard(
   profile: MemberProfile,
   exclude: Set<string>,
   week: string,
+  limit = CARD_MAX_PEOPLE,
 ): Promise<SpotlightCard | null> {
   const isExpert = profile.careerStage === "expert";
   const preferredOpenTo = preferredOpenToOf(profile);
@@ -435,7 +451,7 @@ async function peopleCard(
   const score = (match: DirectoryMatch) => match.shared.length * 2 + (match.openTo.includes(preferredOpenTo) ? 1 : 0);
   // Most in common first (2026-12-12); the mentoring match only breaks ties.
   matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || score(b) - score(a) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
-  const shown = matches.slice(0, CARD_MAX_PEOPLE);
+  const shown = matches.slice(0, limit);
   const noteFor = (match: DirectoryMatch) =>
     match.openTo.includes(preferredOpenTo) ? (isExpert ? "Looking for guidance" : "Open to mentoring") : undefined;
   return {
@@ -445,6 +461,7 @@ async function peopleCard(
     title: "I found some members who share your interests. Send them a quick hello.",
     items: shown.map((match) => personItem(match, noteFor(match))),
     people: shown.map((match) => person(match, preferredOpenTo)),
+    seeAll: directorySeeAll(profile),
   };
 }
 
@@ -511,6 +528,46 @@ function onboardingCards(input: {
 }
 
 /**
+ * The discovery cards (help, unanswered, people, new-members) that apply to
+ * this member, each holding at most `limits` items or people. The deck and the
+ * Spotlight tab's rails both come from here, so they follow the same
+ * matching and visibility rules; only how many items each shows differs.
+ */
+async function discoveryCards(
+  user: UserModel,
+  profile: MemberProfile,
+  limits: { items: number; people: number },
+): Promise<SpotlightCard[]> {
+  // The §4.3 banner is showing: matching needs profile data, so no people cards yet.
+  const bannerShowing = user.requiresProfileOnboarding && !isProfileComplete(profile);
+  // Friend-tier members can't open the Directory, so people cards would dead-end for them.
+  const canUseDirectory = !!user.tier && DIRECTORY_TIERS.includes(user.tier);
+  const terms = memberMatchTerms(profile);
+  const peopleAllowed = canUseDirectory && !bannerShowing;
+
+  const [help, unanswered, newMembers] = await Promise.all([
+    helpCard(user, terms, limits.items),
+    unansweredCard(user, terms, limits.items),
+    peopleAllowed ? newMembersCard(user.id, profile, limits.people) : Promise.resolve(null),
+  ]);
+  const people = peopleAllowed
+    ? await peopleCard(user.id, profile, new Set(newMembers?.items.map((item) => item.id) ?? []), isoWeek(new Date()), limits.people)
+    : null;
+  return [help, unanswered, people, newMembers].filter((card): card is SpotlightCard => card !== null);
+}
+
+/**
+ * The Spotlight tab's rails (1.13): the same discovery cards as the deck, up
+ * to RAIL_MAX_ITEMS each, in rail order. Read-only: building them never
+ * records anything (no pacing, no seen state).
+ */
+export async function getSpotlightRails(user: UserModel): Promise<SpotlightRailsData> {
+  const profile = await getOrCreateProfile(user.id);
+  const cards = await discoveryCards(user, profile, { items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS });
+  return { rails: spotlightRails(cards), careerStage: profile.careerStage };
+}
+
+/**
  * Every card that applies to this member right now (at most one per kind,
  * before seen cards are dropped), plus the member's card states. Split out
  * from getSpotlight so tests can check each card's content directly.
@@ -531,21 +588,7 @@ export async function getSpotlightCandidates(user: UserModel): Promise<{
     }),
   ]);
   const profileComplete = isProfileComplete(profile);
-  // The §4.3 banner is showing: matching needs profile data, so no people cards yet.
-  const bannerShowing = user.requiresProfileOnboarding && !profileComplete;
-  // Friend-tier members can't open the Directory, so people cards would dead-end for them.
-  const canUseDirectory = !!user.tier && DIRECTORY_TIERS.includes(user.tier);
-  const terms = memberMatchTerms(profile);
-  const peopleAllowed = canUseDirectory && !bannerShowing;
-
-  const [help, unanswered, newMembers] = await Promise.all([
-    helpCard(user, terms),
-    unansweredCard(user, terms),
-    peopleAllowed ? newMembersCard(user.id, profile) : Promise.resolve(null),
-  ]);
-  const people = peopleAllowed
-    ? await peopleCard(user.id, profile, new Set(newMembers?.items.map((item) => item.id) ?? []), isoWeek(new Date()))
-    : null;
+  const discovery = await discoveryCards(user, profile, { items: CARD_MAX_ITEMS, people: CARD_MAX_PEOPLE });
   const onboarding = onboardingCards({
     user,
     profileComplete,
@@ -555,7 +598,7 @@ export async function getSpotlightCandidates(user: UserModel): Promise<{
   });
 
   return {
-    candidates: [...onboarding, help, unanswered, people, newMembers].filter((card): card is SpotlightCard => card !== null),
+    candidates: [...onboarding, ...discovery],
     states: new Map<string, EngagementCardStateLite>(stateRows.map((row) => [row.cardKey, row])),
     careerStage: profile.careerStage,
   };

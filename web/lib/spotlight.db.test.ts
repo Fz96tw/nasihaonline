@@ -196,6 +196,56 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     await db.community.deleteMany({ where: { id: { in: createdCommunityIds } } });
   });
 
+  // --- 1.13 Spotlight tab -----------------------------------------------------
+
+  it("[INV:content-visibility-everywhere] [AC:7689bd37:ac_7] the tab's rails skip removed, invite-only and community-gated threads and the viewer's own, like the deck", async () => {
+    const author = await member("rail-author", {}, { careerStage: "student" });
+    const viewer = await member("rail-viewer", {}, {
+      careerStage: "student",
+      interestAreas: ["fishing"],
+      followsAllCommunities: false,
+      communities: { create: { communityId: createdCommunityIds[0] } },
+    });
+    const visible = await thread(otherForumId, author.id, `Rail visible ${suffix}`);
+    const removed = await thread(otherForumId, author.id, `Rail removed ${suffix}`);
+    await db.forumThread.update({ where: { id: removed.id }, data: { removed: true } });
+    const invited = await thread(otherForumId, author.id, `Rail invite-only ${suffix}`, { visibility: "invited", invitedUserIds: [viewer.id] });
+    const gated = await thread(gatedForumId, author.id, `Rail gated ${suffix}`);
+    const own = await thread(otherForumId, viewer.id, `Rail own ${suffix}`);
+    const help = await helpThread(author.id, `Rail help ${suffix}`);
+    const ownHelp = await helpThread(viewer.id, `Rail own help ${suffix}`);
+
+    const { rails } = await sp.getSpotlightRails(await fresh(viewer));
+    const ids = rails.flatMap((rail) => rail.items.map((item) => item.id));
+    assert.ok(ids.includes(visible.id), "the open question shows");
+    assert.ok(ids.includes(help.id), "the help request shows");
+    for (const hidden of [removed, invited, gated, own, ownHelp]) assert.ok(!ids.includes(hidden.id), `thread ${hidden.id} must not show`);
+    // Only discovery rails, never onboarding or launch cards.
+    assert.ok(rails.every((rail) => ["help", "unanswered", "people", "new-members"].includes(rail.kind)));
+  });
+
+  it("[INV:spotlight-manual-never-paced] [AC:7689bd37:ac_2] rails hold more than a deck card, in rail order, and loading them records nothing", async () => {
+    const author = await member("rail-many-author", {}, { careerStage: "student" });
+    const viewer = await member("rail-many-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const asked: { id: string }[] = [];
+    for (let i = 0; i < 5; i++) asked.push(await helpThread(author.id, `Rail many ${i} ${suffix}`));
+    await thread(otherForumId, author.id, `Rail many question ${suffix}`);
+
+    const before = await fresh(viewer);
+    const { rails } = await sp.getSpotlightRails(before);
+    const kinds = rails.map((rail) => rail.kind);
+    assert.deepEqual(kinds, ["help", "unanswered", "people", "new-members"].filter((kind) => kinds.includes(kind as Card["kind"])));
+    const helpRail = rails.find((rail) => rail.kind === "help");
+    for (const request of asked) assert.ok(itemIds(helpRail).includes(request.id), "all five requests are on the rail, past the deck's 3");
+    assert.equal(helpRail?.items.find((item) => item.id === asked[0].id)?.actionLabel, "Offer help");
+    assert.equal((await cardOf(viewer, "help"))?.items.length, 3, "the deck card still holds 3");
+
+    const after = await fresh(viewer);
+    assert.equal(after.spotlightShownAt?.getTime() ?? null, before.spotlightShownAt?.getTime() ?? null);
+    assert.equal(after.spotlightIgnoredStreak, before.spotlightIgnoredStreak);
+    assert.equal(await db.engagementCardState.count({ where: { userId: viewer.id } }), 0);
+  });
+
   // --- 1.10 Spotlight ---------------------------------------------------------
 
   it("[AC:6a458de9:ac_1] nothing the bell already notifies becomes a card: meeting requests, review volunteers, events", async () => {
