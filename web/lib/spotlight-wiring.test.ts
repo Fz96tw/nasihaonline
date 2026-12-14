@@ -524,7 +524,8 @@ describe("error cases", () => {
   });
 
   test("[AC:1c958414:ac_8] error case: a switched-off Need help forum leaves Help wanted empty and /post/new uses the default forum", () => {
-    assert.match(read("lib/feed-server.ts"), /params\.helpOnly \? \{ forum: \{ slug: NEED_HELP_FORUM_SLUG, active: true \} \}/);
+    // Since help requests became a flag (any forum), a switched-off forum's help requests stay out of Help wanted.
+    assert.match(read("lib/feed-server.ts"), /params\.helpOnly \? \{ isHelpRequest: true, forum: \{ active: true \} \}/);
     // /post/new only offers active forums, then falls back through pickDefaultForum.
     assert.match(read("lib/forums-server.ts"), /where: \{ active: true, slug: \{ notIn: \[EVENTS_FORUM_SLUG/);
     const page = read("app/(member)/post/new/page.tsx");

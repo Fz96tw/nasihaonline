@@ -4,7 +4,6 @@ import { EngagementCardOutcome, ForumThreadVisibility, ReviewItemStatus, Role } 
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import type { InterestArea } from "@/lib/generated/prisma/enums";
 import { isForumAccessibleToMember } from "@/lib/forums-server";
-import { NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { OPEN_TO_LABELS, OPEN_TO_OPTIONS } from "@/lib/open-to";
 import { DIRECTORY_TIERS } from "@/lib/members";
@@ -85,10 +84,11 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
  * expertise it asks for) match the member's interests, expertise or skills. Never the member's own, never one they already replied
  * to, offered on or were invited to.
  */
-async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCard | null> {
+async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightCard | null> {
   if (terms.size === 0) return null;
+  const userId = user.id;
   const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
-  const [reviewCalls, threads] = await Promise.all([
+  const [reviewCalls, threads, member] = await Promise.all([
     db.reviewItem.findMany({
       where: {
         seekingReviewers: true,
@@ -112,10 +112,12 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
     }),
     db.forumThread.findMany({
       where: {
-        forum: { slug: NEED_HELP_FORUM_SLUG, active: true },
+        // Flagged help requests in any forum (every Need help thread is one).
+        isHelpRequest: true,
+        forum: { active: true },
         removed: false,
         isGroupMessage: false,
-        // Need help threads can't be invite-only, but never rely on that here.
+        // Help requests can't be invite-only, but never rely on that here.
         visibility: ForumThreadVisibility.community,
         authorId: { not: userId },
         author: { suspended: false },
@@ -129,10 +131,13 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
         title: true,
         createdAt: true,
         author: { select: { name: true } },
+        forum: { select: { slug: true, category: { select: { communityId: true } } } },
         categories: { select: { category: { select: { name: true } } } },
       },
     }),
+    getMemberCommunityContext(userId),
   ]);
+  const isPrivileged = user.role === Role.admin || user.role === Role.moderator;
 
   const items: (SpotlightItem & { at: number })[] = [];
   for (const item of reviewCalls) {
@@ -151,13 +156,15 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
     });
   }
   for (const thread of threads) {
+    // A help request in a community forum only reaches members who can open it.
+    if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
     const fields = matchingFields(thread.categories.map(({ category }) => category.name), terms);
     if (fields.length === 0) continue;
     items.push({
       id: thread.id,
       title: thread.title,
       subtitle: `${displayName(thread.author.name)} is asking for help · ${fields[0]}`,
-      href: `/forums/${NEED_HELP_FORUM_SLUG}/${thread.id}`,
+      href: `/forums/${thread.forum.slug}/${thread.id}`,
       at: thread.createdAt.getTime(),
     });
   }
@@ -181,7 +188,7 @@ async function helpCard(userId: string, terms: Set<string>): Promise<SpotlightCa
 /**
  * Unanswered questions in your field: forum threads from the last 14 days
  * that nobody but their author has posted in, whose categories (or forum's
- * category) match the member. Never Need help threads (the help card has
+ * category) match the member. Never help requests (the help card has
  * those), never removed, invite-only or group-message threads, never one in a
  * community forum the member can't open, never the member's own.
  */
@@ -191,7 +198,9 @@ async function unansweredCard(user: UserModel, terms: Set<string>): Promise<Spot
   const [threads, member] = await Promise.all([
     db.forumThread.findMany({
       where: {
-        forum: { active: true, slug: { not: NEED_HELP_FORUM_SLUG } },
+        forum: { active: true },
+        // Help requests are on the help card instead.
+        isHelpRequest: false,
         removed: false,
         isGroupMessage: false,
         visibility: ForumThreadVisibility.community,
@@ -525,7 +534,7 @@ export async function getSpotlightCandidates(user: UserModel): Promise<{
   const peopleAllowed = canUseDirectory && !bannerShowing;
 
   const [help, unanswered, newMembers] = await Promise.all([
-    helpCard(user.id, terms),
+    helpCard(user, terms),
     unansweredCard(user, terms),
     peopleAllowed ? newMembersCard(user.id, profile) : Promise.resolve(null),
   ]);

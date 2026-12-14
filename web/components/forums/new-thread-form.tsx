@@ -21,6 +21,7 @@ import { QuickRecordingPicker, type QuickRecordingListItem } from "@/components/
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "@/lib/local-draft";
 import { CLINICAL_DISCUSSIONS_SLUG, NEED_HELP_FORUM_SLUG, type ForumCategory } from "@/lib/forums";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
+import { HelpRequestField } from "@/components/forums/help-request-field";
 
 const DEFAULT_VALUES: CreateForumThreadValues = {
   title: "",
@@ -29,6 +30,7 @@ const DEFAULT_VALUES: CreateForumThreadValues = {
   visibility: ForumThreadVisibility.community,
   invitedUserIds: [],
   categoryIds: [],
+  isHelpRequest: false,
 };
 
 const BODY_PLACEHOLDER = [
@@ -174,7 +176,11 @@ export function NewThreadForm({
   });
 
   const visibility = form.watch("visibility");
-  const isRestricted = visibility === ForumThreadVisibility.invited;
+  // A help request (§4.19): every Need help post, or one whose author ticked
+  // "I'm asking for help". It needs a tag and is always visible to everyone.
+  const isHelpRequest = isNeedHelp || form.watch("isHelpRequest") === true;
+  const isRestricted = visibility === ForumThreadVisibility.invited && !isHelpRequest;
+  const needHelpForum = forums.find((forum) => forum.slug === NEED_HELP_FORUM_SLUG);
 
   // Autosave to localStorage, scoped per forum — a lightweight recovery net
   // for "closed the tab mid-post," distinct from the server-side Save as
@@ -219,11 +225,12 @@ export function NewThreadForm({
   async function onSubmit(values: CreateForumThreadValues) {
     // Checked here rather than in the shared Zod schema, so the rule can't
     // silently block a submit when the destination changes mid-form.
-    if (isNeedHelp && values.categoryIds.length === 0) {
+    values = { ...values, isHelpRequest };
+    if (isHelpRequest && values.categoryIds.length === 0) {
       form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
       return;
     }
-    if (isNeedHelp && values.visibility === ForumThreadVisibility.invited) {
+    if (isHelpRequest && values.visibility === ForumThreadVisibility.invited) {
       values = { ...values, visibility: ForumThreadVisibility.community, invitedUserIds: [] };
     }
     if (requireDeidentification && !values.deidentificationConfirmed) {
@@ -279,7 +286,7 @@ export function NewThreadForm({
           <ThreadDestinationPicker forums={forums} communities={communities} forumId={forumId} onSelectForum={selectForum} />
         )}
 
-        {!isNeedHelp && (
+        {!isHelpRequest && (
         <FormField
           control={form.control}
           name="visibility"
@@ -313,13 +320,13 @@ export function NewThreadForm({
         />
         )}
 
-        {isNeedHelp && (
+        {isHelpRequest && (
           <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
-            Every member can see and reply to Need help posts. Tag the field you need help in so members who know it are told about it.
+            Every member can see and reply to {isNeedHelp ? "Need help posts" : "requests for help"}. Tag the field you need help in so members who know it are told about it.
           </p>
         )}
 
-        {isRestricted && !isNeedHelp && (
+        {isRestricted && (
           <FormField
             control={form.control}
             name="invitedUserIds"
@@ -345,7 +352,7 @@ export function NewThreadForm({
               <FormControl>
                 <Input
                   placeholder={
-                    isNeedHelp
+                    isHelpRequest
                       ? "What do you need help with?"
                       : isPost
                         ? "What do you want to share?"
@@ -373,12 +380,18 @@ export function NewThreadForm({
           )}
         />
 
+        <HelpRequestField
+          form={form}
+          locked={isNeedHelp}
+          onMoveToNeedHelp={isPost && needHelpForum ? () => selectForum(needHelpForum.id) : undefined}
+        />
+
         <FormField
           control={form.control}
           name="categoryIds"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{isNeedHelp ? (isPost ? "Tags (required)" : "Topics (required)") : isPost ? "Tags (optional)" : "Topics (optional)"}</FormLabel>
+              <FormLabel>{isHelpRequest ? (isPost ? "Tags (required)" : "Topics (required)") : isPost ? "Tags (optional)" : "Topics (optional)"}</FormLabel>
               <ThreadTopicsCheckboxes
                 categories={categories}
                 communities={communities}

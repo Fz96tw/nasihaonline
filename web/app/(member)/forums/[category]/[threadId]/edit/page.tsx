@@ -59,6 +59,7 @@ export default async function EditForumThreadPage({
           forumId: thread.forum.id,
           forumSlug: thread.forum.slug,
           categoryIds: thread.categories.map((category) => category.id),
+          isHelpRequest: thread.isHelpRequest,
         }}
       />
     </main>

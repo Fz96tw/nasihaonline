@@ -2598,6 +2598,12 @@ model ForumThread {
   // forum thread page redirects participants to /inbox instead.
   isGroupMessage Boolean @default(false)
 
+  // "I'm asking for help" (§4.19): drives the Help wanted badge and feed
+  // filter and the Spotlight "Members looking for help" card, wherever the
+  // thread was posted. Always true in the Need help forum; elsewhere the
+  // author ticks it. A help request needs a category and is never invite-only.
+  isHelpRequest Boolean @default(false)
+
   // Set by deleteForumThread (the author, or a moderator/admin, self-serve
   // removing a standalone thread) — same "row kept, everyone loses access"
   // shape as ForumPost.removed, but unconditional rather than swapping in a

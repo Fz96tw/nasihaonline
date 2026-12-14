@@ -38,6 +38,9 @@ export const createForumThreadSchema = z
     // required community tag; the thread's forum already doubles as the
     // required top-level classification.
     categoryIds: z.array(z.string()),
+    // "I'm asking for help" (§4.19). Optional so other callers (MCP, group
+    // messages) needn't send it; the Need help forum forces it on server-side.
+    isHelpRequest: z.boolean().optional(),
   })
   .superRefine(requireRestrictedThreadInvariants);
 
@@ -101,6 +104,8 @@ export const updateForumThreadSchema = z
     forumId: z.string().trim().min(1),
     categoryIds: z.array(z.string()),
     deidentificationConfirmed: z.boolean(),
+    // Omitted = leave the thread's flag as it is.
+    isHelpRequest: z.boolean().optional(),
   })
   .superRefine(requireRestrictedThreadInvariants);
 

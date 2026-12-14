@@ -55,7 +55,7 @@ import { buildFeedAuthor, type FeedAuthorSource } from "@/lib/feed-author";
 import { ORGANIZATION_AVATAR_URL } from "@/lib/system-user-id";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { CURATED_ARTICLE_PLACEHOLDER_IMAGE, curatedArticleOpenHref, getCuratedArticleImageUrl } from "@/lib/curated-articles";
-import { FROM_THE_WEB_FORUM_SLUG, NEED_HELP_FORUM_SLUG } from "@/lib/forums";
+import { FROM_THE_WEB_FORUM_SLUG } from "@/lib/forums";
 
 const DEFAULT_PAGE_SIZE = 20;
 /** Articles in the What's New "From the Web" carousel row (§4.18). */
@@ -502,8 +502,9 @@ export async function getFeedPage(params: {
     // matched, via the single bumped row.
     ...(before ? (query ? { lastActivityAt: beforeRange } : { createdAt: beforeRange }) : {}),
     ...(forumHitIds ? { id: { in: forumHitIds } } : {}),
-    // active: a switched-off Need help forum leaves Help wanted empty (its threads stay out of it).
-    ...(params.helpOnly ? { forum: { slug: NEED_HELP_FORUM_SLUG, active: true } } : {}),
+    // Help wanted: any thread flagged as a help request, in whichever forum it was posted
+    // (active: a switched-off forum's threads stay out of it).
+    ...(params.helpOnly ? { isHelpRequest: true, forum: { active: true } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] }
       : {}),
@@ -748,6 +749,7 @@ export async function getFeedPage(params: {
         title: true,
         createdAt: true,
         lastActivityAt: true,
+        isHelpRequest: true,
         author: { select: AUTHOR_SELECT },
         forum: { select: { name: true, slug: true, category: { select: { communityId: true, community: { select: { name: true } } } } } },
         // Latest post's author + body — a bump from a reply should credit
@@ -993,7 +995,7 @@ export async function getFeedPage(params: {
   const articleCountPromise = query ? db.externalArticle.count({ where: articleOwnWhere }) : Promise.resolve(0);
   const helpCountPromise =
     query && forumHitIds?.length !== 0
-      ? db.forumThread.count({ where: { ...forumWhere, forum: { slug: NEED_HELP_FORUM_SLUG } } })
+      ? db.forumThread.count({ where: { ...forumWhere, isHelpRequest: true, forum: { active: true } } })
       : Promise.resolve(0);
 
   const [
@@ -1475,7 +1477,7 @@ export async function getFeedPage(params: {
         return {
           type: "forum_thread",
           id,
-          ...(thread.forum.slug === NEED_HELP_FORUM_SLUG ? { helpRequest: true } : {}),
+          ...(thread.isHelpRequest ? { helpRequest: true } : {}),
           title: thread.title,
           excerpt: isReply
             ? `Replied to a thread in ${thread.forum.name}`

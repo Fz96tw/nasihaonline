@@ -607,6 +607,82 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.equal(await db.forumThread.count({ where: { title } }), 0);
   });
 
+  // --- "I'm asking for help" flag on any forum post (b48ba892) -----------------
+
+  it("[AC:b48ba892:ac_2] a post flagged as asking for help in an ordinary forum is a help request in the feed and on the help card, linking to its own forum", async () => {
+    const author = await member("flag-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const helper = await member("flag-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const flagged = await thread(otherForumId, author.id, `Flagged ask ${suffix}`, { isHelpRequest: true });
+    const plain = await thread(otherForumId, author.id, `Plain post ${suffix}`);
+    const row = await db.forumThread.findUniqueOrThrow({ where: { id: flagged.id }, select: { isHelpRequest: true, forum: { select: { slug: true } } } });
+    assert.equal(row.isHelpRequest, true);
+
+    const helpOnly = await feed.getFeedPage({ cursor: null, types: ["forum_thread"], helpOnly: true, viewerId: helper.id, pageSize: 50 });
+    const flaggedRow = helpOnly.items.find((item) => item.id === flagged.id);
+    assert.equal(flaggedRow?.helpRequest, true);
+    assert.ok(!helpOnly.items.some((item) => item.id === plain.id));
+
+    const card = await cardOf(helper, "help");
+    assert.equal(card?.items.find((item) => item.id === flagged.id)?.href, `/forums/${row.forum.slug}/${flagged.id}`);
+    // The help card has it, so the unanswered card doesn't repeat it.
+    assert.ok(!itemIds(await cardOf(helper, "unanswered")).includes(flagged.id));
+  });
+
+  it("[AC:b48ba892:ac_1] a Need help post is always a help request, even when the box arrives unticked", async () => {
+    const author = await member("flag-forced");
+    const created = await thread(needHelpForumId, author.id, `Forced ${suffix}`, { isHelpRequest: false });
+    assert.equal((await db.forumThread.findUniqueOrThrow({ where: { id: created.id } })).isHelpRequest, true);
+  });
+
+  it("[AC:b48ba892:ac_5] the author can turn the flag on and off when editing a thread outside Need help; omitting it keeps it", async () => {
+    const author = await member("flag-edit");
+    const created = await thread(otherForumId, author.id, `Edit flag ${suffix}`);
+    const edit = { title: `Edit flag ${suffix}`, visibility: "community" as const, invitedUserIds: [], forumId: otherForumId, categoryIds: [fishingCategoryId], deidentificationConfirmed: false };
+    const flagOf = async () => (await db.forumThread.findUniqueOrThrow({ where: { id: created.id } })).isHelpRequest;
+
+    await forums.updateForumThread(created.id, author.id, false, { ...edit, isHelpRequest: true });
+    assert.equal(await flagOf(), true);
+    await forums.updateForumThread(created.id, author.id, false, edit);
+    assert.equal(await flagOf(), true);
+    await forums.updateForumThread(created.id, author.id, false, { ...edit, isHelpRequest: false });
+    assert.equal(await flagOf(), false);
+    // Moving into Need help turns it on, whatever the box says.
+    await forums.updateForumThread(created.id, author.id, false, { ...edit, forumId: needHelpForumId, isHelpRequest: false });
+    assert.equal(await flagOf(), true);
+  });
+
+  it("[AC:b48ba892:ac_7] [AC:b48ba892:ac_8] error cases: a help request with no field, or invite-only, is refused on create, on edit, and on a move into Need help", async () => {
+    const author = await member("flag-rules");
+    const invitee = await member("flag-invitee");
+    const base = { title: `Rules ${suffix}`, body: "Help?", deidentificationConfirmed: false, invitedUserIds: [] as string[] };
+    await assert.rejects(
+      forums.createForumThread(otherForumId, author.id, { ...base, visibility: "community", categoryIds: [], isHelpRequest: true }),
+      /at least one field/i,
+    );
+    await assert.rejects(
+      forums.createForumThread(otherForumId, author.id, {
+        ...base,
+        visibility: "invited",
+        invitedUserIds: [invitee.id],
+        categoryIds: [fishingCategoryId],
+        isHelpRequest: true,
+      }),
+      /visible to every member/i,
+    );
+
+    const created = await thread(otherForumId, author.id, `Rules edit ${suffix}`, { categoryIds: [] });
+    const edit = { title: `Rules edit ${suffix}`, visibility: "community" as const, invitedUserIds: [] as string[], forumId: otherForumId, categoryIds: [] as string[], deidentificationConfirmed: false };
+    await assert.rejects(forums.updateForumThread(created.id, author.id, false, { ...edit, isHelpRequest: true }), /at least one field/i);
+    await assert.rejects(
+      forums.updateForumThread(created.id, author.id, false, { ...edit, forumId: needHelpForumId, categoryIds: [fishingCategoryId], visibility: "invited", invitedUserIds: [invitee.id] }),
+      /visible to every member/i,
+    );
+    const row = await db.forumThread.findUniqueOrThrow({ where: { id: created.id } });
+    assert.equal(row.isHelpRequest, false);
+    assert.equal(row.forumId, otherForumId);
+    assert.equal(row.visibility, "community");
+  });
+
   it("[INV:directory-opt-out-respected] [AC:abba4bb3:ac_6] the Directory list never includes members who opted out of it", async () => {
     const listed = await member("dir-listed", {}, { openTo: ["mentoring"], interestAreas: ["fishing"] });
     const unlisted = await member("dir-unlisted", {}, { openTo: ["mentoring"], interestAreas: ["fishing"], listInDirectory: false });

@@ -163,6 +163,8 @@ export type ForumThreadDetail = {
   posts: ForumPostNode[];
   /** Member-Initiated Restricted Forum Threads (§4.13/§11.16). */
   visibility: ForumThreadVisibility;
+  /** "I'm asking for help" (§4.19) — always true in the Need help forum. */
+  isHelpRequest: boolean;
   /** Populated only when visibility is `invited` — empty for a `community` thread. */
   invitees: ForumThreadRosterMember[];
   /** False for a thread linked to an Event or Knowledge Library item (inherited visibility) — its title/audience are managed automatically and can't be edited via /forums/[category]/[threadId]/edit. */

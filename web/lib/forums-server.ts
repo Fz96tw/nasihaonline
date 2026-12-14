@@ -522,6 +522,7 @@ export async function getForumThreadDetail(
       knowledgeItemId: true,
       externalArticleId: true,
       visibility: true,
+      isHelpRequest: true,
       removed: true,
       isGroupMessage: true,
       categories: { select: { category: { select: { id: true, name: true, slug: true } } } },
@@ -615,6 +616,7 @@ export async function getForumThreadDetail(
     forum: { id: thread.forum.id, name: thread.forum.name, slug: thread.forum.slug },
     posts: roots,
     visibility: thread.visibility,
+    isHelpRequest: thread.isHelpRequest,
     invitees,
     isEditable: !thread.eventId && !thread.knowledgeItemId && !thread.externalArticleId,
     mentionAllowedIds: getThreadMentionAllowedIds(thread),
@@ -874,6 +876,20 @@ async function notifyThreadInvitees(
 }
 
 /**
+ * A help request (§4.13/§4.19) reaches helpers through its category — so at
+ * least one is required — and is meant to reach as many of them as possible,
+ * so it's never invite-only.
+ */
+function assertHelpRequestRules(input: { categoryIds: string[]; visibility: ForumThreadVisibility }): void {
+  if (input.categoryIds.length === 0) {
+    throw new ForumError(400, "Choose at least one field (tag) so members who know it can find your request.");
+  }
+  if (input.visibility === ForumThreadVisibility.invited) {
+    throw new ForumError(400, "Help requests are visible to every member. To ask specific members, send them a message.");
+  }
+}
+
+/**
  * "New Thread" (§4.13) — creates the ForumThread and its opening ForumPost
  * together. The de-identification gate is enforced here rather than in the
  * zod schema, since the schema alone doesn't know which forum a thread is
@@ -904,6 +920,8 @@ export async function createForumThread(
     invitedUserIds: string[];
     /** Optional, multi-select "Topics" (community-based-categorization initiative, objective 6) — no minimum. */
     categoryIds: string[];
+    /** "I'm asking for help" (§4.19). Forced on in the Need help forum. */
+    isHelpRequest?: boolean;
   },
   isPrivileged = false,
 ): Promise<{ id: string }> {
@@ -928,17 +946,10 @@ export async function createForumThread(
     throw new ForumError(400, "You must confirm all patient information has been de-identified.");
   }
 
-  // Need help (§4.13/§4.19): the forum has no field of its own, so the thread's
-  // category is what matches it to members who can help — required. And a help
-  // request is meant to reach as many helpers as possible, so never invite-only.
-  if (forum.slug === NEED_HELP_FORUM_SLUG) {
-    if (input.categoryIds.length === 0) {
-      throw new ForumError(400, "Choose at least one field (tag) so members who know it can find your request.");
-    }
-    if (input.visibility === ForumThreadVisibility.invited) {
-      throw new ForumError(400, "Need help posts are visible to every member. To ask specific members, send them a message.");
-    }
-  }
+  // Help requests (§4.13/§4.19) — every Need help thread, or any thread whose
+  // author ticked "I'm asking for help": see assertHelpRequestRules.
+  const isHelpRequest = forum.slug === NEED_HELP_FORUM_SLUG || input.isHelpRequest === true;
+  if (isHelpRequest) assertHelpRequestRules(input);
 
   if (countPastedImageReferences(input.body, PastedImageOwnerType.forum_post) > MAX_PASTED_IMAGES_PER_BODY) {
     throw new ForumError(400, `A post can reference at most ${MAX_PASTED_IMAGES_PER_BODY} pasted images.`);
@@ -972,6 +983,7 @@ export async function createForumThread(
         authorId,
         title: input.title,
         visibility: isRestricted ? ForumThreadVisibility.invited : ForumThreadVisibility.community,
+        isHelpRequest,
         posts: {
           create: {
             authorId,
@@ -1069,6 +1081,8 @@ export async function updateForumThread(
     forumId: string;
     categoryIds: string[];
     deidentificationConfirmed: boolean;
+    /** Omitted = keep the thread's current flag. Forced on in the Need help forum. */
+    isHelpRequest?: boolean;
   },
 ): Promise<{ id: string }> {
   const thread = await db.forumThread.findUnique({
@@ -1083,6 +1097,7 @@ export async function updateForumThread(
       externalArticleId: true,
       removed: true,
       isGroupMessage: true,
+      isHelpRequest: true,
       forumId: true,
       forum: { select: { slug: true, category: { select: { communityId: true } } } },
       invitees: { select: { userId: true } },
@@ -1131,6 +1146,9 @@ export async function updateForumThread(
     forum = target;
   }
 
+  const isHelpRequest = forum.slug === NEED_HELP_FORUM_SLUG || (input.isHelpRequest ?? thread.isHelpRequest);
+  if (isHelpRequest) assertHelpRequestRules(input);
+
   const isNewlyRestricted =
     thread.visibility === ForumThreadVisibility.community && input.visibility === ForumThreadVisibility.invited;
 
@@ -1158,6 +1176,7 @@ export async function updateForumThread(
       where: { id: threadId },
       data: {
         title: input.title,
+        isHelpRequest,
         ...(isMoving ? { forumId: input.forumId } : {}),
         categories: { deleteMany: {}, create: input.categoryIds.map((categoryId) => ({ categoryId })) },
         ...(isNewlyRestricted

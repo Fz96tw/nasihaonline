@@ -13,7 +13,8 @@ import { updateForumThreadSchema, type UpdateForumThreadValues } from "@/lib/val
 import { getCsrfToken } from "@/lib/csrf-client";
 import { InviteePicker } from "@/components/members/invitee-picker";
 import { ForumThreadVisibility } from "@/lib/generated/prisma/enums";
-import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
+import { CLINICAL_DISCUSSIONS_SLUG, NEED_HELP_FORUM_SLUG, type ForumCategory } from "@/lib/forums";
+import { HelpRequestField } from "@/components/forums/help-request-field";
 import type { KnowledgeCategoryOption } from "@/lib/library";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
 
@@ -59,6 +60,7 @@ export function EditThreadForm({
     forumId: string;
     forumSlug: string;
     categoryIds: string[];
+    isHelpRequest: boolean;
   };
 }) {
   const router = useRouter();
@@ -75,17 +77,23 @@ export function EditThreadForm({
       forumId: existingThread.forumId,
       categoryIds: existingThread.categoryIds,
       deidentificationConfirmed: false,
+      isHelpRequest: existingThread.isHelpRequest,
     },
     mode: "onTouched",
   });
 
   const visibility = form.watch("visibility");
-  const isRestricted = visibility === ForumThreadVisibility.invited;
   const forumId = form.watch("forumId");
   const canMove = forums.some((forum) => forum.id === existingThread.forumId);
   const selectedForum = forums.find((forum) => forum.id === forumId);
   const forumSlug = selectedForum?.slug ?? existingThread.forumSlug;
   const requireDeidentification = forumId !== existingThread.forumId && forumSlug === CLINICAL_DISCUSSIONS_SLUG;
+  // Help requests (§4.19): always on in Need help; never invite-only, so an
+  // already-restricted thread can't become one.
+  const isNeedHelp = forumSlug === NEED_HELP_FORUM_SLUG;
+  const isHelpRequest = !alreadyRestricted && (isNeedHelp || form.watch("isHelpRequest") === true);
+  const isRestricted = visibility === ForumThreadVisibility.invited && !isHelpRequest;
+  const needHelpForum = forums.find((forum) => forum.slug === NEED_HELP_FORUM_SLUG);
   // Pre-check the communities the thread's existing Topics belong to, so a
   // general-forum thread's current tags are visible without extra clicks.
   const [initialTopicCommunityIds] = useState(() =>
@@ -107,6 +115,12 @@ export function EditThreadForm({
   }
 
   async function onSubmit(values: UpdateForumThreadValues) {
+    values = { ...values, isHelpRequest };
+    if (isHelpRequest && values.categoryIds.length === 0) {
+      form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
+      return;
+    }
+    if (isHelpRequest) values = { ...values, visibility: ForumThreadVisibility.community, invitedUserIds: [] };
     if (requireDeidentification && !values.deidentificationConfirmed) {
       form.setError("deidentificationConfirmed", {
         message: "You must confirm all patient information has been de-identified.",
@@ -152,6 +166,11 @@ export function EditThreadForm({
           <ThreadDestinationPicker forums={forums} communities={communities} forumId={forumId} onSelectForum={selectForum} />
         )}
 
+        {isHelpRequest ? (
+          <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
+            Every member can see and reply to requests for help. Tag the field you need help in so members who know it are told about it.
+          </p>
+        ) : (
         <FormField
           control={form.control}
           name="visibility"
@@ -179,6 +198,7 @@ export function EditThreadForm({
             </FormItem>
           )}
         />
+        )}
 
         {!alreadyRestricted && isRestricted && (
           <FormField
@@ -211,12 +231,20 @@ export function EditThreadForm({
           )}
         />
 
+        {!alreadyRestricted && (
+          <HelpRequestField
+            form={form}
+            locked={isNeedHelp}
+            onMoveToNeedHelp={canMove && needHelpForum ? () => selectForum(needHelpForum.id) : undefined}
+          />
+        )}
+
         <FormField
           control={form.control}
           name="categoryIds"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Topics (optional)</FormLabel>
+              <FormLabel>{isHelpRequest ? "Topics (required)" : "Topics (optional)"}</FormLabel>
               <ThreadTopicsCheckboxes
                 categories={categories}
                 communities={communities}
