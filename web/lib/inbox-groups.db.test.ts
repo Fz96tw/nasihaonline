@@ -90,6 +90,15 @@ describe("Inbox group messages (DB-backed)", { skip }, () => {
     }));
   });
 
+  it("[AC:69033ac7:ac_1] [AC:69033ac7:ac_2] the group every test uses exists before any test runs, so a test run alone by marker has it", async () => {
+    // before() creates it; a --grep run that skips the ac_1 test below must not see an undefined id.
+    assert.equal(typeof groupId, "string");
+    const thread = await db.forumThread.findUniqueOrThrow({ where: { id: groupId }, select: { isGroupMessage: true, authorId: true } });
+    assert.equal(thread.isGroupMessage, true);
+    assert.equal(thread.authorId, author.id);
+    assert.equal(await forums.getForumThreadDetail("group-messages", groupId, alice.id), null);
+  });
+
   it("[AC:b0496a5f:ac_1] creates a group message from two or more recipients, dropping ineligible ones", async () => {
     await rejectsWith(
       groups.createGroupMessage(author.id, { recipientIds: [alice.id, friend.id], subject: "Too few", body: "Hi" }),
@@ -220,7 +229,7 @@ describe("Inbox group messages (DB-backed)", { skip }, () => {
     assert.deepEqual(sentOptedOut, []);
   });
 
-  it("[INV:content-visibility-everywhere] [INV:web-no-existence-leak] [AC:b0496a5f:ac_4] [AC:69033ac7:ac_1] [AC:69033ac7:ac_2] never surfaces the group on forum, feed or profile surfaces, and 404s non-participants", async () => {
+  it("[INV:content-visibility-everywhere] [INV:web-no-existence-leak] [AC:b0496a5f:ac_4] never surfaces the group on forum, feed or profile surfaces, and 404s non-participants", async () => {
     assert.equal(
       (await forums.getForumCategories(alice.id)).some((forum) => forum.slug === "group-messages"),
       false,
