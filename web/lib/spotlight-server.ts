@@ -18,6 +18,9 @@ import {
   SEEN_ITEM_TTL_DAYS,
   seenItemKey,
   spotlightNewCounts,
+  spotlightNewItems,
+  summaryContent,
+  summaryKey,
   nextIgnoredStreak,
   selectDeck,
   spotlightRails,
@@ -30,6 +33,7 @@ import {
   type SpotlightNewCounts,
   type SpotlightRailsData,
   type SpotlightSeenRef,
+  type SpotlightSummary,
 } from "@/lib/spotlight";
 
 // Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
@@ -68,6 +72,11 @@ function weeklyRank(id: string, week: string): number {
 }
 
 type MemberProfile = Awaited<ReturnType<typeof getOrCreateProfile>>;
+
+/** Who asked a help request, review call or question: their name and photo, for the All feed's summary row. */
+function authorOf(user: { name: string | null; profile: { avatarUrl: string | null } | null }): SpotlightItem["author"] {
+  return { name: displayName(user.name), avatarUrl: getProfileAvatarUrl(user.profile?.avatarUrl ?? null) };
+}
 
 /** Lower-cased names a category must match: interest labels, free-text expertise, tagged skills. */
 function memberMatchTerms(profile: MemberProfile): Set<string> {
@@ -113,7 +122,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         id: true,
         title: true,
         lastActivityAt: true,
-        submitter: { select: { name: true } },
+        submitter: { select: { name: true, profile: { select: { avatarUrl: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         skills: { select: { skill: { select: { name: true } } } },
       },
@@ -138,7 +147,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         id: true,
         title: true,
         createdAt: true,
-        author: { select: { name: true } },
+        author: { select: { name: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, category: { select: { communityId: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         skills: { select: { skill: { select: { name: true } } } },
@@ -162,6 +171,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
       subtitle: `${displayName(item.submitter.name)} wants reviewers · ${fields[0]}`,
       href: `/review-feedback/${item.id}`,
       actionLabel: "Volunteer to review",
+      author: authorOf(item.submitter),
       at: item.lastActivityAt.getTime(),
     });
   }
@@ -180,6 +190,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
       subtitle: `${displayName(thread.author.name)} is asking for help · ${fields[0]}`,
       href: `/forums/${thread.forum.slug}/${thread.id}`,
       actionLabel: "Offer help",
+      author: authorOf(thread.author),
       at: thread.createdAt.getTime(),
     });
   }
@@ -187,7 +198,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
   items.sort((a, b) => b.at - a.at);
   const shown: SpotlightItem[] = items
     .slice(0, limit)
-    .map((item) => ({ id: item.id, title: item.title, subtitle: item.subtitle, href: item.href, actionLabel: item.actionLabel }));
+    .map(({ id, title, subtitle, href, actionLabel, author }) => ({ id, title, subtitle, href, actionLabel, author }));
   return {
     // The newest item keys the card: a new request makes a new card.
     key: `help:${shown[0].id}`,
@@ -235,7 +246,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         title: true,
         authorId: true,
         createdAt: true,
-        author: { select: { name: true } },
+        author: { select: { name: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, name: true, category: { select: { communityId: true, name: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         posts: { where: { removed: false }, select: { authorId: true }, take: 10 },
@@ -258,6 +269,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
       subtitle: `${displayName(thread.author.name)} in ${thread.forum.name} · ${fields[0]}`,
       href: `/forums/${thread.forum.slug}/${thread.id}`,
       actionLabel: "Reply",
+      author: authorOf(thread.author),
     });
   }
   if (items.length === 0) return null;
@@ -579,11 +591,38 @@ export async function getSpotlightRails(user: UserModel): Promise<SpotlightRails
  * and feeds the All feed's summary row. Read-only.
  */
 export async function getSpotlightNewCounts(user: UserModel): Promise<SpotlightNewCounts> {
+  return (await getSpotlightSummary(user)).counts;
+}
+
+/**
+ * The All feed's Spotlight summary row (1.16), built on the same new counts
+ * as the pill's dot: per-kind counts, the most relevant new item, up to three
+ * faces, and whether the member dismissed the row for exactly these new items
+ * (an opted_out card state on a key naming the counts and the items, so it
+ * holds on every device and anything new brings the row back). Read-only.
+ */
+export async function getSpotlightSummary(user: UserModel): Promise<SpotlightSummary> {
   const [{ rails }, seenRows] = await Promise.all([
     getSpotlightRails(user),
     db.spotlightSeenItem.findMany({ where: { userId: user.id }, select: { kind: true, itemId: true } }),
   ]);
-  return spotlightNewCounts(rails, new Set(seenRows.map((row) => seenItemKey(row.kind, row.itemId))));
+  const seen = new Set(seenRows.map((row) => seenItemKey(row.kind, row.itemId)));
+  const counts = spotlightNewCounts(rails, seen);
+  const newRefs = spotlightNewItems(rails, seen);
+  const key = summaryKey(counts, newRefs);
+  const dismissedRow =
+    counts.total > 0
+      ? await db.engagementCardState.findUnique({
+          where: { userId_cardKey: { userId: user.id, cardKey: key } },
+          select: { outcome: true },
+        })
+      : null;
+  return {
+    counts,
+    ...summaryContent(rails, newRefs),
+    key,
+    dismissed: dismissedRow?.outcome === EngagementCardOutcome.opted_out,
+  };
 }
 
 /**

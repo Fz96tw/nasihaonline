@@ -38,6 +38,14 @@ import {
   showSpotlightDot,
   spotlightNewCounts,
   spotlightNewItems,
+  showSpotlightSummary,
+  summaryChips,
+  summaryContent,
+  summaryKey,
+  summaryRowAllowed,
+  summaryRowIndex,
+  type SpotlightNewCounts,
+  type SpotlightSummary,
   type EngagementCardStateLite,
   type SpotlightCard,
   type SpotlightCardKind,
@@ -495,5 +503,107 @@ describe("New in Spotlight (1.15)", () => {
   test("[AC:45603826:ac_5] error case: counts that couldn't load mean no dot", () => {
     assert.equal(showSpotlightDot(null), false);
     assert.equal(showSpotlightDot(undefined), false);
+  });
+});
+
+describe("Spotlight summary row (1.16)", () => {
+  const counts = (help: number, unanswered: number, people: number, newMembers: number): SpotlightNewCounts => ({
+    help,
+    unanswered,
+    people,
+    "new-members": newMembers,
+    total: help + unanswered + people + newMembers,
+  });
+  const summary = (overrides: Partial<SpotlightSummary> = {}): SpotlightSummary => ({
+    counts: counts(1, 0, 0, 0),
+    top: { kind: "help", title: "Help me", byline: "Sara is asking for help", href: "/forums/x/1" },
+    avatars: [],
+    key: "spotlight-summary:1-0-0-0-x",
+    dismissed: false,
+    ...overrides,
+  });
+  function railWithAuthors(kind: "help" | "unanswered", ids: string[]): SpotlightCard {
+    return {
+      ...card(kind, `${kind}:x`, 0),
+      items: ids.map((id) => ({ id, title: `Title ${id}`, href: `/forums/f/${id}`, author: { name: `Author ${id}`, avatarUrl: null } })),
+    };
+  }
+  function people(kind: "people" | "new-members", ids: string[]): SpotlightCard {
+    return {
+      ...card(kind, `${kind}:x`, 0),
+      people: ids.map((id) => ({
+        id,
+        name: `Member ${id}`,
+        avatarUrl: `/avatars/${id}`,
+        location: null,
+        sharedInterests: [],
+        sharedExpertise: [],
+        openTo: [],
+        profileHref: `/members/${id}`,
+      })),
+    };
+  }
+
+  test("[AC:c2a563ab:ac_1] the row names the most relevant new item with its author, a chip per kind with something new, and up to three faces", () => {
+    const rails = [railWithAuthors("help", ["h1", "h2"]), railWithAuthors("unanswered", ["u1"]), people("people", ["p1", "p2"]), people("new-members", ["n1"])];
+    const seen = new Set([seenItemKey("help", "h1")]);
+    const { top, avatars } = summaryContent(rails, spotlightNewItems(rails, seen));
+    // h1 was seen, so the newest unseen help request leads, with who asked.
+    assert.deepEqual(top, { kind: "help", title: "Title h2", byline: "Author h2 is asking for help", href: "/forums/f/h2" });
+    // New members first, then people, capped at three.
+    assert.deepEqual(avatars.map((face) => face.name), ["Member n1", "Member p1", "Member p2"]);
+    assert.deepEqual(summaryChips(counts(2, 1, 0, 3)), [
+      { kind: "help", label: "2 need help", href: "/whats-new?view=spotlight#help" },
+      { kind: "unanswered", label: "1 unanswered", href: "/whats-new?view=spotlight#unanswered" },
+      { kind: "new-members", label: "3 new", href: "/whats-new?view=spotlight#new-members" },
+    ]);
+    assert.equal(summaryChips(counts(0, 0, 4, 0))[0].label, "4 share your interests");
+  });
+
+  test("[AC:c2a563ab:ac_1] with no new help request the row names a question, then a new member; authors fill the faces", () => {
+    const rails = [railWithAuthors("help", ["h1"]), railWithAuthors("unanswered", ["u1"]), people("new-members", ["n1"])];
+    const allButQuestion = new Set([seenItemKey("help", "h1"), seenItemKey("new-members", "n1")]);
+    const question = summaryContent(rails, spotlightNewItems(rails, allButQuestion));
+    assert.deepEqual(question.top, { kind: "unanswered", title: "Title u1", byline: "asked by Author u1", href: "/forums/f/u1" });
+    assert.deepEqual(question.avatars, [{ name: "Author u1", avatarUrl: null }]);
+    const onlyMember = summaryContent(rails, spotlightNewItems(rails, new Set([seenItemKey("help", "h1"), seenItemKey("unanswered", "u1")])));
+    assert.equal(onlyMember.top?.title, "Member n1");
+    assert.equal(onlyMember.top?.byline, "just joined and shares your interests");
+  });
+
+  test("[AC:c2a563ab:ac_2] the row has one fixed place: after the 5th item, or the last when there are fewer", () => {
+    assert.equal(summaryRowIndex(20), 5);
+    assert.equal(summaryRowIndex(40), 5, "loading more never moves or repeats it");
+    assert.equal(summaryRowIndex(3), 3);
+    assert.equal(summaryRowIndex(0), 0);
+  });
+
+  test("[AC:c2a563ab:ac_3] no row without something new, during a search or with a type filter", () => {
+    assert.equal(summaryRowAllowed(undefined, undefined), true);
+    assert.equal(summaryRowAllowed("fishing", undefined), false);
+    assert.equal(summaryRowAllowed(undefined, "event"), false);
+    assert.equal(summaryRowAllowed(undefined, "help"), false);
+    assert.equal(showSpotlightSummary(summary()), true);
+    assert.equal(showSpotlightSummary(summary({ counts: counts(0, 0, 0, 0), top: null })), false);
+  });
+
+  test("[AC:c2a563ab:ac_5] a dismissal names the counts and the new items, so it holds until either changes", () => {
+    const refs = (...ids: string[]) => ids.map((id) => ({ kind: "help" as const, id }));
+    const key = summaryKey(counts(2, 0, 0, 0), refs("a", "b"));
+    assert.match(key, /^spotlight-summary:2-0-0-0-[0-9a-z]+$/);
+    // The same new items in any order make the same key.
+    assert.equal(summaryKey(counts(2, 0, 0, 0), refs("b", "a")), key);
+    // A count changes: a new key.
+    assert.notEqual(summaryKey(counts(3, 0, 0, 0), refs("a", "b", "c")), key);
+    // A full rail swaps an item without changing the count: still a new key.
+    assert.notEqual(summaryKey(counts(2, 0, 0, 0), refs("b", "c")), key);
+    // It passes the card-outcome route's key check.
+    assert.match(key, /^[a-z-]+:[A-Za-z0-9_:.\-]+$/);
+    assert.equal(showSpotlightSummary(summary({ dismissed: true })), false);
+  });
+
+  test("[AC:c2a563ab:ac_7] error case: a summary that couldn't load means no row", () => {
+    assert.equal(showSpotlightSummary(null), false);
+    assert.equal(showSpotlightSummary(undefined), false);
   });
 });

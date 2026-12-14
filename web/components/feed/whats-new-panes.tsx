@@ -1,10 +1,22 @@
 "use client";
 
-import { useEffect, useRef, useState, type ReactNode } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { FollowingFeed } from "@/components/feed/following-feed";
 import { PaneSlider, type Pane } from "@/components/shared/pane-slider";
+import { postCardAction } from "@/components/spotlight/card-actions";
 import { SpotlightPane } from "@/components/spotlight/spotlight-rails";
-import { showSpotlightDot, whatsNewPaneIds, type SpotlightNewCounts, type WhatsNewPaneId } from "@/lib/spotlight";
+import {
+  SpotlightSummaryContext,
+  type SpotlightSummaryContextValue,
+} from "@/components/spotlight/spotlight-summary-context";
+import {
+  RAIL_ANCHORS,
+  showSpotlightDot,
+  whatsNewPaneIds,
+  type SpotlightRailKind,
+  type SpotlightSummary,
+  type WhatsNewPaneId,
+} from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
 const PANE_LABELS: Record<WhatsNewPaneId, string> = { all: "All", following: "Following", spotlight: "Spotlight" };
@@ -36,13 +48,15 @@ function SpotlightLabel({ hasNew }: { hasNew: boolean }) {
 }
 
 /**
- * Whether the Spotlight has anything new (1.15). Loaded after the feed, never
- * holding it up; a failed load just means no dot. Opening the pane clears it
- * here at once (the pane records the visit for the member's other devices),
- * and a count that arrives after that is ignored.
+ * The Spotlight summary (1.15 / 1.16): what's new per kind, which lights the
+ * pill's dot, and what the All feed's summary row shows. Loaded once after
+ * the feed, never holding it up; a failed load just means no dot and no row.
+ * Once the pane has been opened on this page view the dot and the row are
+ * gone (the pane records the visit for the member's other devices), and a
+ * summary that arrives after that is ignored.
  */
-function useSpotlightDot(spotlightOpen: boolean): boolean {
-  const [hasNew, setHasNew] = useState(false);
+function useSpotlightSummaryData(spotlightOpen: boolean): { summary: SpotlightSummary | null; opened: boolean } {
+  const [summary, setSummary] = useState<SpotlightSummary | null>(null);
   const opened = useRef(spotlightOpen);
   if (spotlightOpen) opened.current = true;
 
@@ -50,23 +64,19 @@ function useSpotlightDot(spotlightOpen: boolean): boolean {
     if (opened.current) return;
     let cancelled = false;
     fetch("/api/me/spotlight/new", { cache: "no-store" })
-      .then((response) => (response.ok ? (response.json() as Promise<SpotlightNewCounts>) : null))
-      .then((counts) => {
-        if (!cancelled && !opened.current) setHasNew(showSpotlightDot(counts));
+      .then((response) => (response.ok ? (response.json() as Promise<SpotlightSummary>) : null))
+      .then((result) => {
+        if (!cancelled && !opened.current) setSummary(result);
       })
       .catch(() => {
-        // No dot: the pill and the feed work as before.
+        // No dot and no row: the pill and the feed work as before.
       });
     return () => {
       cancelled = true;
     };
   }, []);
 
-  useEffect(() => {
-    if (spotlightOpen) setHasNew(false);
-  }, [spotlightOpen]);
-
-  return hasNew && !opened.current;
+  return { summary, opened: opened.current };
 }
 
 /**
@@ -113,12 +123,52 @@ export function WhatsNewPanes({
   initialPane: WhatsNewPaneId;
 }) {
   const [active, setActive] = useState<string>(initialPane);
-  const spotlightHasNew = useSpotlightDot(active === "spotlight");
+  const { summary, opened: spotlightOpened } = useSpotlightSummaryData(active === "spotlight");
+  const spotlightHasNew = !spotlightOpened && showSpotlightDot(summary?.counts);
+  const [summaryDismissed, setSummaryDismissed] = useState(false);
+  // Bumped each time the summary row opens the pane, so it scrolls to the asked-for rail even if already loaded.
+  const [railRequest, setRailRequest] = useState(0);
+
+  const switchTo = useCallback((id: WhatsNewPaneId) => {
+    setActive(id);
+    syncViewParam(id);
+  }, []);
+
+  /** The summary row's chips (at a rail, via the same #help… hash a link would use) and Open Spotlight (at the top). */
+  const openSpotlight = useCallback(
+    (kind?: SpotlightRailKind) => {
+      try {
+        const url = new URL(window.location.href);
+        url.hash = kind ? RAIL_ANCHORS[kind] : "";
+        window.history.replaceState(window.history.state, "", url);
+      } catch {
+        // The pane still opens, just without the rail.
+      }
+      switchTo("spotlight");
+      setRailRequest((count) => count + 1);
+      window.scrollTo({ top: 0 });
+    },
+    [switchTo],
+  );
+
+  const summaryContext = useMemo<SpotlightSummaryContextValue>(
+    () => ({
+      summary: summary && summaryDismissed ? { ...summary, dismissed: true } : summary,
+      spotlightOpened,
+      openSpotlight,
+      dismissSummary: () => {
+        setSummaryDismissed(true);
+        // On every device, until the counts (and so the key) change: the member's own card state.
+        if (summary) postCardAction(summary.key, "opted_out");
+      },
+    }),
+    [summary, summaryDismissed, spotlightOpened, openSpotlight],
+  );
 
   const content: Record<WhatsNewPaneId, ReactNode> = {
     all: allPane,
     following: <FollowingFeed active={active === "following"} currentUserId={currentUserId} />,
-    spotlight: <SpotlightPane active={active === "spotlight"} />,
+    spotlight: <SpotlightPane active={active === "spotlight"} railRequest={railRequest} />,
   };
   const panes: Pane[] = whatsNewPaneIds(showFollowing).map((id) => ({
     id,
@@ -129,25 +179,24 @@ export function WhatsNewPanes({
   }));
 
   return (
-    <PaneSlider
-      idPrefix="whats-new"
-      tabsLabel="What's New view"
-      value={active}
-      onValueChange={(id) => {
-        setActive(id);
-        syncViewParam(id as WhatsNewPaneId);
-      }}
-      panes={panes}
-      tabClassName={tabClassName}
-      renderTabs={({ tabs, active: current }) => (
-        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
-          <div className="flex min-w-0 flex-col gap-1.5">
-            {header}
-            {current === "all" && allPaneControls}
+    <SpotlightSummaryContext.Provider value={summaryContext}>
+      <PaneSlider
+        idPrefix="whats-new"
+        tabsLabel="What's New view"
+        value={active}
+        onValueChange={(id) => switchTo(id as WhatsNewPaneId)}
+        panes={panes}
+        tabClassName={tabClassName}
+        renderTabs={({ tabs, active: current }) => (
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-2">
+            <div className="flex min-w-0 flex-col gap-1.5">
+              {header}
+              {current === "all" && allPaneControls}
+            </div>
+            {tabs}
           </div>
-          {tabs}
-        </div>
-      )}
-    />
+        )}
+      />
+    </SpotlightSummaryContext.Provider>
   );
 }

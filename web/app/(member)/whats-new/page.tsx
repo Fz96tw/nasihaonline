@@ -16,8 +16,9 @@ import {
   type FeedFilter,
 } from "@/lib/feed";
 import { SpotlightLoader } from "@/components/spotlight/spotlight-loader";
-import { spotlightAllowed, whatsNewInitialPane } from "@/lib/spotlight";
+import { spotlightAllowed, summaryRowAllowed, whatsNewInitialPane } from "@/lib/spotlight";
 import { FeedList } from "@/components/feed/feed-list";
+import { SpotlightSummaryRow } from "@/components/spotlight/spotlight-summary-row";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
 import { ThisWeekEventsStrip, ThisWeekPill, WeekStripProvider } from "@/components/feed/this-week-events-strip";
@@ -217,6 +218,8 @@ export default async function WhatsNewPage({
           q={q}
           myCommunities={myCommunities}
           currentUserId={user.id}
+          // Spotlight summary (1.16): only on the plain browse view; it renders nothing until it has something new.
+          insertAfter={summaryRowAllowed(q, activeType) ? <SpotlightSummaryRow /> : undefined}
         />
       </div>
     </>

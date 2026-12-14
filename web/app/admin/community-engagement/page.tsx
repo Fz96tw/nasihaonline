@@ -4,14 +4,15 @@ import { LaunchTileForm } from "@/components/admin/launch-tile-form";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { requireAdminPage } from "@/lib/admin-page";
 import { db } from "@/lib/db";
+import { SPOTLIGHT_EVENTS } from "@/lib/analytics";
 import { LAUNCH_WINDOW_DAYS } from "@/lib/spotlight";
 
 export const metadata: Metadata = { title: "Community Engagement" };
 
 /**
- * /admin/community-engagement — Spotlight (PRD §4.19). For now one control:
- * the "New: Need help / Can help" launch card, which runs for 60 days from
- * when an admin starts it.
+ * /admin/community-engagement — Spotlight (PRD §4.19): the "New: Need help /
+ * Can help" launch card, which runs for 60 days from when an admin starts it,
+ * and the list of Spotlight events measured in Umami (types and states only).
  */
 export default async function AdminCommunityEngagementPage() {
   await requireAdminPage();
@@ -42,6 +43,28 @@ export default async function AdminCommunityEngagementPage() {
         </CardHeader>
         <CardContent>
           <LaunchTileForm launchedAt={launchedAt?.toISOString() ?? null} endsAt={endsAt?.toISOString() ?? null} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>What we measure</CardTitle>
+          <CardDescription>
+            Spotlight events go to Umami (Events) under these names. They carry only card types, rail kinds, career
+            stage and small states, never member or item ids, names or titles.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <dl className="grid gap-x-6 gap-y-2 text-sm sm:grid-cols-[max-content_1fr]">
+            {SPOTLIGHT_EVENTS.map(({ event, meaning }) => (
+              <div key={event} className="contents">
+                <dt>
+                  <code className="rounded bg-muted px-1.5 py-0.5 text-xs">spotlight-{event}</code>
+                </dt>
+                <dd className="text-muted-foreground">{meaning}</dd>
+              </div>
+            ))}
+          </dl>
         </CardContent>
       </Card>
     </main>

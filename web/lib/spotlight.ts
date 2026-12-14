@@ -42,6 +42,8 @@ export type SpotlightItem = {
   href: string;
   /** The item's own button on a Spotlight tab rail card, e.g. "Offer help", "Volunteer to review", "Reply". */
   actionLabel?: string;
+  /** Who asked (help requests, review calls, questions), for the All feed's summary row (1.16). */
+  author?: { name: string; avatarUrl: string | null };
 };
 
 /**
@@ -502,3 +504,141 @@ export function showSpotlightDot(counts: Pick<SpotlightNewCounts, "total"> | nul
 
 /** How long a seen row lasts without being on screen again before it's pruned. */
 export const SEEN_ITEM_TTL_DAYS = 90;
+
+// --- Spotlight summary row in the All feed (1.16) ---------------------------
+
+/** One face in the summary row's avatar stack. */
+export type SummaryAvatar = { name: string; avatarUrl: string | null };
+
+/** What the All feed's summary row shows: new counts, the most relevant new item, a few faces. */
+export type SpotlightSummary = {
+  counts: SpotlightNewCounts;
+  /** The single most relevant new item, in words. Null when nothing is new. */
+  top: { kind: SpotlightRailKind; title: string; byline: string | null; href: string } | null;
+  /** Up to SUMMARY_MAX_AVATARS faces: new members first, then who asked the new items. */
+  avatars: SummaryAvatar[];
+  /** The dismiss key: it names the counts and which items are new, so anything new brings the row back. */
+  key: string;
+  /** The member dismissed the row for exactly these counts (on any device). */
+  dismissed: boolean;
+};
+
+export const SUMMARY_MAX_AVATARS = 3;
+/** The row goes after about this many All feed items (or after the last, if there are fewer). */
+export const SUMMARY_AFTER_ITEMS = 5;
+
+/**
+ * The summary row's dismiss key, e.g. "spotlight-summary:3-2-4-2-k1x9q":
+ * the counts (help, unanswered, people, new-members) plus a short hash of
+ * which items are new. Rails are capped, so a new item can replace an old one
+ * without changing a count; the hash still changes, and the row comes back.
+ */
+export function summaryKey(counts: SpotlightNewCounts, newRefs: SpotlightSeenRef[]): string {
+  let hash = 2166136261;
+  for (const key of newRefs.map((ref) => seenItemKey(ref.kind, ref.id)).sort()) {
+    for (const char of `${key}|`) {
+      hash ^= char.charCodeAt(0);
+      hash = Math.imul(hash, 16777619);
+    }
+  }
+  return `spotlight-summary:${counts.help}-${counts.unanswered}-${counts.people}-${counts["new-members"]}-${(hash >>> 0).toString(36)}`;
+}
+
+/** Which new item the row names first: someone asking for help, then an unanswered question, then new members, then shared interests. */
+const SUMMARY_TOP_ORDER: SpotlightRailKind[] = ["help", "unanswered", "new-members", "people"];
+
+/**
+ * The summary row's content from the member's rails and the new items in
+ * them (spotlightNewItems): the most relevant new item and a few faces.
+ */
+export function summaryContent(
+  rails: SpotlightCard[],
+  newRefs: SpotlightSeenRef[],
+): Pick<SpotlightSummary, "top" | "avatars"> {
+  const isNew = new Set(newRefs.map((ref) => seenItemKey(ref.kind, ref.id)));
+  const railOf = (kind: SpotlightRailKind) => rails.find((card) => card.kind === kind);
+
+  let top: SpotlightSummary["top"] = null;
+  for (const kind of SUMMARY_TOP_ORDER) {
+    const card = railOf(kind);
+    if (!card) continue;
+    if (card.people) {
+      const person = card.people.find((candidate) => isNew.has(seenItemKey(kind, candidate.id)));
+      if (person) {
+        top = {
+          kind,
+          title: person.name,
+          byline: kind === "new-members" ? "just joined and shares your interests" : "shares your interests",
+          href: person.profileHref,
+        };
+        break;
+      }
+      continue;
+    }
+    const item = card.items.find((candidate) => isNew.has(seenItemKey(kind, candidate.id)));
+    if (item) {
+      top = {
+        kind,
+        title: item.title,
+        byline: item.author ? (kind === "help" ? `${item.author.name} is asking for help` : `asked by ${item.author.name}`) : null,
+        href: item.href,
+      };
+      break;
+    }
+  }
+
+  const avatars: SummaryAvatar[] = [];
+  const seenNames = new Set<string>();
+  const add = (face: SummaryAvatar) => {
+    if (avatars.length >= SUMMARY_MAX_AVATARS || seenNames.has(face.name)) return;
+    seenNames.add(face.name);
+    avatars.push(face);
+  };
+  for (const kind of ["new-members", "people"] as const) {
+    for (const person of railOf(kind)?.people ?? []) {
+      if (isNew.has(seenItemKey(kind, person.id))) add({ name: person.name, avatarUrl: person.avatarUrl });
+    }
+  }
+  for (const kind of ["help", "unanswered"] as const) {
+    for (const item of railOf(kind)?.items ?? []) {
+      if (item.author && isNew.has(seenItemKey(kind, item.id))) add(item.author);
+    }
+  }
+  return { top, avatars };
+}
+
+const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
+  help: (count) => `${count} need help`,
+  unanswered: (count) => `${count} unanswered`,
+  people: (count) => `${count} share your interests`,
+  "new-members": (count) => `${count} new`,
+};
+
+/** One chip per kind with new items, in rail order; each opens the Spotlight pane at its rail. */
+export function summaryChips(counts: SpotlightNewCounts): { kind: SpotlightRailKind; label: string; href: string }[] {
+  return (RAIL_KINDS as SpotlightRailKind[])
+    .filter((kind) => counts[kind] > 0)
+    .map((kind) => ({ kind, label: CHIP_LABELS[kind](counts[kind]), href: `/whats-new?view=spotlight#${RAIL_ANCHORS[kind]}` }));
+}
+
+/**
+ * Whether the All feed has a place for the summary row: only the plain
+ * browse view, never during a search or with a type filter on (the same rule
+ * as the This-week strip).
+ */
+export function summaryRowAllowed(q: string | null | undefined, activeType: string | null | undefined): boolean {
+  return !q && !activeType;
+}
+
+/**
+ * Whether the row shows: only with something new, and not after the member
+ * dismissed these counts. Null (couldn't load) means no row.
+ */
+export function showSpotlightSummary(summary: SpotlightSummary | null | undefined): boolean {
+  return !!summary && summary.counts.total > 0 && !summary.dismissed;
+}
+
+/** Where the row goes in the feed: after the 5th item, or after the last when there are fewer. */
+export function summaryRowIndex(itemCount: number): number {
+  return Math.min(SUMMARY_AFTER_ITEMS, itemCount);
+}

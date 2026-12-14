@@ -1,9 +1,10 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { type FeedItem, type FeedFilter, type FeedCursor, encodeFeedCursor } from "@/lib/feed";
 import { FeedRow } from "@/components/feed/feed-row";
 import { Button } from "@/components/ui/button";
+import { summaryRowIndex } from "@/lib/spotlight";
 
 export function FeedList({
   initialItems,
@@ -16,6 +17,7 @@ export function FeedList({
   currentUserId,
   following,
   followingMember,
+  insertAfter,
 }: {
   initialItems: FeedItem[];
   initialCursor: FeedCursor | null;
@@ -38,6 +40,12 @@ export function FeedList({
   following?: boolean;
   /** Following pane narrowed to one followed member (chip selection). */
   followingMember?: string | null;
+  /**
+   * One extra row (the Spotlight summary, 1.16), placed once after about the
+   * 5th item (after the last when there are fewer). It's a single element at
+   * a fixed place, so loading more items never repeats it.
+   */
+  insertAfter?: ReactNode;
 }) {
   const [items, setItems] = useState(initialItems);
   const [cursor, setCursor] = useState(initialCursor);
@@ -74,11 +82,16 @@ export function FeedList({
     );
   }
 
+  const slotAfter = summaryRowIndex(items.length);
+
   return (
     <div className="flex flex-col">
       <ul className="flex flex-col divide-y-8 divide-muted">
-        {items.map((item) => (
-          <FeedRow key={`${item.type}-${item.id}`} item={item} q={q} currentUserId={currentUserId} />
+        {items.map((item, index) => (
+          <Fragment key={`${item.type}-${item.id}`}>
+            <FeedRow item={item} q={q} currentUserId={currentUserId} />
+            {insertAfter && index === slotAfter - 1 && insertAfter}
+          </Fragment>
         ))}
       </ul>
       {hasMore && (

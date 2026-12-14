@@ -47,7 +47,29 @@ export type SpotlightEvent =
   | "need-help"
   | "can-help"
   | "introduced"
-  | "followed";
+  | "followed"
+  // The All feed's summary row (1.16); a chip's cardType is its rail kind.
+  | "summary-shown"
+  | "summary-opened"
+  | "summary-chip"
+  | "summary-dismissed";
+
+/** Every Spotlight event, as Umami names it (spotlight-…): listed on /admin/community-engagement. */
+export const SPOTLIGHT_EVENTS: { event: SpotlightEvent; meaning: string }[] = [
+  { event: "deck-shown", meaning: "The Spotlight deck opened (with what triggered it)" },
+  { event: "deck-closed", meaning: "The deck closed (how, whether anything was tapped, cards viewed)" },
+  { event: "card-viewed", meaning: "A card came into view (by card type; source tab for the Spotlight tab)" },
+  { event: "card-clicked", meaning: "A card's item, See all or button was tapped (by card type)" },
+  { event: "card-opted-out", meaning: "Don't remind me on an onboarding or launch card" },
+  { event: "need-help", meaning: "Need help? tapped" },
+  { event: "can-help", meaning: "Can help? tapped" },
+  { event: "introduced", meaning: "Send a hello / Welcome them sent (by card type)" },
+  { event: "followed", meaning: "Follow tapped on a people card (by card type)" },
+  { event: "summary-shown", meaning: "The All feed's Spotlight summary row was shown" },
+  { event: "summary-opened", meaning: "Open Spotlight tapped on the summary row" },
+  { event: "summary-chip", meaning: "A summary row chip was tapped (by rail kind: help, unanswered, people, new-members)" },
+  { event: "summary-dismissed", meaning: "The summary row was dismissed" },
+];
 
 export function trackSpotlight(
   event: SpotlightEvent,

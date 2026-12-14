@@ -556,7 +556,7 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(page, /const showPanes = !q;/);
     assert.match(page, /showFollowing=\{followsSomeone\}/);
     assert.match(panes, /whatsNewPaneIds\(showFollowing\)/);
-    assert.match(panes, /spotlight: <SpotlightPane active=\{active === "spotlight"\} \/>/);
+    assert.match(panes, /spotlight: <SpotlightPane active=\{active === "spotlight"\}/);
     assert.match(panes, /spotlight: "Spotlight"/);
   });
 
@@ -640,16 +640,17 @@ describe("New in Spotlight (1.15)", () => {
 
   test("[AC:45603826:ac_1] the Spotlight pill shows the dot from the member's new count", () => {
     assert.match(panes, /fetch\("\/api\/me\/spotlight\/new", \{ cache: "no-store" \}\)/);
-    assert.match(panes, /setHasNew\(showSpotlightDot\(counts\)\)/);
+    assert.match(panes, /const spotlightHasNew = !spotlightOpened && showSpotlightDot\(summary\?\.counts\);/);
     assert.match(panes, /label: id === "spotlight" \? <SpotlightLabel hasNew=\{spotlightHasNew\} \/> : PANE_LABELS\[id\]/);
     assert.match(panes, /\{hasNew && \([\s\S]*data-spotlight-dot/);
   });
 
   test("[INV:server-side-auth] [INV:api-zod-validation] [AC:45603826:ac_2] opening the pane clears the dot here at once and, by recording what it showed, on every device", () => {
-    assert.match(panes, /useSpotlightDot\(active === "spotlight"\)/);
-    assert.match(panes, /if \(spotlightOpen\) setHasNew\(false\);/);
+    assert.match(panes, /useSpotlightSummaryData\(active === "spotlight"\)/);
+    assert.match(panes, /if \(spotlightOpen\) opened\.current = true;/);
+    assert.match(panes, /const spotlightHasNew = !spotlightOpened && /);
     // A count that lands after the pane opened can't bring the dot back.
-    assert.match(panes, /if \(!cancelled && !opened\.current\) setHasNew/);
+    assert.match(panes, /if \(!cancelled && !opened\.current\) setSummary\(result\);/);
     assert.match(rails, /const onScreen = railItemRefs\(data\?\.rails \?\? \[\]\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
     assert.match(actions, /post\("\/api\/me\/spotlight\/visit", \{ items \}\)/);
     // Stored server-side against the signed-in member only, after Zod.
@@ -663,7 +664,8 @@ describe("New in Spotlight (1.15)", () => {
     assert.match(server, /export async function getSpotlightNewCounts\(user: UserModel\)/);
     assert.match(server, /getSpotlightRails\(user\),\s*db\.spotlightSeenItem\.findMany\(\{ where: \{ userId: user\.id \}/);
     assert.match(newRoute, /user = await requireUser\(\);/);
-    assert.match(newRoute, /getSpotlightNewCounts\(user\)/);
+    assert.match(newRoute, /getSpotlightSummary\(user\)/);
+    assert.match(server, /const counts = spotlightNewCounts\(rails, seen\);/);
     assert.doesNotMatch(newRoute, /searchParams|userId/);
   });
 
@@ -675,10 +677,89 @@ describe("New in Spotlight (1.15)", () => {
   });
 
   test("[AC:45603826:ac_5] error case: a failed count leaves the pill without a dot and never holds up the feed", () => {
-    assert.match(panes, /\(response\.ok \? \(response\.json\(\) as Promise<SpotlightNewCounts>\) : null\)/);
+    assert.match(panes, /\(response\.ok \? \(response\.json\(\) as Promise<SpotlightSummary>\) : null\)/);
     assert.match(panes, /\.catch\(\(\) => \{/);
     // Fetched by the client after the feed renders; the page never waits for it.
     assert.doesNotMatch(page, /getSpotlightNewCounts|spotlight\/new/);
     assert.match(newRoute, /status: 500/);
+  });
+});
+
+describe("Spotlight summary row (1.16)", () => {
+  const page = read("app/(member)/whats-new/page.tsx");
+  const panes = read("components/feed/whats-new-panes.tsx");
+  const list = read("components/feed/feed-list.tsx");
+  const row = read("components/spotlight/spotlight-summary-row.tsx");
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+  const server = read("lib/spotlight-server.ts");
+  const analytics = read("lib/analytics.ts");
+  const admin = read("app/admin/community-engagement/page.tsx");
+
+  test("[AC:c2a563ab:ac_1] the row shows the title, stacked faces, the top new item and a chip per kind, from the shared summary", () => {
+    assert.match(row, /Spotlight for you/);
+    assert.match(row, /-space-x-2[\s\S]*summary\.avatars\.map/);
+    assert.match(row, /data-spotlight-summary-top[\s\S]*\{summary\.top\.title\}[\s\S]*\{summary\.top\.byline\}/);
+    assert.match(row, /const chips = summaryChips\(summary\.counts\);/);
+    assert.match(row, /data-spotlight-summary-chip=\{chip\.kind\}/);
+    // Same request as the pill's dot: one fetch, shared through context.
+    assert.match(panes, /<SpotlightSummaryContext\.Provider value=\{summaryContext\}>/);
+    assert.match(server, /export async function getSpotlightSummary\(user: UserModel\): Promise<SpotlightSummary>/);
+    assert.match(read("app/api/me/spotlight/new/route.ts"), /getSpotlightSummary\(user\)/);
+    // Not a feed row: the old deck's scroll trigger never counts it.
+    assert.doesNotMatch(row, /data-feed-row/);
+  });
+
+  test("[AC:c2a563ab:ac_2] the feed places the row once, at a fixed index, so loading more never repeats it", () => {
+    assert.match(list, /const slotAfter = summaryRowIndex\(items\.length\);/);
+    assert.match(list, /\{insertAfter && index === slotAfter - 1 && insertAfter\}/);
+    assert.equal((list.match(/insertAfter &&/g) ?? []).length, 1);
+    // Shown is tracked once per page view.
+    assert.match(row, /if \(!visible \|\| tracked\.current\) return;\s*tracked\.current = true;/);
+  });
+
+  test("[AC:c2a563ab:ac_3] no row during a search or a type filter, nor without something new, nor once the pane was opened", () => {
+    assert.match(page, /insertAfter=\{summaryRowAllowed\(q, activeType\) \? <SpotlightSummaryRow \/> : undefined\}/);
+    assert.match(row, /const visible = !!context && !context\.spotlightOpened && showSpotlightSummary\(summary\);/);
+    assert.match(row, /if \(!visible \|\| !context \|\| !summary\) return null;/);
+  });
+
+  test("[AC:c2a563ab:ac_4] a chip opens the pane at its rail, Open Spotlight at the top", () => {
+    assert.match(row, /context\.openSpotlight\(chip\.kind\);/);
+    assert.match(row, /context\.openSpotlight\(\);/);
+    assert.match(panes, /url\.hash = kind \? RAIL_ANCHORS\[kind\] : "";/);
+    assert.match(panes, /switchTo\("spotlight"\);\s*setRailRequest\(\(count\) => count \+ 1\);\s*window\.scrollTo\(\{ top: 0 \}\);/);
+    assert.match(panes, /<SpotlightPane active=\{active === "spotlight"\} railRequest=\{railRequest\} \/>/);
+    // The pane honours a fresh request's hash even if it had already loaded.
+    assert.match(rails, /if \(railRequest > 0\) scrolledToHash\.current = false;/);
+    assert.match(rails, /\}, \[active, status, railRequest\]\);/);
+  });
+
+  test("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] dismissing records the member's own opted_out state for these counts, which the summary reads back", () => {
+    assert.match(panes, /setSummaryDismissed\(true\);[\s\S]*postCardAction\(summary\.key, "opted_out"\)/);
+    assert.match(server, /const key = summaryKey\(counts, newRefs\);/);
+    assert.match(server, /where: \{ userId_cardKey: \{ userId: user\.id, cardKey: key \} \}/);
+    assert.match(server, /dismissed: dismissedRow\?\.outcome === EngagementCardOutcome\.opted_out/);
+  });
+
+  test("[INV:analytics-no-personal-data] [AC:c2a563ab:ac_6] shown, opened, chip (by kind) and dismissed are tracked with types only, and listed for admins", () => {
+    for (const event of ["summary-shown", "summary-opened", "summary-chip", "summary-dismissed"]) {
+      assert.match(analytics, new RegExp(`\\| "${event}"`));
+      assert.match(analytics, new RegExp(`event: "${event}"`));
+    }
+    assert.match(row, /trackSpotlight\("summary-shown", \{ cardType: "spotlight-summary" \}\)/);
+    assert.match(row, /trackSpotlight\("summary-opened", \{ cardType: "spotlight-summary" \}\)/);
+    assert.match(row, /trackSpotlight\("summary-chip", \{ cardType: chip\.kind \}\)/);
+    assert.match(row, /trackSpotlight\("summary-dismissed", \{ cardType: "spotlight-summary" \}\)/);
+    // Never a title, name, href or id.
+    for (const call of row.match(/trackSpotlight\([^)]*\)/g) ?? []) assert.doesNotMatch(call, /title|name|href|\.id\b|byline/);
+    assert.match(admin, /SPOTLIGHT_EVENTS\.map/);
+    assert.match(admin, /spotlight-\{event\}/);
+  });
+
+  test("[AC:c2a563ab:ac_7] error case: a summary that fails to load leaves the row out; the feed never waits on it", () => {
+    assert.match(panes, /\(response\.ok \? \(response\.json\(\) as Promise<SpotlightSummary>\) : null\)/);
+    assert.match(panes, /\/\/ No dot and no row: the pill and the feed work as before\./);
+    assert.doesNotMatch(page, /getSpotlightSummary/);
+    assert.match(row, /if \(!visible \|\| !context \|\| !summary\) return null;/);
   });
 });

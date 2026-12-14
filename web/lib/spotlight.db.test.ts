@@ -316,6 +316,68 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     );
   });
 
+  // --- 1.16 Spotlight summary row -----------------------------------------------
+
+  it("[INV:content-visibility-everywhere] [AC:c2a563ab:ac_1] the summary names a real new help request and who asked, never one the viewer can't open", async () => {
+    const author = await member("sum-author", {}, { careerStage: "student" });
+    const viewer = await member("sum-viewer", {}, {
+      careerStage: "student",
+      interestAreas: ["fishing"],
+      followsAllCommunities: false,
+      communities: { create: { communityId: createdCommunityIds[0] } },
+    });
+    // A gated question, created last so it would lead if visibility were ignored.
+    const asked = await helpThread(author.id, `Summary help ${suffix}`);
+    const gated = await thread(gatedForumId, author.id, `Summary gated ${suffix}`);
+
+    const summary = await sp.getSpotlightSummary(await fresh(viewer));
+    assert.ok(summary.counts.help >= 1);
+    assert.equal(summary.top?.kind, "help");
+    // Other help requests in the scratch DB may be newer; the top one is always a help request from the rails.
+    const { rails } = await sp.getSpotlightRails(await fresh(viewer));
+    const helpIds = rails.find((rail) => rail.kind === "help")?.items.map((item) => item.id) ?? [];
+    assert.ok(helpIds.includes(asked.id));
+    assert.notEqual(summary.top?.href, `/forums/${gatedForumId}/${gated.id}`);
+    const ownRow = rails.find((rail) => rail.kind === "help")?.items.find((item) => item.id === asked.id);
+    assert.equal(ownRow?.author?.name, `SPOT sum-author ${suffix}`);
+    assert.ok(summary.avatars.length >= 1 && summary.avatars.length <= 3);
+    assert.ok(summary.key.startsWith(`spotlight-summary:${summary.counts.help}-${summary.counts.unanswered}-${summary.counts.people}-${summary.counts["new-members"]}-`));
+    assert.equal(summary.dismissed, false);
+  });
+
+  it("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] a dismissal holds on every device until the counts change, and only for that member", async () => {
+    const author = await member("dismiss-author", {}, { careerStage: "student" });
+    const viewer = await member("dismiss-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const bystander = await member("dismiss-bystander", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    await helpThread(author.id, `Dismiss help ${suffix}`);
+
+    const first = await sp.getSpotlightSummary(await fresh(viewer));
+    assert.ok(first.counts.total > 0);
+    await sp.recordEngagementCardAction(viewer.id, first.key, "opted_out");
+    // A fresh read, as another device would make.
+    assert.equal((await sp.getSpotlightSummary(await fresh(viewer))).dismissed, true);
+    assert.equal((await sp.getSpotlightSummary(await fresh(bystander))).dismissed, false, "another member's row is untouched");
+
+    // Something new changes the key (even when a full rail keeps its count), so the row comes back.
+    await helpThread(author.id, `Dismiss help later ${suffix}`);
+    const later = await sp.getSpotlightSummary(await fresh(viewer));
+    assert.notEqual(later.key, first.key);
+    assert.equal(later.dismissed, false);
+  });
+
+  it("[AC:c2a563ab:ac_3] with nothing new there is nothing to show", async () => {
+    const { railItemRefs, showSpotlightSummary } = await import("@/lib/spotlight");
+    const author = await member("quiet-author", {}, { careerStage: "student" });
+    const viewer = await member("quiet-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    await helpThread(author.id, `Quiet help ${suffix}`);
+    const { rails } = await sp.getSpotlightRails(await fresh(viewer));
+    await sp.recordSpotlightVisit(viewer.id, railItemRefs(rails));
+    const summary = await sp.getSpotlightSummary(await fresh(viewer));
+    assert.equal(summary.counts.total, 0);
+    assert.equal(summary.top, null);
+    assert.equal(showSpotlightSummary(summary), false);
+  });
+
   // --- 1.10 Spotlight ---------------------------------------------------------
 
   it("[AC:6a458de9:ac_1] nothing the bell already notifies becomes a card: meeting requests, review volunteers, events", async () => {

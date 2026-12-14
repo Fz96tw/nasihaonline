@@ -236,8 +236,13 @@ function Rail({
   );
 }
 
-/** The Spotlight pane. `active` is whether it's the pane showing; it loads on first activation. */
-export function SpotlightPane({ active }: { active: boolean }) {
+/**
+ * The Spotlight pane. `active` is whether it's the pane showing; it loads on
+ * first activation. `railRequest` changes each time the All feed's summary
+ * row opens the pane (1.16), which then scrolls to the rail the URL hash
+ * names, even if the pane was already loaded.
+ */
+export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; railRequest?: number }) {
   const [status, setStatus] = useState<Status>("idle");
   const [data, setData] = useState<SpotlightRailsData | null>(null);
   const [intros, setIntros] = useState<Record<string, IntroState>>({});
@@ -279,6 +284,11 @@ export function SpotlightPane({ active }: { active: boolean }) {
     }
   }, [active, status, data, careerStage]);
 
+  // A new request from the summary row: honour the hash it set, once more.
+  useEffect(() => {
+    if (railRequest > 0) scrolledToHash.current = false;
+  }, [railRequest]);
+
   // /whats-new?view=spotlight#people: scroll to that rail once it exists.
   useEffect(() => {
     if (!active || status !== "ready" || scrolledToHash.current) return;
@@ -291,7 +301,7 @@ export function SpotlightPane({ active }: { active: boolean }) {
       document.getElementById(RAIL_ANCHORS[kind])?.scrollIntoView({ block: "start" });
     }, 350);
     return () => clearTimeout(timer);
-  }, [active, status]);
+  }, [active, status, railRequest]);
 
   function onEngage(card: SpotlightCard) {
     postCardAction(card.key, "acted");
