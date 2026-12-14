@@ -31,7 +31,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
   let feed: typeof import("@/lib/feed-server");
   let members: typeof import("@/lib/members-server");
   let intro: typeof import("@/lib/spotlight-intro-server");
-  type Member = Parameters<typeof import("@/lib/spotlight-server").getSpotlight>[0];
+  type Member = Parameters<typeof import("@/lib/spotlight-server").getSpotlightNudge>[0];
   type Card = import("@/lib/spotlight").SpotlightCard;
 
   const suffix = `${Date.now()}`;
@@ -88,7 +88,8 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
   const keysFor = async (user: Member) => (await candidates(user)).map((card) => card.key);
   const cardOf = async (user: Member, kind: Card["kind"]) => (await candidates(user)).find((card) => card.kind === kind);
   const itemIds = (card: Card | undefined) => card?.items.map((item) => item.id) ?? [];
-  const deckFor = async (user: Member) => (await sp.getSpotlight(await fresh(user))).cards;
+  // The All feed's onboarding/launch card (1.14), as any device would load it.
+  const nudgeFor = async (user: Member) => (await sp.getSpotlightNudge(await fresh(user))).card?.key ?? null;
 
   async function reviewCall(submitterId: string, overrides: Record<string, unknown> = {}) {
     return db.reviewItem.create({
@@ -224,7 +225,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.ok(rails.every((rail) => ["help", "unanswered", "people", "new-members"].includes(rail.kind)));
   });
 
-  it("[INV:spotlight-manual-never-paced] [AC:7689bd37:ac_2] rails hold more than a deck card, in rail order, and loading them records nothing", async () => {
+  it("[AC:7689bd37:ac_2] rails hold more than a card, in rail order, and loading them records nothing", async () => {
     const author = await member("rail-many-author", {}, { careerStage: "student" });
     const viewer = await member("rail-many-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const asked: { id: string }[] = [];
@@ -236,14 +237,12 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const kinds = rails.map((rail) => rail.kind);
     assert.deepEqual(kinds, ["help", "unanswered", "people", "new-members"].filter((kind) => kinds.includes(kind as Card["kind"])));
     const helpRail = rails.find((rail) => rail.kind === "help");
-    for (const request of asked) assert.ok(itemIds(helpRail).includes(request.id), "all five requests are on the rail, past the deck's 3");
+    for (const request of asked) assert.ok(itemIds(helpRail).includes(request.id), "all five requests are on the rail, past a card's 3");
     assert.equal(helpRail?.items.find((item) => item.id === asked[0].id)?.actionLabel, "Offer help");
-    assert.equal((await cardOf(viewer, "help"))?.items.length, 3, "the deck card still holds 3");
+    assert.equal((await cardOf(viewer, "help"))?.items.length, 3, "a card still holds 3");
 
-    const after = await fresh(viewer);
-    assert.equal(after.spotlightShownAt?.getTime() ?? null, before.spotlightShownAt?.getTime() ?? null);
-    assert.equal(after.spotlightIgnoredStreak, before.spotlightIgnoredStreak);
     assert.equal(await db.engagementCardState.count({ where: { userId: viewer.id } }), 0);
+    assert.equal(await db.spotlightSeenItem.count({ where: { userId: viewer.id } }), 0);
   });
 
   // --- 1.15 New in Spotlight ---------------------------------------------------
@@ -277,7 +276,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.ok(counts.help >= 1 && counts.unanswered >= 1);
   });
 
-  it("[INV:spotlight-manual-never-paced] [AC:45603826:ac_2] [AC:45603826:ac_1] a visit clears the count for every device, only for that member, until something new arrives", async () => {
+  it("[AC:45603826:ac_2] [AC:45603826:ac_1] a visit clears the count for every device, only for that member, until something new arrives", async () => {
     const { railItemRefs } = await import("@/lib/spotlight");
     const author = await member("visit-author", {}, { careerStage: "student" });
     const viewer = await member("visit-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
@@ -298,10 +297,8 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.equal(await db.spotlightSeenItem.count({ where: { userId: viewer.id, itemId: "stale-item" } }), 0);
     assert.ok((await sp.getSpotlightNewCounts(await fresh(bystander))).total > 0, "another member's dot is untouched");
     assert.equal(await db.spotlightSeenItem.count({ where: { userId: bystander.id } }), 0);
-    // Recording a visit never touches the old deck's pacing.
-    const after = await fresh(viewer);
-    assert.equal(after.spotlightShownAt?.getTime() ?? null, before.spotlightShownAt?.getTime() ?? null);
-    assert.equal(after.spotlightIgnoredStreak, before.spotlightIgnoredStreak);
+    // Recording a visit never touches card state (onboarding showings, outcomes).
+    assert.equal(await db.engagementCardState.count({ where: { userId: viewer.id } }), 0);
 
     // Something new lights it again, counted on its own.
     const later = await helpThread(author.id, `Visit help later ${suffix}`);
@@ -402,67 +399,42 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     }
   });
 
-  it("[AC:6a458de9:ac_4] the deck puts a due onboarding card first, then help, unanswered, people and new members, at most 4", async () => {
-    const asker = await member("deck-asker", {}, { careerStage: "student" });
-    // No interest areas (so the add-your-interests card is due); "Fishing" expertise and the test skill still match.
-    const withNudge = await member("deck-nudge", {}, { careerStage: "student", expertiseAreas: ["Fishing"] }, { skill: true });
-    const noNudge = await member("deck-plain", {}, { careerStage: "student", interestAreas: ["fishing"] }, { skill: true });
-    await member("deck-peer", { createdAt: new Date(Date.now() - 60 * DAY) }, { interestAreas: ["fishing"] }, { skill: true });
-    await helpThread(asker.id, `Deck help ${suffix}`);
-    await thread(otherForumId, asker.id, `Deck question ${suffix}`);
-    await member("deck-newbie", {}, { interestAreas: ["fishing"] }, { skill: true });
+  it("[AC:abe24c0c:ac_2] the All feed gets one card at most: the first due onboarding card, never a discovery card", async () => {
+    const asker = await member("nudge-asker", {}, { careerStage: "student" });
+    // No interest areas (so the add-your-interests card is due); "Fishing" expertise still matches discovery.
+    const withNudge = await member("nudge-due", {}, { careerStage: "student", expertiseAreas: ["Fishing"] }, { skill: true });
+    const noNudge = await member("nudge-none", {}, { careerStage: "student", interestAreas: ["fishing"] }, { skill: true });
+    await helpThread(asker.id, `Nudge help ${suffix}`);
 
-    assert.deepEqual(
-      (await deckFor(withNudge)).map((card) => card.kind),
-      ["onboarding", "help", "unanswered", "people"],
-    );
-    assert.deepEqual(
-      (await deckFor(noNudge)).map((card) => card.kind),
-      ["help", "unanswered", "people", "new-members"],
-    );
+    assert.equal(await nudgeFor(withNudge), "onboarding:interests");
+    // Discovery cards exist for this member, but they're never the inline card.
+    assert.ok((await candidates(noNudge)).some((card) => card.kind === "help"));
+    assert.equal(await nudgeFor(noNudge), null);
+    // Loading it records nothing: a showing is only counted when the member dismisses or acts.
+    assert.equal(await db.engagementCardState.count({ where: { userId: withNudge.id } }), 0);
   });
 
-  it("[AC:6a458de9:ac_4] with nothing to show there is no deck, never an empty card", async () => {
-    // Friend tier (no people cards), no interests, skills or expertise (nothing to match), and the only nudge opted out of.
-    const viewer = await member("deck-empty", { tier: "friend" }, { careerStage: "student", expertiseAreas: [] });
-    await sp.recordEngagementCardAction(viewer.id, "onboarding:interests", "opted_out");
-    assert.deepEqual(await deckFor(viewer), []);
-    for (const card of await candidates(viewer)) {
-      if (card.kind !== "onboarding" && card.kind !== "launch") assert.ok(card.items.length > 0, card.key);
-    }
-  });
-
-  it("[INV:no-prompts-about-own-content] [AC:6a458de9:ac_6] a seen card never comes back; a newer request makes a new card", async () => {
-    const asker = await member("seen-asker", {}, { careerStage: "student" });
-    const viewer = await member("seen-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
-    const first = await helpThread(asker.id, `Seen first ${suffix}`);
-    const before = (await deckFor(viewer)).find((card) => card.kind === "help");
-    assert.equal(before?.key, `help:${first.id}`);
-
-    await sp.recordEngagementCardAction(viewer.id, before!.key, "seen");
-    assert.ok(!(await deckFor(viewer)).some((card) => card.key === before!.key), "seen card is gone");
-
-    const second = await helpThread(asker.id, `Seen second ${suffix}`);
-    const after = (await deckFor(viewer)).find((card) => card.kind === "help");
-    assert.equal(after?.key, `help:${second.id}`);
-    assert.ok(itemIds(after).includes(second.id));
-  });
-
-  it("[AC:a4ae71e6:ac_2] [AC:a4ae71e6:ac_4] the on-demand deck still has a seen card; the automatic deck and the pacing row don't change", async () => {
-    const asker = await member("demand-asker", {}, { careerStage: "student" });
-    const viewer = await member("demand-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
-    const help = await helpThread(asker.id, `On demand ${suffix}`);
-    const key = `help:${help.id}`;
-    await sp.recordEngagementCardAction(viewer.id, key, "seen");
-
-    const row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
-    const data = await sp.getSpotlight(row as Member);
-    assert.ok(!data.cards.some((card) => card.key === key), "the automatic deck skips it");
-    assert.ok(data.manualCards.some((card) => card.key === key), "the ✨ deck still has it");
-    // Building either deck never stamps pacing.
-    const after = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
-    assert.equal(after.spotlightShownAt, null);
-    assert.equal(after.spotlightIgnoredStreak, 0);
+  it("[INV:engagement-state-own-row] [AC:abe24c0c:ac_3] × (a showing) puts the card off until its next scheduled showing, on every device and only for that member", async () => {
+    const viewer = await member("nudge-later", {}, { careerStage: "student" });
+    const other = await member("nudge-later-other", {}, { careerStage: "student" });
+    assert.equal(await nudgeFor(viewer), "onboarding:interests");
+    await sp.recordEngagementCardAction(viewer.id, "onboarding:interests", "shown");
+    // Fresh loads, as any other device would make: gone until 14 days have passed.
+    assert.equal(await nudgeFor(viewer), null);
+    assert.equal(await nudgeFor(other), "onboarding:interests", "another member's card is untouched");
+    await db.engagementCardState.update({
+      where: { userId_cardKey: { userId: viewer.id, cardKey: "onboarding:interests" } },
+      data: { lastShownAt: new Date(Date.now() - 14 * DAY) },
+    });
+    assert.equal(await nudgeFor(viewer), "onboarding:interests", "back on its next showing");
+    // Tapping its button without finishing counts as a showing too; the second is the last.
+    await sp.recordEngagementCardAction(viewer.id, "onboarding:interests", "shown");
+    await sp.recordEngagementCardAction(viewer.id, "onboarding:interests", "acted");
+    await db.engagementCardState.update({
+      where: { userId_cardKey: { userId: viewer.id, cardKey: "onboarding:interests" } },
+      data: { lastShownAt: new Date(Date.now() - 90 * DAY) },
+    });
+    assert.equal(await nudgeFor(viewer), null, "two showings, then never again");
   });
 
   it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:6a458de9:ac_8] question cards skip own, removed, invite-only and community-gated threads", async () => {
@@ -631,27 +603,6 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
       const kinds = (await candidates(viewer)).map((card) => card.kind);
       assert.ok(!kinds.includes("people") && !kinds.includes("new-members"), kinds.join(", "));
     }
-  });
-
-  it("[AC:6a458de9:ac_3] a shown deck is stamped on the member's own row; closing without tapping grows the streak, tapping resets it", async () => {
-    const viewer = await member("pace");
-    const other = await member("pace-other");
-    await sp.recordSpotlightDeckEvent(viewer.id, "shown");
-    let row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
-    assert.ok(row.spotlightShownAt && Date.now() - row.spotlightShownAt.getTime() < 60_000);
-    // Any other device reads the same stamp.
-    assert.equal((await sp.getSpotlight(row as Member)).lastShownAt, row.spotlightShownAt!.toISOString());
-
-    for (let i = 0; i < 3; i++) await sp.recordSpotlightDeckEvent(viewer.id, "closed", false);
-    row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
-    assert.equal(row.spotlightIgnoredStreak, 3);
-    await sp.recordSpotlightDeckEvent(viewer.id, "closed", true);
-    row = await db.user.findUniqueOrThrow({ where: { id: viewer.id } });
-    assert.equal(row.spotlightIgnoredStreak, 0);
-
-    const untouched = await db.user.findUniqueOrThrow({ where: { id: other.id } });
-    assert.equal(untouched.spotlightShownAt, null);
-    assert.equal(untouched.spotlightIgnoredStreak, 0);
   });
 
   // --- Help requests (ported from Phase 1) --------------------------------------
@@ -985,6 +936,22 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     await setLaunchedAt(null);
   });
 
+  it("[AC:abe24c0c:ac_4] the inline launch card needs helpButtonsLaunchedAt, runs only in its 60-day window, and ends once Need help? / Can help? is clicked", async () => {
+    const viewer = await member("nudge-launch", { createdAt: new Date(Date.now() - 60 * DAY) }, { ...completeProfile, careerStage: "student", interestAreas: ["fishing"] });
+    await setLaunchedAt(null);
+    try {
+      assert.equal(await nudgeFor(viewer), null, "never without a launch date");
+      await setLaunchedAt(new Date(Date.now() - 61 * DAY));
+      assert.equal(await nudgeFor(viewer), null, "gone after 60 days");
+      await setLaunchedAt(new Date(Date.now() - DAY));
+      assert.equal(await nudgeFor(viewer), "launch:help-buttons");
+      await sp.recordEngagementCardAction(viewer.id, "launch:help-buttons", "acted");
+      assert.equal(await nudgeFor(viewer), null, "ended by Need help? / Can help?");
+    } finally {
+      await setLaunchedAt(null);
+    }
+  });
+
   it("[AC:deced157:ac_4] clicking Need help? or Can help? (acted) ends the launch card, but only once the launch is running", async () => {
     const early = await member("launch-early", {}, { ...completeProfile, careerStage: "student", interestAreas: ["fishing"] });
     // Past the 30-day intro window, so no welcome/intro card holds the launch card back.
@@ -994,9 +961,9 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.equal(await db.engagementCardState.count({ where: { userId: early.id } }), 0);
     await setLaunchedAt(new Date(Date.now() - DAY));
     try {
-      assert.ok((await deckFor(viewer)).some((card) => card.key === "launch:help-buttons"));
+      assert.equal(await nudgeFor(viewer), "launch:help-buttons");
       await sp.recordEngagementCardAction(viewer.id, "launch:help-buttons", "acted");
-      assert.ok(!(await deckFor(viewer)).some((card) => card.key === "launch:help-buttons"));
+      assert.equal(await nudgeFor(viewer), null);
     } finally {
       await setLaunchedAt(null);
     }
@@ -1004,10 +971,10 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
 
   it("[AC:deced157:ac_5] Don't remind me is stored per member, so no device shows the card again", async () => {
     const viewer = await member("optout", { requiresProfileOnboarding: true }, { careerStage: "student" });
-    assert.ok((await deckFor(viewer)).some((card) => card.key === "onboarding:profile"));
+    assert.equal(await nudgeFor(viewer), "onboarding:profile");
     await sp.recordEngagementCardAction(viewer.id, "onboarding:profile", "opted_out");
     // A fresh load is what any other device gets: the state comes from the DB, not the browser.
-    assert.ok(!(await deckFor(viewer)).some((card) => card.key === "onboarding:profile"));
+    assert.notEqual(await nudgeFor(viewer), "onboarding:profile");
   });
 
   it("[AC:deced157:ac_3] [AC:deced157:ac_5] counts onboarding showings, then waits for the next one on the schedule", async () => {
@@ -1016,8 +983,8 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const row = await db.engagementCardState.findUniqueOrThrow({ where: { userId_cardKey: { userId: viewer.id, cardKey: "onboarding:interests" } } });
     assert.equal(row.showCount, 1);
     assert.ok(row.lastShownAt);
-    // Shown just now: the 14-day spacing keeps it out of the next deck.
-    assert.ok(!(await deckFor(viewer)).some((card) => card.key === "onboarding:interests"));
+    // Shown just now: the 14-day spacing keeps it off the All feed.
+    assert.notEqual(await nudgeFor(viewer), "onboarding:interests");
   });
 
   // --- Card state ---------------------------------------------------------------

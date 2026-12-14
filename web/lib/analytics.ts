@@ -39,10 +39,9 @@ export function isPrimaryActionTarget(target: EventTarget | null): boolean {
 // Only the cardKey *type* (its prefix, never ids), the career stage and
 // small states/counts are sent — never member or item ids, names or titles.
 export type SpotlightEvent =
-  | "deck-shown"
-  | "deck-closed"
   | "card-viewed"
   | "card-clicked"
+  | "card-later"
   | "card-opted-out"
   | "need-help"
   | "can-help"
@@ -56,11 +55,10 @@ export type SpotlightEvent =
 
 /** Every Spotlight event, as Umami names it (spotlight-…): listed on /admin/community-engagement. */
 export const SPOTLIGHT_EVENTS: { event: SpotlightEvent; meaning: string }[] = [
-  { event: "deck-shown", meaning: "The Spotlight deck opened (with what triggered it)" },
-  { event: "deck-closed", meaning: "The deck closed (how, whether anything was tapped, cards viewed)" },
-  { event: "card-viewed", meaning: "A card came into view (by card type; source tab for the Spotlight tab)" },
-  { event: "card-clicked", meaning: "A card's item, See all or button was tapped (by card type)" },
-  { event: "card-opted-out", meaning: "Don't remind me on an onboarding or launch card" },
+  { event: "card-viewed", meaning: "A card came into view (by card type; source tab = Spotlight tab, feed = the All feed's onboarding card)" },
+  { event: "card-clicked", meaning: "A card's item, See all or button was tapped (by card type and source)" },
+  { event: "card-later", meaning: "× on the All feed's onboarding or launch card: back on its next scheduled showing" },
+  { event: "card-opted-out", meaning: "Don't remind me on an onboarding card" },
   { event: "need-help", meaning: "Need help? tapped" },
   { event: "can-help", meaning: "Can help? tapped" },
   { event: "introduced", meaning: "Send a hello / Welcome them sent (by card type)" },
@@ -76,20 +74,12 @@ export function trackSpotlight(
   data: {
     cardType?: string;
     careerStage?: string | null;
-    method?: string;
     source?: string;
-    cardCount?: number;
-    engaged?: boolean;
-    trigger?: string;
   } = {},
 ) {
   const payload: Record<string, string | number | boolean> = { careerStage: data.careerStage ?? "early_career" };
   if (data.cardType) payload.cardType = data.cardType;
-  if (data.method) payload.method = data.method;
   if (data.source) payload.source = data.source;
-  if (data.trigger) payload.trigger = data.trigger;
-  if (data.cardCount !== undefined) payload.cardCount = data.cardCount;
-  if (data.engaged !== undefined) payload.engaged = data.engaged;
   try {
     (window as UmamiWindow).umami?.track?.(`spotlight-${event}`, payload);
   } catch {

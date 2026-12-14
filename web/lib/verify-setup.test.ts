@@ -57,7 +57,7 @@ const INVARIANTS = [
   "secrets-server-only",
   "sent-surveys-immutable",
   "server-side-auth",
-  "spotlight-manual-never-paced",
+  "spotlight-never-breaks-feed",
   "uploaded-documents-download-only",
   "user-content-images-same-origin",
   "web-no-existence-leak",

@@ -15,8 +15,8 @@ import {
   isFeedFilter,
   type FeedFilter,
 } from "@/lib/feed";
-import { SpotlightLoader } from "@/components/spotlight/spotlight-loader";
-import { spotlightAllowed, summaryRowAllowed, whatsNewInitialPane } from "@/lib/spotlight";
+import { SpotlightNudgeLoader } from "@/components/spotlight/spotlight-nudge-loader";
+import { summaryRowAllowed, whatsNewInitialPane } from "@/lib/spotlight";
 import { FeedList } from "@/components/feed/feed-list";
 import { SpotlightSummaryRow } from "@/components/spotlight/spotlight-summary-row";
 import { ComposeFab } from "@/components/feed/compose-fab";
@@ -194,17 +194,18 @@ export default async function WhatsNewPage({
           </Fragment>
         ))}
         <ThisWeekPill />
-        {/* Spotlight (§4.19): the ✨ button at the end of the row, and the deck
-            itself. Its own Suspense boundary, so a slow card query never delays
-            the feed; the paced mid-scroll deck only on the plain browse view. */}
-        {!q && (
-          <Suspense fallback={null}>
-            <SpotlightLoader user={user} interestAreas={profile.interestAreas} autoOpen={spotlightAllowed(q, activeType)} />
-          </Suspense>
-        )}
       </div>
 
       <ThisWeekEventsStrip />
+
+      {/* The due onboarding or launch card (§4.19, 1.14), at the top of the plain
+          browse view only. Its own Suspense boundary, so a slow query never delays
+          the feed; it never floats over the page. */}
+      {summaryRowAllowed(q, activeType) && (
+        <Suspense fallback={null}>
+          <SpotlightNudgeLoader user={user} interestAreas={profile.interestAreas} />
+        </Suspense>
+      )}
 
       {/* Named so it slides with the strip's collapse/expand view transition instead of jumping. */}
       <div className="rounded-[10px] border" style={{ viewTransitionName: "whats-new-feed" }}>
@@ -240,7 +241,7 @@ export default async function WhatsNewPage({
     );
 
   return (
-    <main data-spotlight-frame className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
+    <main className="mx-auto flex max-w-[720px] flex-col gap-4 px-[2px] py-4 sm:gap-6 sm:px-8 sm:py-8">
       {showPanes ? (
         <WhatsNewPanes
           header={headerNode}

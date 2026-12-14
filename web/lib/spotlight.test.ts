@@ -1,32 +1,19 @@
-// Spotlight (PRD §4.19): deck assembly, the deck's daily pacing with backoff,
-// the onboarding repeat schedule, the mid-scroll trigger and the swipe rules,
-// plus the Need help? / Can help? choices. Pure functions only; the card
-// queries are covered by spotlight.db.test.ts.
+// Spotlight (PRD §4.19): the All feed's onboarding/launch card and its repeat
+// schedule, the Spotlight tab's rails, new counts and summary row, plus the
+// Need help? / Can help? choices. Pure functions only; the card queries are
+// covered by spotlight.db.test.ts.
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
-  eventIsLive,
   CONTENT_KIND_ORDER,
-  DECK_MAX_CARDS,
   MAX_INTRODUCTIONS_PER_HOUR,
-  NO_SPOTLIGHT,
-  TRIGGER_ROWS,
-  autoDeckCards,
+  NO_NUDGE,
   cardKeyType,
-  deckStep,
   introductionMessage,
   listPhrase,
-  deckGapDays,
-  deckSwipeOutcome,
-  hasSpotlight,
-  hasUnseenCard,
-  isDeckDue,
   isOnboardingDue,
-  loadSpotlightOrNone,
-  nextIgnoredStreak,
-  scrolledPastRows,
-  selectDeck,
-  spotlightAllowed,
+  loadNudgeOrNone,
+  selectNudge,
   RAIL_ANCHORS,
   helloLabel,
   railFromHash,
@@ -71,7 +58,7 @@ function state(cardKey: string, overrides: Partial<EngagementCardStateLite> = {}
 
 const states = (...rows: EngagementCardStateLite[]) => new Map(rows.map((row) => [row.cardKey, row]));
 
-describe("deck assembly", () => {
+describe("the All feed's onboarding card (1.14)", () => {
   const discovery = [
     card("new-members", "new-members:u1"),
     card("people", "people:2026-W50"),
@@ -79,70 +66,54 @@ describe("deck assembly", () => {
     card("help", "help:h1"),
   ];
 
-  test("[AC:6a458de9:ac_4] a due onboarding card comes first, then help, unanswered, people, new members, at most 4", () => {
-    const deck = selectDeck([...discovery, card("onboarding", "onboarding:interests", 0)], states(), NOW);
-    assert.equal(deck.length, DECK_MAX_CARDS);
-    assert.deepEqual(
-      deck.map((c) => c.kind),
-      ["onboarding", "help", "unanswered", "people"],
-    );
+  test("[AC:abe24c0c:ac_2] one card at most: the first due onboarding card, in order, and never a discovery card", () => {
+    const all = [
+      ...discovery,
+      card("onboarding", "onboarding:interests", 0),
+      card("launch", "launch:help-buttons", 0),
+      card("onboarding", "onboarding:profile", 0),
+    ];
+    assert.equal(selectNudge(all, states(), NOW)?.key, "onboarding:profile");
+    // Profile not due yet (shown yesterday): the next one due takes its place, never two at once.
+    const profileShown = states(state("onboarding:profile", { outcome: "opted_out" }));
+    assert.equal(selectNudge(all, profileShown, NOW)?.key, "onboarding:interests");
+    // Only discovery cards: no nudge.
+    assert.equal(selectNudge(discovery, states(), NOW), null);
+    assert.equal(selectNudge([], states(), NOW), null);
     assert.deepEqual(CONTENT_KIND_ORDER, ["help", "unanswered", "people", "new-members"]);
-    assert.deepEqual(
-      selectDeck(discovery, states(), NOW).map((c) => c.kind),
-      ["help", "unanswered", "people", "new-members"],
-    );
   });
 
-  test("[AC:6a458de9:ac_4] a card with nothing to show is never included, and with no cards there is no deck", () => {
-    assert.deepEqual(
-      selectDeck([card("help", "help:empty", 0), card("people", "people:w", 2)], states(), NOW).map((c) => c.key),
-      ["people:w"],
-    );
-    assert.deepEqual(selectDeck([], states(), NOW), []);
-    assert.deepEqual(selectDeck([card("unanswered", "unanswered:none", 0)], states(), NOW), []);
-  });
-
-  test("[AC:6a458de9:ac_4] at most one onboarding or launch card per deck", () => {
-    const deck = selectDeck(
-      [card("onboarding", "onboarding:interests", 0), card("launch", "launch:help-buttons", 0), card("help", "help:h", 1)],
-      states(),
-      NOW,
-    );
-    assert.deepEqual(
-      deck.map((c) => c.key),
-      ["onboarding:interests", "help:h"],
-    );
-  });
-
-  test("[AC:6a458de9:ac_6] a card once seen is never in a deck again, while new content (a new key) is", () => {
-    const seen = states(state("help:h1"), state("people:2026-W50", { outcome: "acted" }));
-    assert.deepEqual(
-      selectDeck(discovery, seen, NOW).map((c) => c.key),
-      ["unanswered:t1", "new-members:u1"],
-    );
-    // A newer help request, or next week's matches, carry new keys.
-    assert.deepEqual(
-      selectDeck([card("help", "help:h2"), card("people", "people:2026-W51")], seen, NOW).map((c) => c.key),
-      ["help:h2", "people:2026-W51"],
-    );
+  test("[AC:abe24c0c:ac_2] [AC:abe24c0c:ac_3] it follows the same repeat schedule: after a showing it waits for the next one", () => {
+    const interests = [card("onboarding", "onboarding:interests", 0)];
+    const at = (days: number) => new Date(NOW.getTime() - days * DAY);
+    // × (later) records a showing: not again for 14 days, then once more, then never.
+    assert.equal(selectNudge(interests, states(state("onboarding:interests", { showCount: 1, lastShownAt: at(13) })), NOW), null);
+    assert.equal(selectNudge(interests, states(state("onboarding:interests", { showCount: 1, lastShownAt: at(14) })), NOW)?.key, "onboarding:interests");
+    assert.equal(selectNudge(interests, states(state("onboarding:interests", { showCount: 2, lastShownAt: at(90) })), NOW), null);
+    // Don't remind me: never again.
+    assert.equal(selectNudge(interests, states(state("onboarding:interests", { outcome: "opted_out" })), NOW), null);
   });
 
   test("[AC:deced157:ac_6] the launch card waits while a welcome/intro card still has showings left", () => {
     const candidates = [card("onboarding", "onboarding:intro", 0), card("launch", "launch:help-buttons", 0)];
     // The intro was just shown (not due again yet), so nothing from onboarding shows, and the launch card waits.
     const justShown = states(state("onboarding:intro", { showCount: 1, lastShownAt: new Date(NOW.getTime() - DAY) }));
-    assert.deepEqual(selectDeck(candidates, justShown, NOW), []);
+    assert.equal(selectNudge(candidates, justShown, NOW), null);
     // Once the intro is opted out of, the launch card may show.
     const optedOut = states(state("onboarding:intro", { outcome: "opted_out" }));
-    assert.deepEqual(
-      selectDeck(candidates, optedOut, NOW).map((c) => c.key),
-      ["launch:help-buttons"],
-    );
+    assert.equal(selectNudge(candidates, optedOut, NOW)?.key, "launch:help-buttons");
   });
 
   test("[AC:deced157:ac_4] a launch card whose Need help? / Can help? was clicked is gone", () => {
     const clicked = states(state("launch:help-buttons", { outcome: "acted", showCount: 1, lastShownAt: new Date(NOW.getTime() - 30 * DAY) }));
-    assert.deepEqual(selectDeck([card("launch", "launch:help-buttons", 0)], clicked, NOW), []);
+    assert.equal(selectNudge([card("launch", "launch:help-buttons", 0)], clicked, NOW), null);
+  });
+
+  test("[AC:abe24c0c:ac_4] the launch card ends once Need help? or Can help? is clicked, but × only puts it off", () => {
+    const launch = [card("launch", "launch:help-buttons", 0)];
+    assert.equal(selectNudge(launch, states(state("launch:help-buttons", { outcome: "acted" })), NOW), null);
+    const later = states(state("launch:help-buttons", { showCount: 1, lastShownAt: new Date(NOW.getTime() - 7 * DAY) }));
+    assert.equal(selectNudge(launch, later, NOW)?.key, "launch:help-buttons", "back after its 7-day gap");
   });
 });
 
@@ -176,79 +147,17 @@ describe("onboarding schedule", () => {
   });
 });
 
-describe("deck pacing", () => {
-  const today = new Date("2026-12-12T09:00:00");
-
-  test("[AC:6a458de9:ac_3] at most one deck per local day: not again the same day, again the next", () => {
-    assert.equal(isDeckDue(null, 0, today), true);
-    assert.equal(isDeckDue(new Date("2026-12-12T00:05:00"), 0, new Date("2026-12-12T23:55:00")), false);
-    assert.equal(isDeckDue(new Date("2026-12-11T23:55:00"), 0, new Date("2026-12-12T00:05:00")), true);
-  });
-
-  test("[AC:6a458de9:ac_3] after 3 ignored decks in a row the gap is 2 days, after 6 it's 4; tapping anything resets it", () => {
-    assert.equal(deckGapDays(0), 1);
-    assert.equal(deckGapDays(2), 1);
-    assert.equal(deckGapDays(3), 2);
-    assert.equal(deckGapDays(5), 2);
-    assert.equal(deckGapDays(6), 4);
-    assert.equal(deckGapDays(40), 4);
-    const shown = new Date("2026-12-10T10:00:00");
-    assert.equal(isDeckDue(shown, 3, new Date("2026-12-11T10:00:00")), false);
-    assert.equal(isDeckDue(shown, 3, new Date("2026-12-12T10:00:00")), true);
-    assert.equal(isDeckDue(shown, 6, new Date("2026-12-13T10:00:00")), false);
-    assert.equal(isDeckDue(shown, 6, new Date("2026-12-14T10:00:00")), true);
-    assert.equal(nextIgnoredStreak(2, false), 3);
-    assert.equal(nextIgnoredStreak(5, true), 0);
-  });
-
-  test("[AC:6a458de9:ac_10] error case: an unreadable last-shown time doesn't block decks forever", () => {
-    assert.equal(isDeckDue("not a date", 0, today), true);
-  });
-});
-
-describe("trigger", () => {
-  test("[AC:6a458de9:ac_2] the deck waits until the 8th feed row has scrolled past the top of the screen", () => {
-    assert.equal(TRIGGER_ROWS, 8);
-    const tops = (eighth: number) => [...Array.from({ length: 7 }, (_, i) => eighth - (7 - i) * 200), eighth, eighth + 200];
-    assert.equal(scrolledPastRows(tops(400)), false);
-    assert.equal(scrolledPastRows(tops(-1)), true);
-    assert.equal(scrolledPastRows([-500, -300, -100]), false, "fewer than 8 rows never triggers by scroll");
-  });
-
-  test("[AC:6a458de9:ac_2] only on the plain browse view (no search, no type filter)", () => {
-    assert.equal(spotlightAllowed(undefined, undefined), true);
-    assert.equal(spotlightAllowed("knots", undefined), false);
-    assert.equal(spotlightAllowed(undefined, "help"), false);
-  });
-});
-
-describe("swipe", () => {
-  const drag = (dx: number, dy: number, elapsedMs = 1000) => deckSwipeOutcome({ dx, dy, width: 400, height: 500, elapsedMs });
-
-  test("[AC:6a458de9:ac_5] sideways moves between cards (left = next, right = previous), down closes", () => {
-    assert.equal(drag(-150, 10), "next");
-    assert.equal(drag(150, -10), "prev");
-    assert.equal(drag(10, 200), "close");
-  });
-
-  test("[AC:6a458de9:ac_5] a short slow drag or an upward one springs back; a fast flick counts", () => {
-    assert.equal(drag(-40, 0), "spring-back");
-    assert.equal(drag(0, -300), "spring-back");
-    assert.equal(drag(-60, 0, 60), "next");
-    assert.equal(drag(0, 60, 60), "close");
-  });
-});
-
 describe("loading and analytics", () => {
-  test("[INV:your-nasiha-never-breaks-feed] [AC:6a458de9:ac_9] error case: a failing card load yields no deck instead of throwing", async () => {
+  test("[INV:your-nasiha-never-breaks-feed] [INV:spotlight-never-breaks-feed] [AC:abe24c0c:ac_7] error case: a failing onboarding-card load yields no card instead of throwing", async () => {
     const logged: unknown[] = [];
-    const data = await loadSpotlightOrNone(
+    const data = await loadNudgeOrNone(
       async () => {
         throw new Error("db down");
       },
       (_message, error) => logged.push(error),
     );
-    assert.deepEqual(data.cards, []);
+    assert.deepEqual(data, NO_NUDGE);
+    assert.equal(data.card, null);
     assert.equal(logged.length, 1);
   });
 
@@ -273,77 +182,7 @@ describe("Need help? / Can help?", () => {
   });
 });
 
-describe("on demand (the ✨ button)", () => {
-  const discovery = [card("help", "help:h1"), card("unanswered", "unanswered:t1"), card("people", "people:2026-W50")];
-
-  test("[AC:a4ae71e6:ac_2] the on-demand deck includes cards already seen; the automatic deck doesn't", () => {
-    const seen = states(state("help:h1"), state("unanswered:t1", { outcome: "acted" }));
-    assert.deepEqual(
-      selectDeck(discovery, seen, NOW).map((c) => c.key),
-      ["people:2026-W50"],
-    );
-    assert.deepEqual(
-      selectDeck(discovery, seen, NOW, { includeSeen: true }).map((c) => c.key),
-      ["help:h1", "unanswered:t1", "people:2026-W50"],
-    );
-  });
-
-  test("[AC:a4ae71e6:ac_2] on demand still never shows an opted-out or not-yet-due onboarding card, nor an empty card", () => {
-    const candidates = [card("onboarding", "onboarding:interests", 0), card("help", "help:h1", 0), card("unanswered", "unanswered:t1")];
-    const deck = selectDeck(candidates, states(state("onboarding:interests", { outcome: "opted_out" })), NOW, { includeSeen: true });
-    assert.deepEqual(
-      deck.map((c) => c.key),
-      ["unanswered:t1"],
-    );
-  });
-
-  test("[AC:a4ae71e6:ac_3] the button glows while the automatic deck holds a card not viewed this visit, and stops once all are viewed", () => {
-    const cards = [card("help", "help:h1"), card("people", "people:2026-W50")];
-    assert.equal(hasUnseenCard(cards, new Set()), true);
-    assert.equal(hasUnseenCard(cards, new Set(["help:h1"])), true);
-    assert.equal(hasUnseenCard(cards, new Set(["help:h1", "people:2026-W50"])), false);
-    assert.equal(hasUnseenCard([], new Set()), false, "only seen cards left: no glow");
-  });
-
-  test("[AC:a4ae71e6:ac_4] cards viewed on demand are skipped by a later automatic deck in the same visit", () => {
-    const cards = [card("help", "help:h1"), card("people", "people:2026-W50")];
-    assert.deepEqual(
-      autoDeckCards(cards, new Set(["help:h1"])).map((c) => c.key),
-      ["people:2026-W50"],
-    );
-    assert.deepEqual(autoDeckCards(cards, new Set(["help:h1", "people:2026-W50"])), []);
-  });
-
-  test("[AC:a4ae71e6:ac_1] there's a button whenever either deck has a card, and none when both are empty", () => {
-    assert.equal(hasSpotlight(NO_SPOTLIGHT), false);
-    assert.equal(hasSpotlight({ ...NO_SPOTLIGHT, manualCards: [card("help", "help:h1")] }), true, "only seen cards: still a button");
-    assert.equal(hasSpotlight({ ...NO_SPOTLIGHT, cards: [card("help", "help:h1")] }), true);
-  });
-
-  test("[AC:a4ae71e6:ac_6] error case: a failing card load gives no button", async () => {
-    const data = await loadSpotlightOrNone(async () => {
-      throw new Error("db down");
-    });
-    assert.equal(hasSpotlight(data), false);
-  });
-});
-
 describe("conversation (1.12)", () => {
-  const person = (id: string) => ({ id, name: id, avatarUrl: null, profileHref: `/members/${id}`, location: null, sharedInterests: ["Fishing"], sharedExpertise: [], openTo: [] });
-  const deck: SpotlightCard[] = [
-    card("help", "help:h1"),
-    { ...card("people", "people:2026-W50"), people: [person("a"), person("b"), person("c")] },
-    card("new-members", "new-members:n1"),
-  ];
-
-  test("[AC:1c41e509:ac_3] next and previous move between cards; members are browsed in their own carousel", () => {
-    assert.equal(deckStep(deck.length, 0, 1), 1);
-    assert.equal(deckStep(deck.length, 1, 1), 2, "a people card is one step, whatever its members");
-    assert.equal(deckStep(deck.length, 2, -1), 1);
-    assert.equal(deckStep(deck.length, 0, -1), null);
-    assert.equal(deckStep(deck.length, 2, 1), "done");
-  });
-
   test("[AC:1c41e509:ac_4] the introduction names the sender and up to three shared interests", () => {
     const message = introductionMessage({ senderName: "Amina Yusuf", recipientName: "Omar Khan", shared: ["Fishing", "Photography", "Music", "Law"] });
     assert.equal(message.subject, "Hello from a fellow NASIHA member");
@@ -357,25 +196,6 @@ describe("conversation (1.12)", () => {
 
   test("[AC:1c41e509:ac_8] error case: at most 10 introductions an hour", () => {
     assert.equal(MAX_INTRODUCTIONS_PER_HOUR, 10);
-  });
-});
-
-describe("Spotlight holds for a live event", () => {
-  const at = (iso: string) => Date.parse(iso);
-  const session = (startsAt: string, endsAt: string, started = false) => ({
-    key: `s-${startsAt}`, kind: "event" as const, title: "Event", detail: null,
-    startsAt, endsAt, joinHref: "/meet/x", started,
-  });
-
-  test("[AC:1c41e509:ac_10] an event counts as live from its start (or the host starting it early) until it ends, not while only starting soon", () => {
-    const evt = session("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z");
-    assert.equal(eventIsLive([], at("2026-12-12T18:30:00Z")), false);
-    assert.equal(eventIsLive([evt], at("2026-12-12T17:55:00Z")), false, "starting soon is not live");
-    assert.equal(eventIsLive([evt], at("2026-12-12T18:00:00Z")), true);
-    assert.equal(eventIsLive([evt], at("2026-12-12T18:59:59Z")), true);
-    assert.equal(eventIsLive([evt], at("2026-12-12T19:00:00Z")), false, "over once it ends");
-    const early = session("2026-12-12T18:00:00Z", "2026-12-12T19:00:00Z", true);
-    assert.equal(eventIsLive([early], at("2026-12-12T17:50:00Z")), true, "host started it early");
   });
 });
 

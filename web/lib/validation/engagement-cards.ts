@@ -13,12 +13,6 @@ export const engagementCardActionSchema = z.object({
 
 export type EngagementCardActionValues = z.infer<typeof engagementCardActionSchema>;
 
-/** POST /api/me/spotlight — a deck was shown, or closed (engaged = the member tapped something). */
-export const spotlightDeckEventSchema = z.discriminatedUnion("event", [
-  z.object({ event: z.literal("shown") }),
-  z.object({ event: z.literal("closed"), engaged: z.boolean() }),
-]);
-
 /** POST /api/me/spotlight/introduce — "Send a hello" to a member on a people card. Never a sender id. */
 export const spotlightIntroduceSchema = z.object({
   recipientId: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid member"),

@@ -21,13 +21,12 @@ import {
   spotlightNewItems,
   summaryContent,
   summaryKey,
-  nextIgnoredStreak,
-  selectDeck,
+  selectNudge,
   spotlightRails,
   type EngagementCardAction,
   type EngagementCardStateLite,
   type SpotlightCard,
-  type SpotlightData,
+  type SpotlightNudgeData,
   type SpotlightItem,
   type SpotlightPerson,
   type SpotlightNewCounts,
@@ -38,7 +37,7 @@ import {
 
 // Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
 // half: builds every discovery and onboarding card that applies to a member,
-// then hands them to the pure deck rules in lib/spotlight.ts. Nothing here
+// then hands them to the pure rules in lib/spotlight.ts. Nothing here
 // duplicates the bell: there are no meeting-request, Knowledge Hours or
 // review-volunteer cards.
 
@@ -546,9 +545,9 @@ function onboardingCards(input: {
 
 /**
  * The discovery cards (help, unanswered, people, new-members) that apply to
- * this member, each holding at most `limits` items or people. The deck and the
- * Spotlight tab's rails both come from here, so they follow the same
- * matching and visibility rules; only how many items each shows differs.
+ * this member, each holding at most `limits` items or people. The Spotlight
+ * tab's rails, its new counts and the All feed's summary row all come from
+ * here, so they follow the same matching and visibility rules.
  */
 async function discoveryCards(
   user: UserModel,
@@ -574,9 +573,9 @@ async function discoveryCards(
 }
 
 /**
- * The Spotlight tab's rails (1.13): the same discovery cards as the deck, up
- * to RAIL_MAX_ITEMS each, in rail order. Read-only: building them never
- * records anything (no pacing, no seen state).
+ * The Spotlight tab's rails (1.13): the discovery cards, up to
+ * RAIL_MAX_ITEMS each, in rail order. Read-only: building them never records
+ * anything (no seen state, no showings).
  */
 export async function getSpotlightRails(user: UserModel): Promise<SpotlightRailsData> {
   const profile = await getOrCreateProfile(user.id);
@@ -651,75 +650,60 @@ export async function recordSpotlightVisit(userId: string, items: SpotlightSeenR
   ]);
 }
 
+/** The member's Spotlight card states (one row per card key), for the nudge schedule. */
+async function cardStates(userId: string): Promise<Map<string, EngagementCardStateLite>> {
+  const rows = await db.engagementCardState.findMany({
+    where: { userId },
+    select: { cardKey: true, outcome: true, showCount: true, lastShownAt: true },
+  });
+  return new Map<string, EngagementCardStateLite>(rows.map((row) => [row.cardKey, row]));
+}
+
+/** The onboarding and launch cards whose conditions hold for this member right now (before their schedules). */
+async function nudgeCandidates(user: UserModel, profile: MemberProfile): Promise<SpotlightCard[]> {
+  const [settings, postCount, threadCount] = await Promise.all([
+    db.siteSettings.findUnique({ where: { id: 1 }, select: { helpButtonsLaunchedAt: true } }),
+    db.forumPost.count({ where: { authorId: user.id } }),
+    db.forumThread.count({ where: { authorId: user.id, isGroupMessage: false } }),
+  ]);
+  return onboardingCards({
+    user,
+    profileComplete: isProfileComplete(profile),
+    interestAreas: profile.interestAreas,
+    hasPosted: postCount + threadCount > 0,
+    helpButtonsLaunchedAt: settings?.helpButtonsLaunchedAt ?? null,
+  });
+}
+
 /**
- * Every card that applies to this member right now (at most one per kind,
- * before seen cards are dropped), plus the member's card states. Split out
- * from getSpotlight so tests can check each card's content directly.
+ * Every card that applies to this member right now (onboarding and launch
+ * cards, plus one discovery card per kind at card size), plus the member's
+ * card states. Lets tests check each card's content directly.
  */
 export async function getSpotlightCandidates(user: UserModel): Promise<{
   candidates: SpotlightCard[];
   states: Map<string, EngagementCardStateLite>;
   careerStage: string | null;
 }> {
-  const [profile, settings, postCount, threadCount, stateRows] = await Promise.all([
-    getOrCreateProfile(user.id),
-    db.siteSettings.findUnique({ where: { id: 1 }, select: { helpButtonsLaunchedAt: true } }),
-    db.forumPost.count({ where: { authorId: user.id } }),
-    db.forumThread.count({ where: { authorId: user.id, isGroupMessage: false } }),
-    db.engagementCardState.findMany({
-      where: { userId: user.id },
-      select: { cardKey: true, outcome: true, showCount: true, lastShownAt: true },
-    }),
+  const profile = await getOrCreateProfile(user.id);
+  const [onboarding, discovery, states] = await Promise.all([
+    nudgeCandidates(user, profile),
+    discoveryCards(user, profile, { items: CARD_MAX_ITEMS, people: CARD_MAX_PEOPLE }),
+    cardStates(user.id),
   ]);
-  const profileComplete = isProfileComplete(profile);
-  const discovery = await discoveryCards(user, profile, { items: CARD_MAX_ITEMS, people: CARD_MAX_PEOPLE });
-  const onboarding = onboardingCards({
-    user,
-    profileComplete,
-    interestAreas: profile.interestAreas,
-    hasPosted: postCount + threadCount > 0,
-    helpButtonsLaunchedAt: settings?.helpButtonsLaunchedAt ?? null,
-  });
-
-  return {
-    candidates: [...onboarding, ...discovery],
-    states: new Map<string, EngagementCardStateLite>(stateRows.map((row) => [row.cardKey, row])),
-    careerStage: profile.careerStage,
-  };
+  return { candidates: [...onboarding, ...discovery], states, careerStage: profile.careerStage };
 }
 
 /**
- * The member's deck for this visit, plus what the client needs for the
- * pacing check (done on the member's own clock, see isDeckDue).
+ * The onboarding or launch card due for this member, shown inline at the top
+ * of What's New's All feed (§4.19, 1.14), or null. Only the nudge queries run
+ * (no discovery cards). Read-only: a showing is only counted when the member
+ * dismisses or acts on the card.
  */
-export async function getSpotlight(user: UserModel): Promise<SpotlightData> {
-  const { candidates, states, careerStage } = await getSpotlightCandidates(user);
-  const now = new Date();
-  return {
-    cards: selectDeck(candidates, states, now),
-    manualCards: selectDeck(candidates, states, now, { includeSeen: true }),
-    lastShownAt: user.spotlightShownAt?.toISOString() ?? null,
-    ignoredStreak: user.spotlightIgnoredStreak,
-    careerStage,
-  };
-}
-
-/**
- * Records a deck being shown (stamps spotlightShownAt, which paces the next
- * deck on every device) or closed (engaged resets the ignored streak, a close
- * without tapping anything grows it). Only ever the given member's own row.
- */
-export async function recordSpotlightDeckEvent(userId: string, event: "shown" | "closed", engaged = false): Promise<void> {
-  if (event === "shown") {
-    await db.user.update({ where: { id: userId }, data: { spotlightShownAt: new Date() } });
-    return;
-  }
-  const current = await db.user.findUnique({ where: { id: userId }, select: { spotlightIgnoredStreak: true } });
-  if (!current) return;
-  await db.user.update({
-    where: { id: userId },
-    data: { spotlightIgnoredStreak: nextIgnoredStreak(current.spotlightIgnoredStreak, engaged) },
-  });
+export async function getSpotlightNudge(user: UserModel): Promise<SpotlightNudgeData> {
+  const profile = await getOrCreateProfile(user.id);
+  const [candidates, states] = await Promise.all([nudgeCandidates(user, profile), cardStates(user.id)]);
+  return { card: selectNudge(candidates, states, new Date()), careerStage: profile.careerStage };
 }
 
 /** Onboarding/launch keys, the only ones whose showings are counted. */
@@ -749,8 +733,9 @@ async function launchRunning(): Promise<boolean> {
 
 /**
  * Records what the member did with a Spotlight card. One row per (member, key):
- * - shown: onboarding/launch only, counts a showing for the spaced schedule;
- * - seen: a discovery card came up in a deck, so it's never shown again;
+ * - shown: onboarding/launch only, counts a showing for the spaced schedule
+ *   (the inline card's × or its button);
+ * - seen: a discovery card came up on screen (the Spotlight tab);
  * - acted: an item, See all or the primary button was tapped. Overrides seen.
  *   For the launch card this is only recorded while the launch is running,
  *   so a click before launch can't hide the card later;

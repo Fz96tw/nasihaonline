@@ -119,7 +119,7 @@ function PersonCard({
             {helloLabel(kind)}
           </ReplyChip>
         )}
-        {/* Private follow ("My people"), same button as the Directory and the deck; stays in the pane. */}
+        {/* Private follow ("My people"), same button as the Directory; stays in the pane. */}
         <span onClickCapture={onFollow} className="contents">
           <FollowMemberButton memberId={person.id} memberName={person.name} className="h-[34px] rounded-full px-3.5 text-sm" />
         </span>
@@ -270,8 +270,7 @@ export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; ra
   const rails = data?.rails ?? [];
   const careerStage = data?.careerStage ?? null;
 
-  // Once the rails are on screen: each card counts as seen (so the deck won't
-  // repeat it), tracked by card type only, once per page view; and every item
+  // Once the rails are on screen: each card counts as seen, tracked by card type only, once per page view; and every item
   // on them stops being "new", so the pill's dot clears on every device (1.15).
   useEffect(() => {
     if (!active || status !== "ready" || recorded.current) return;

@@ -1,6 +1,6 @@
 // Source-level guards for the Spotlight / Need help wiring (PRD §4.13,
-// §4.19) that isn't a pure function: where the deck is mounted and what
-// triggers it, its controls, fire-and-forget writes, the API routes' auth,
+// §4.19) that isn't a pure function: where the Spotlight shows (tab, summary
+// row, the All feed's onboarding card), fire-and-forget writes, the API routes' auth,
 // analytics payloads, the seeded forum, and the dropdown layering and tap
 // fixes. Same approach as api-route-rules.test.ts: read the source and pin
 // the mechanism, so a refactor that drops it fails here. These don't render
@@ -32,9 +32,7 @@ describe("card outcome API", () => {
 });
 
 describe("Spotlight replaces Your Nasiha (1.10)", () => {
-  const deck = read("components/spotlight/spotlight-deck.tsx");
   const server = read("lib/spotlight-server.ts");
-  const page = read("app/(member)/whats-new/page.tsx");
 
   test("[AC:6a458de9:ac_1] the Your Nasiha tile, list button and list are gone, and the Spotlight has no bell-duplicate cards", () => {
     assert.ok(!existsSync(join(WEB, "components/your-nasiha")), "components/your-nasiha should be gone");
@@ -45,92 +43,6 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
     // Nothing the bell already notifies, and no "event starting soon" card.
     assert.doesNotMatch(server, /meetingRequest|getPendingConfirmationsForCounterpart|ReviewVolunteerStatus\.pending|getDashboardUpcomingEvents/);
     assert.doesNotMatch(read("lib/spotlight.ts"), /"waiting"|next-event|meeting-request|pending-confirmations|review-offers/);
-  });
-
-  test("[AC:6a458de9:ac_2] What's New mounts the deck on the plain browse view; it waits for ~8 rows scrolled or 30s on the feed", () => {
-    // Mounted in the filter row (for the ✨ button, 1.11); the paced deck only floats in on the plain browse view.
-    assert.match(page, /<Suspense fallback=\{null\}>\s*<SpotlightLoader [^>]*autoOpen=\{spotlightAllowed\(q, activeType\)\}/);
-    assert.match(deck, /if \(!autoOpen \|\| data\.cards\.length === 0\) return;/);
-    const importers = sourceFiles("app")
-      .concat(sourceFiles("components"))
-      .filter((path) => /from "@\/components\/spotlight\/spotlight-(loader|deck)"/.test(read(path)));
-    assert.deepEqual(importers.sort(), ["app/(member)/whats-new/page.tsx", "components/spotlight/spotlight-loader.tsx"]);
-    assert.match(read("components/feed/feed-row.tsx"), /<li data-feed-row>/);
-    assert.match(deck, /document\.querySelectorAll<HTMLElement>\("\[data-feed-row\]"\)/);
-    assert.match(deck, /if \(scrolledPastRows\(feedRowTops\(\)\)\) fire\("scroll"\);/);
-    assert.match(deck, /if \(document\.visibilityState !== "visible"\) return;/);
-    assert.match(deck, /if \(visibleMs >= TRIGGER_DWELL_MS\) fire\("dwell"\);/);
-    assert.match(read("lib/spotlight.ts"), /export const TRIGGER_DWELL_MS = 30_000;/);
-  });
-
-  test("[AC:6a458de9:ac_2] the deck slides up as a full-width bottom sheet over the feed, fading only under reduced motion", () => {
-    // The page behind is dimmed like the app's other dialogs (no blur); a tap on it closes the sheet.
-    assert.match(read("components/ui/dialog.tsx"), /fixed inset-0 z-50 bg-black\/40/);
-    assert.match(deck, /"fixed inset-0 z-50 bg-black\/40 duration-300"/);
-    assert.doesNotMatch(deck, /backdrop-blur-(sm|md|lg|xl|2xl|3xl)[^"]*duration-300/);
-    // Bottom sheet (2026-12-12): docked to the bottom edge, full width, rounded top, grab handle.
-    assert.match(deck, /"pointer-events-none fixed inset-x-0 bottom-0 z-50"/);
-    // Never wider than the What's New feed column (2026-12-12): it measures the feed's content box.
-    assert.match(read("app/(member)/whats-new/page.tsx"), /<main data-spotlight-frame className="mx-auto flex max-w-\[720px\]/);
-    assert.match(deck, /document\.querySelector<HTMLElement>\("\[data-spotlight-frame\]"\)/);
-    assert.match(deck, /: frame\s*\? \{ left: frame\.left, width: frame\.width, right: "auto" \}\s*: undefined/);
-    assert.match(deck, /window\.addEventListener\("resize", measure\)/);
-    assert.match(deck, /data-\[state=open\]:slide-in-from-bottom-full/);
-    assert.match(deck, /motion-reduce:data-\[state=open\]:slide-in-from-bottom-0/);
-    assert.match(deck, /rounded-t-2xl border border-b-0 shadow-\[0_-8px_28px_-10px_rgba\(0,0,0,0\.35\)\]/);
-    // The sheet never follows the finger (2026-12-12): no framer drag; swipes are judged on lift.
-    assert.doesNotMatch(deck, /\bdrag(Controls|Elastic|Constraints|DirectionLock|SnapToOrigin)?=|^\s+drag$|useDragControls/m);
-    // Touch events, not pointer events: those are cancelled once the body starts scrolling,
-    // which swallowed swipes down (fixed 2026-12-12).
-    assert.match(deck, /onTouchStart=\{onTouchStart\}\s+onTouchEnd=\{onTouchEnd\}/);
-    assert.match(deck, /const outcome = deckSwipeOutcome\(\{\s*dx: touch\.clientX - start\.x,\s*dy: touch\.clientY - start\.y,/);
-    // A swipe down only closes when the body is (and stays) scrolled to the top.
-    assert.match(deck, /if \(start\.scrollTop > 0 \|\| \(bodyRef\.current\?\.scrollTop \?\? 0\) > 0\) return;/);
-    assert.match(deck, /Grab handle/);
-    // Compact (2026-12-12): one header row, and the body is capped and scrolls.
-    assert.match(deck, /relative max-h-\[60dvh\] overflow-y-auto/);
-    assert.match(deck, /const reduceMotion = useReducedMotion\(\);/);
-    assert.match(deck, /const slide = reduceMotion \? 0 : 60;/);
-  });
-
-  test("[AC:6a458de9:ac_3] pacing uses the member's own stored last deck, on their local clock, so it holds across devices", () => {
-    assert.match(deck, /if \(!isDeckDue\(data\.lastShownAt, data\.ignoredStreak, new Date\(\)\)\) return;/);
-    assert.match(deck, /postDeckEvent\(\{ event: "shown" \}\);/);
-    assert.match(deck, /postDeckEvent\(\{ event: "closed", engaged: engagedRef\.current \}\);/);
-    assert.match(server, /lastShownAt: user\.spotlightShownAt\?\.toISOString\(\) \?\? null,/);
-    const sql = read("prisma/migrations/20261212120000_spotlight_deck/migration.sql");
-    assert.match(sql, /ADD COLUMN "spotlightShownAt" TIMESTAMP\(3\)/);
-    assert.match(sql, /ADD COLUMN "spotlightIgnoredStreak" INTEGER NOT NULL DEFAULT 0/);
-  });
-
-  test("[AC:6a458de9:ac_5] arrows, buttons and swipes move between cards with a progress bar; ×, scrim, Esc and swipe-down close", () => {
-    assert.match(deck, /if \(event\.key === "ArrowRight"\) \{\s*event\.preventDefault\(\);\s*go\(1\);/);
-    assert.match(deck, /else if \(event\.key === "ArrowLeft"\) \{\s*event\.preventDefault\(\);\s*go\(-1\);/);
-    // Decluttered (2026-12-12): no footer bar of chevrons; the reply chips, swipes and arrow keys move on,
-    // and the progress bars under the header show where you are.
-    assert.doesNotMatch(deck, /aria-label="Previous"|aria-label="Next"|\{index \+ 1\} of \{cards\.length\}/);
-    assert.match(deck, /\{cards\.map\(\(c, i\) => \(\s*<span/);
-    assert.match(deck, /if \(outcome === "next"\) go\(1\);\s*else if \(outcome === "prev"\) go\(-1\);/);
-    assert.match(deck, /close\("swipe"\)/);
-    assert.match(deck, /onEscapeKeyDown=\{\(\) => \{\s*methodRef\.current = "esc";/);
-    assert.match(deck, /onPointerDownOutside=\{\(event\) => \{[\s\S]*?methodRef\.current = "scrim";/);
-    assert.match(deck, /close\("x"\)/);
-    // Items and See all are links (See all now a reply chip, 1.12): tapping one records it and navigates.
-    const talk = read("components/spotlight/spotlight-conversation.tsx");
-    assert.match(talk, /<Link\s+href=\{item\.href\}\s+onClick=\{onEngage\}/);
-    assert.match(talk, /href=\{card\.seeAll\.href\} onClick=\{onEngage\}/);
-    assert.match(deck, /onEngage=\{\(\) => onEngage\(card\)\}/);
-    // The deck never moves the What's New panes, and touch drags only.
-    assert.match(deck, /data-no-swipe/);
-    assert.doesNotMatch(deck, /onPointerDown=|onPointerUp=/);
-  });
-
-  test("[AC:6a458de9:ac_6] each card is recorded the first time it comes up, so it's never shown again", () => {
-    assert.match(deck, /postCardAction\(card\.key, isRepeatingKind\(card\.kind\) \? "shown" : "seen"\);/);
-    assert.match(server, /key: `help:\$\{shown\[0\]\.id\}`/);
-    assert.match(server, /key: `unanswered:\$\{shown\[0\]\.id\}`/);
-    assert.match(server, /key: `new-members:\$\{shown\[0\]\.userId\}`/);
-    assert.match(server, /key: `people:\$\{week\}`/);
   });
 
   test("[INV:analytics-no-personal-data] Spotlight analytics send only card-type prefixes, career stage and small states", () => {
@@ -144,163 +56,35 @@ describe("Spotlight replaces Your Nasiha (1.10)", () => {
   });
 });
 
-describe("Spotlight on demand (1.11)", () => {
-  const page = read("app/(member)/whats-new/page.tsx");
-  const deck = read("components/spotlight/spotlight-deck.tsx");
-  const loader = read("components/spotlight/spotlight-loader.tsx");
-
-  test("[AC:a4ae71e6:ac_1] the ✨ button sits at the end of the filter row, not in search results, and only when there is a card", () => {
-    // Right after the This week pill, inside the pill row, and never while searching.
-    assert.match(page, /<ThisWeekPill \/>[\s\S]{0,400}\{!q && \(\s*<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
-    const row = page.slice(page.indexOf("<ThisWeekPill />"), page.indexOf("<ThisWeekEventsStrip />"));
-    assert.match(row, /<SpotlightLoader /);
-    assert.match(row, /<\/div>\s*$/);
-    assert.match(loader, /if \(!hasSpotlight\(data\)\) return null;/);
-    assert.match(deck, /if \(!hasSpotlight\(data\)\) return null;[\s\S]*<SpotlightButton glowing=\{glowing\} open=\{open\} onClick=\{toggleFromButton\} \/>/);
-    // The button toggles (2026-12-12): a second click closes whichever deck is open.
-    assert.match(deck, /function toggleFromButton\(\) \{\s*if \(open\) close\("button"\);\s*else openOnDemand\(\);/);
-    assert.match(deck, /aria-expanded=\{open\}/);
-    assert.match(deck, /<Sparkles /);
-  });
-
-  test("[AC:a4ae71e6:ac_2] the button opens the on-demand deck (seen cards included) in the same dialog and controls", () => {
-    assert.match(deck, /function openOnDemand\(\) \{\s*if \(open \|\| data\.manualCards\.length === 0\) return;\s*openDeck\("manual", data\.manualCards\);/);
-    assert.match(read("lib/spotlight-server.ts"), /manualCards: selectDeck\(candidates, states, now, \{ includeSeen: true \}\)/);
-    // One dialog for both modes: the same cards state feeds the carousel.
-    assert.equal(deck.match(/<DialogPrimitive\.Root/g)?.length, 1);
-    assert.match(deck, /setCards\(deck\);/);
-  });
-
-  test("[AC:a4ae71e6:ac_3] the button pulses while an unseen card remains, stops once viewed, and is still under reduced motion", () => {
-    assert.match(deck, /const glowing = hasUnseenCard\(data\.cards, viewedKeys\);/);
-    assert.match(deck, /setViewedKeys\(new Set\(viewed\.current\)\);/);
-    assert.match(deck, /\{glowing && \(\s*<span[\s\S]*?motion-safe:animate-ping/);
-    assert.doesNotMatch(deck, /[\s"'`]animate-ping/, "the pulse must be motion-safe only");
-  });
-
-  test("[AC:a4ae71e6:ac_4] an on-demand deck never posts pacing events, and the automatic deck skips cards viewed on demand", () => {
-    assert.match(deck, /if \(mode === "auto"\) postDeckEvent\(\{ event: "closed"/);
-    const onDemand = deck.slice(deck.indexOf("function openOnDemand()"), deck.indexOf("function openOnDemand()") + 400);
-    assert.doesNotMatch(onDemand, /postDeckEvent/);
-    assert.equal(deck.match(/postDeckEvent\(\{ event: "shown" \}\)/g)?.length, 1);
-    assert.match(deck, /const remaining = autoDeckCards\(data\.cards, viewed\.current\);\s*if \(remaining\.length === 0\) return;/);
-    assert.match(deck, /trigger: "manual"/);
-  });
-
-  test("[AC:a4ae71e6:ac_5] the sheet is translucent and looks exactly like the live-events sheet (2026-12-12, on request)", () => {
-    const drawer = read("components/sessions/live-events-drawer.tsx");
-    const look = ["rounded-t-2xl border border-b-0", "shadow-[0_-8px_28px_-10px_rgba(0,0,0,0.35)]", "bg-card/90 supports-[backdrop-filter]:bg-card/60 supports-[backdrop-filter]:backdrop-blur-xl", "h-1 w-10 rounded-full bg-muted-foreground/40"];
-    for (const piece of look) {
-      assert.ok(drawer.includes(piece), `live-events sheet: ${piece}`);
-      assert.ok(deck.includes(piece), `Spotlight sheet: ${piece}`);
-    }
-  });
-
-  test("[AC:a4ae71e6:ac_5] every card type uses the brand blue; no per-type colour schemes", () => {
-    assert.doesNotMatch(deck, /\b(amber|orange|sky|cyan|violet|fuchsia|emerald|teal)-\d{3}/);
-    assert.match(read("components/spotlight/spotlight-deck.tsx"), /<Icon className="h-3\.5 w-3\.5 text-primary" aria-hidden="true" \/>/);
-  });
-});
-
 describe("conversational Spotlight (1.12)", () => {
-  const deck = read("components/spotlight/spotlight-deck.tsx");
-  const talk = read("components/spotlight/spotlight-conversation.tsx");
+  // The deck is gone (1.14); its people cards live on as the Spotlight tab's rail cards.
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+  const chips = read("components/spotlight/spotlight-conversation.tsx");
+  const nudge = read("components/spotlight/spotlight-nudge.tsx");
   const route = read("app/api/me/spotlight/introduce/route.ts");
   const actions = read("components/spotlight/card-actions.ts");
 
-  test("[AC:1c41e509:ac_1] each card's message, lines and replies show at once: no typing dots and no fade-in", () => {
-    // Typing dots, then the fade-in, removed on request (2026-12-12).
-    assert.doesNotMatch(talk, /TypingDots|useTyping|TYPING_MS|animate-bounce|STAGGER_MS|staggerChildren|framer-motion|motion\./);
-    assert.equal(talk.match(/<DialogPrimitive\.Title/g)?.length, 1);
-    // Plain text since 2026-12-12: no bubbles or panels around the message, members or items.
-    assert.match(talk, /<DialogPrimitive\.Title id=\{titleId\} className="text-base font-semibold leading-snug">/);
-    assert.doesNotMatch(talk, /rounded-tl-sm|bg-background\/50 p-|rounded-xl border border-foreground\/10/);
-    assert.match(deck, /<SpotlightConversation/);
-  });
-
   test("[AC:1c41e509:ac_2] actions are reply chips that record the same outcomes as before", () => {
-    assert.match(talk, /data-reply-chip/);
-    assert.doesNotMatch(talk + deck, /<Button\b[^>]*asChild|HelpButtons/);
-    // Action / See all: acted + navigate; Need help? / Can help?: acted; Don't remind me: opted out; Later / Not now: just next.
-    assert.match(talk, /href=\{card\.action\.href\} onClick=\{onEngage\}/);
-    assert.match(talk, /href=\{card\.seeAll\.href\} onClick=\{onEngage\}/);
-    assert.match(talk, /onClick=\{\(\) => onHelpPick\("need"\)\}/);
-    assert.match(talk, /onClick=\{\(\) => onHelpPick\("can"\)\}/);
-    assert.match(talk, /<ReplyChip onClick=\{onOptOut\}>Don&apos;t remind me<\/ReplyChip>/);
-    assert.match(deck, /function onEngage\(target: SpotlightCard\) \{\s*engagedRef\.current = true;\s*postCardAction\(target\.key, "acted"\);/);
-    assert.match(deck, /function onOptOut\(target: SpotlightCard\) \{\s*postCardAction\(target\.key, "opted_out"\);/);
-    assert.match(deck, /onNext=\{\(\) => go\(1\)\}/);
-  });
-
-  test("[AC:1c41e509:ac_3] members are a swipeable carousel, each with avatar, name, location and shared interests and expertise", () => {
-    assert.match(talk, /<Avatar name=\{person\.name\} src=\{person\.avatarUrl\} size="lg" className="h-20 w-20 flex-shrink-0 text-2xl" \/>/);
-    // Carousel (2026-12-12): horizontal snap scroll, neighbours peek in, dots show where you are.
-    assert.match(talk, /data-spotlight-carousel/);
-    assert.match(talk, /flex snap-x snap-mandatory gap-3 overflow-x-auto/);
-    // Centred (2026-12-12): each member snaps to the middle with equal padding either side.
-    assert.match(talk, /className="flex w-full flex-shrink-0 snap-center flex-col gap-2\.5"/);
-    assert.match(talk, /people\.length > 1 \? "px-\[10%\]" : "px-4"/);
-    assert.doesNotMatch(talk, /snap-start/);
-    assert.match(talk, /people\.map\(\(person, position\) => \(\s*<PersonSlide/);
-    // Desktop (2026-12-12): ‹ › arrows for mouse/trackpad only, and clickable dots everywhere.
-    assert.match(talk, /aria-label="Previous member"/);
-    assert.match(talk, /aria-label="Next member"/);
-    assert.equal(talk.match(/hidden h-7 w-7 [^"]*\[@media\(hover:hover\)\]:inline-flex/g)?.length, 2);
-    assert.match(talk, /onClick=\{\(\) => scrollToMember\(position\)\}\s*aria-label=\{`Show member \$\{position \+ 1\} of \$\{people\.length\}`\}/);
-    assert.match(talk, /el\.scrollTo\(\{ left: target \* stepWidth\(\), behavior: reduce \? "auto" : "smooth" \}\);/);
-    // Its swipes scroll the carousel, never change card; arrows and chevrons move between cards.
-    assert.match(deck, /if \(\(event\.target as Element\)\.closest\("\[data-spotlight-carousel\]"\) \|\| event\.touches\.length !== 1\)/);
-    assert.match(talk, /\{person\.location && \(/);
-    // Profile links (2026-12-12): the avatar and the name (in the link colour) open /members/{id};
-    // "View profile" was dropped when the layout was decluttered.
-    assert.equal(talk.match(/<Link\s+href=\{person\.profileHref\}\s+onClick=\{onEngage\}/g)?.length, 2);
-    assert.doesNotMatch(talk, /View profile/);
-    assert.match(talk, /truncate text-base font-semibold text-primary/);
-    assert.match(read("lib/spotlight-server.ts"), /profileHref: `\/members\/\$\{match\.userId\}`,/);
-    // Shared interests and expertise are pills in the same row as what they are open to.
-    assert.match(talk, /\{sharedInterests\.map\(\(tag\) =>/);
-    // Every "open to" choice (2026-12-13), profile wording, the viewer's match filled and first.
-    assert.doesNotMatch(talk, /person\.note/);
-    // All pills in one wrapping row (2026-12-13): open to, then interests and expertise in common.
-    assert.match(talk, /<MemberPills person=\{person\} \/>/);
-    const pills = talk.slice(talk.indexOf("function MemberPills("), talk.indexOf("function PersonSlide("));
-    assert.equal(pills.match(/<ul /g)?.length, 1);
-    assert.match(pills, /\{openTo\.map\(\(item\) =>[\s\S]*\{sharedInterests\.map\(\(tag\) =>[\s\S]*\{sharedExpertise\.map\(\(tag\) =>/);
-    assert.match(talk, /item\.match \? "bg-primary text-primary-foreground" : "border border-foreground\/15 text-muted-foreground"/);
-    const server = read("lib/spotlight-server.ts");
-    assert.match(server, /const ticked = OPEN_TO_OPTIONS\.filter\(\(tag\) => match\.openTo\.includes\(tag\)\);\s*ticked\.sort\(\(a, b\) => Number\(b === preferred\) - Number\(a === preferred\)\);/);
-    assert.match(server, /openTo: openToFor\(match, preferredOpenTo\),/);
-    // Each member carries only their own action; the card gets one "Not now", and only when
-    // another card follows (× closes the last one). Same rule for every card type (2026-12-13).
-    assert.doesNotMatch(talk, /Maybe later/);
-    assert.match(talk, /\{\(people\.length === 0 \|\| hasNext\) && \(/);
-    assert.match(talk, /\{people\.length > 0 \? \(\s*<ReplyChip onClick=\{onNext\}>Not now<\/ReplyChip>/);
-    assert.match(talk, /\{hasNext && <ReplyChip onClick=\{onNext\}>\{isRepeatingKind\(card\.kind\) \? "Later" : "Not now"\}<\/ReplyChip>\}/);
-    assert.match(talk, /\{hasNext && <ReplyChip onClick=\{onNext\}>Not now<\/ReplyChip>\}/);
-    assert.match(deck, /hasNext=\{index < cards\.length - 1\}/);
-    // Follow (2026-12-13): the existing private follow button on every member; acted, deck stays open.
-    assert.match(talk, /<span onClickCapture=\{onFollow\} className="contents">\s*<FollowMemberButton memberId=\{person\.id\} memberName=\{person\.name\}/);
-    const follow = deck.slice(deck.indexOf("function onFollow("), deck.indexOf("function onEngage("));
-    assert.match(follow, /postCardAction\(target\.key, "acted"\);/);
-    assert.match(follow, /trackSpotlight\("followed", \{ cardType: cardKeyType\(target\.key\), careerStage \}\);/);
-    assert.doesNotMatch(follow, /close\(/);
-    assert.match(deck, /const next = deckStep\(cards\.length, index, step\);/);
-    assert.match(read("lib/spotlight-server.ts"), /people: shown\.map\(\(match\) => person\(match, preferredOpenTo\)\)/);
+    assert.match(chips, /data-reply-chip/);
+    // The All feed's onboarding card: its button is acted (and a showing), Don't remind me opts out,
+    // the launch card's Need help? / Can help? are acted.
+    assert.match(nudge, /<ReplyChip primary href=\{card\.action\.href\} onClick=\{engage\}>/);
+    assert.match(nudge, /<ReplyChip onClick=\{optOut\}>Don&apos;t remind me<\/ReplyChip>/);
+    assert.match(nudge, /onClick=\{\(\) => pickHelp\("need"\)\}/);
+    assert.match(nudge, /onClick=\{\(\) => pickHelp\("can"\)\}/);
+    // Rail cards: tapping an item or See all is acted.
+    assert.match(rails, /postCardAction\(card\.key, "acted"\);/);
   });
 
   test("[AC:1c41e509:ac_4] Send a hello posts once, stays in the deck, and shows it was sent", () => {
-    assert.match(talk, /onClick=\{\(\) => onIntroduce\(person\)\}/);
-    assert.match(talk, /intro=\{intros\[person\.id\]\}/);
-    assert.match(talk, /intro === "sent" \? \(/);
-    // Label renamed from "Introduce yourself" on request (2026-12-12): it says a message goes out.
-    assert.match(talk, /\s+Send a hello\s*<\/ReplyChip>/);
-    assert.doesNotMatch(talk, /Introduce yourself/);
-    assert.match(talk, /Sent! They&apos;ll find it in their Inbox/);
+    // Now on the Spotlight tab's people rails: one post, the card stays, and says it went out.
+    assert.match(rails, /onClick=\{\(\) => onIntroduce\(person\)\}/);
+    assert.match(rails, /intro === "sent" \? \(/);
+    assert.match(rails, /Sent to their Inbox/);
     assert.match(actions, /fetch\("\/api\/me\/spotlight\/introduce"/);
-    const handler = deck.slice(deck.indexOf("async function onIntroduce"), deck.indexOf("function onEngage"));
+    const handler = rails.slice(rails.indexOf("async function onIntroduce"), rails.indexOf("async function onIntroduce") + 700);
     assert.match(handler, /if \(state === "sending" \|\| state === "sent"\) return;/);
     assert.match(handler, /const result = await postIntroduction\(target\.id\);/);
-    assert.doesNotMatch(handler, /close\(/, "introducing never closes the deck");
   });
 
   test("[INV:engagement-state-own-row] [INV:server-side-auth] [INV:api-zod-validation] [AC:1c41e509:ac_6] the introduce route sends only as the signed-in member, after auth and Zod validation", () => {
@@ -312,53 +96,28 @@ describe("conversational Spotlight (1.12)", () => {
   });
 
   test("[INV:analytics-no-personal-data] [AC:1c41e509:ac_7] introductions are tracked with only the card type and career stage", () => {
-    assert.match(deck, /trackSpotlight\("introduced", \{ cardType: cardKeyType\(card\.key\), careerStage \}\);/);
+    assert.match(rails, /trackSpotlight\("introduced", \{ cardType: cardKeyType\(card\.key\), careerStage, source: "tab" \}\);/);
     assert.match(read("lib/analytics.ts"), /\| "introduced"\s*\| "followed"/);
   });
 
   test("[AC:1c41e509:ac_5] members already in touch get See last message (their latest thread) instead of Send a hello", () => {
-    assert.match(talk, /\{person\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{person\.conversationHref\} onClick=\{onEngage\}>/);
-    assert.match(talk, /\s+See last message\s*<\/ReplyChip>/);
-    assert.doesNotMatch(talk, /Open conversation/);
+    assert.match(rails, /\{person\.conversationHref \? \(\s*\/\/[^\n]*\n\s*<ReplyChip primary href=\{person\.conversationHref\} onClick=\{onEngage\}>/);
+    assert.match(rails, /\s+See last message\s*<\/ReplyChip>/);
     assert.match(read("lib/spotlight-server.ts"), /conversationHref: `\/inbox\?item=\$\{match\.threadId\}`/);
-  });
-
-  test("[AC:1c41e509:ac_10] the automatic deck waits while an event is live (rechecked on every scroll and tick); the ✨ button doesn't", () => {
-    assert.match(deck, /const reminders = useReminderSessions\(armed \? "\/api\/session-reminders" : null\);/);
-    assert.match(deck, /reminders\.isError \? false : reminders\.data === undefined \|\| eventIsLive\(reminders\.data, Date\.now\(\)\)/);
-    assert.match(deck, /useDeckTrigger\(armed && !open, holdForEvent,/);
-    assert.match(deck, /if \(fired\.current \|\| isHeld\.current\(\)\) return;/);
-    const onDemand = deck.slice(deck.indexOf("function openOnDemand()"), deck.indexOf("function openOnDemand()") + 400);
-    assert.doesNotMatch(onDemand, /holdForEvent|eventIsLive/);
-  });
-
-  test("[AC:1c41e509:ac_11] on desktop the Spotlight is a non-modal corner popup above the event reminder; phones keep the bottom sheet", () => {
-    assert.match(deck, /const isPhone = useIsPhone\(\);\s*const corner = !isPhone;/);
-    assert.match(deck, /modal=\{!corner\}/);
-    assert.match(deck, /\{!corner && \(\s*<DialogPrimitive\.Overlay/);
-    assert.match(deck, /"pointer-events-none fixed right-4 z-50 w-\[28rem\] max-w-\[calc\(100vw-2rem\)\]"/);
-    // The page stays usable: outside clicks and focus never close it, and an automatic popup doesn't take focus.
-    assert.match(deck, /if \(corner\) return event\.preventDefault\(\);/);
-    assert.match(deck, /onFocusOutside=\{\(event\) => \{\s*if \(corner\) event\.preventDefault\(\);/);
-    assert.match(deck, /if \(corner && mode === "auto"\) event\.preventDefault\(\);/);
-    // Stacks above the event reminder card when it's showing.
-    assert.match(deck, /setCornerBottom\(reminder \? 16 \+ reminder\.offsetHeight \+ 12 : 16\);/);
-    assert.match(read("components/sessions/session-reminder.tsx"), /data-session-reminder/);
-    assert.match(deck, /"rounded-xl border shadow-lg supports-\[backdrop-filter\]:backdrop-brightness-\[0\.6\]"/);
   });
 
   test("[AC:1c41e509:ac_8] error case: over 10 introductions an hour get 429, and the card says to try again later", () => {
     assert.match(route, /rateLimit\(`spotlight-introduce:\$\{user\.id\}`, \{ limit: MAX_INTRODUCTIONS_PER_HOUR, windowSeconds: 3600 \}\)/);
     assert.match(route, /\{ status: 429 \}/);
     assert.match(actions, /return response\.status === 429 \? "rate-limited" : "failed";/);
-    assert.match(talk, /intro === "rate-limited" \? \(\s*<span role="status"[^>]*>\s*You&apos;ve sent a lot of introductions\. Try again later\./);
+    assert.match(rails, /intro === "rate-limited" \? \(\s*<span role="status"[^>]*>\s*You&apos;ve sent a lot of introductions\. Try again later\./);
   });
 
   test("[AC:1c41e509:ac_9] error case: a failed send keeps the deck open and offers the button again with a short error", () => {
     assert.match(actions, /\} catch \{\s*return "failed";\s*\}/);
-    // "failed" isn't sent, sending or rate-limited, so the Introduce chip renders again.
-    assert.match(talk, /\) : \(\s*<ReplyChip primary disabled=\{intro === "sending"\} onClick=\{\(\) => onIntroduce\(person\)\}>/);
-    assert.match(talk, /\{intro === "failed" && \(\s*<p role="alert"[^>]*>\s*Couldn&apos;t send that\. Please try again\./);
+    // "failed" isn't sent, sending or rate-limited, so the hello chip renders again.
+    assert.match(rails, /\) : \(\s*<ReplyChip primary disabled=\{intro === "sending"\} onClick=\{\(\) => onIntroduce\(person\)\}>/);
+    assert.match(rails, /\{intro === "failed" && \(\s*<p role="alert"[^>]*>\s*Couldn&apos;t send that\. Please try again\./);
     assert.match(route, /if \(error instanceof IntroduceError \|\| error instanceof SendMessageError\)/);
   });
 });
@@ -454,50 +213,17 @@ describe("error cases", () => {
     assert.ok(i < j, `${a} should come before ${b}`);
   };
 
-  test("[INV:your-nasiha-never-breaks-feed] [AC:6a458de9:ac_9] error case: the cards load in their own Suspense boundary and a failure means no deck", () => {
-    const loader = read("components/spotlight/spotlight-loader.tsx");
-    assert.match(loader, /const data = await loadSpotlightOrNone\(\(\) => getSpotlight\(user\)\);/);
-    assert.match(loader, /if \(!hasSpotlight\(data\)\) return null;/);
-    assert.match(read("app/(member)/whats-new/page.tsx"), /<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
-  });
-
   test("[AC:6a458de9:ac_10] error case: failed writes are swallowed (deck still closes, links still navigate); blocked storage shows no deck", () => {
     const actions = read("components/spotlight/card-actions.ts");
     assert.match(actions, /function post\(url: string, body: unknown\): void \{\s*void \(async \(\) => \{\s*try \{/);
     assert.match(actions, /keepalive: true/);
     assert.match(actions, /\} catch \{/);
     for (const path of sourceFiles("components")) {
-      assert.doesNotMatch(read(path), /await (postCardAction|postDeckEvent)\(|(postCardAction|postDeckEvent)\([^)]*\)\.then/, path);
+      assert.doesNotMatch(read(path), /await postCardAction\(|postCardAction\([^)]*\)\.then/, path);
     }
-    const deck = read("components/spotlight/spotlight-deck.tsx");
-    // close() updates the UI first; the write is fire-and-forget after it.
-    assert.match(deck, /setOpen\(false\);\s*(\/\/[^\n]*\n\s*)*if \(mode === "auto"\) postDeckEvent\(\{ event: "closed"/);
-    assert.match(deck, /\} catch \{\s*return null;\s*\}/);
-    assert.match(deck, /if \(!flag \|\| flag\.shown\) return;/);
-  });
-
-  test("[AC:a4ae71e6:ac_6] error case: a failing card query means no ✨ button and a normal What's New", () => {
-    const loader = read("components/spotlight/spotlight-loader.tsx");
-    assert.match(loader, /const data = await loadSpotlightOrNone\(\(\) => getSpotlight\(user\)\);\s*\/\/[^\n]*\n\s*if \(!hasSpotlight\(data\)\) return null;/);
-    assert.match(read("app/(member)/whats-new/page.tsx"), /<Suspense fallback=\{null\}>\s*<SpotlightLoader /);
-  });
-
-  test("[AC:a4ae71e6:ac_7] error case: a failed card-view write from an on-demand deck can't block opening or closing it", () => {
-    const deck = read("components/spotlight/spotlight-deck.tsx");
-    // The view is recorded fire-and-forget after the deck is already open; close() touches no network for manual decks.
-    assert.match(deck, /setViewedKeys\(new Set\(viewed\.current\)\);\s*postCardAction\(card\.key, isRepeatingKind\(card\.kind\) \? "shown" : "seen"\);/);
-    assert.match(deck, /function openDeck\([^)]*\) \{[^}]*setOpen\(true\);\s*\}/);
-    assert.doesNotMatch(deck, /await postCardAction|postCardAction\([^)]*\)\.then/);
-  });
-
-  test("[INV:engagement-state-own-row] [AC:6a458de9:ac_11] error case: the pacing route answers 401 without a session and 400 on a bad body, before writing anything", () => {
-    const route = read("app/api/me/spotlight/route.ts");
-    before(route, "await requireUser()", "safeParse(");
-    before(route, "{ status: 400 }", "await recordSpotlightDeckEvent(");
-    assert.match(route, /if \(error instanceof AuthError\) return authErrorResponse\(error\)/);
-    assert.match(route, /await request\.json\(\)\.catch\(\(\) => null\)/);
-    assert.match(route, /recordSpotlightDeckEvent\(user\.id, /);
-    assert.doesNotMatch(route, /userId/);
+    // The deck is gone (1.14); the onboarding card hides first, then writes fire-and-forget.
+    const nudge = read("components/spotlight/spotlight-nudge.tsx");
+    assert.match(nudge, /setHidden\(true\);\s*postCardAction\(card\.key, "shown"\);/);
   });
 
   test("[INV:engagement-state-own-row] [AC:a10d4d96:ac_8] [AC:a10d4d96:ac_9] error case: the outcome route answers 401 without a session and 400 on a bad body, before writing anything", () => {
@@ -583,7 +309,7 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(rails, /\{helloLabel\(kind\)\}/);
     assert.match(rails, /See last message/);
     assert.match(rails, /<FollowMemberButton /);
-    // Send a hello posts in place (no navigation) and records the same outcome as the deck.
+    // Send a hello posts in place (no navigation) and records acted on the card.
     assert.match(rails, /const result = await postIntroduction\(target\.id\);/);
     assert.match(rails, /if \(result === "sent"\) \{\s*postCardAction\(card\.key, "acted"\);/);
   });
@@ -602,15 +328,13 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(rails, /<section id=\{anchor\}/);
   });
 
-  test("[INV:server-side-auth] [INV:spotlight-manual-never-paced] [AC:7689bd37:ac_7] the rails come from the signed-in member's own session through the deck's builders, and never pace the deck", () => {
-    const get = route.slice(route.indexOf("export async function GET"), route.indexOf("export async function POST"));
-    assert.match(get, /user = await requireUser\(\);/);
-    assert.match(get, /getSpotlightRails\(user\)/);
-    assert.doesNotMatch(get, /recordSpotlightDeckEvent|recordEngagementCardAction|searchParams|userId/);
-    // Same builders as the deck, only bigger limits.
+  test("[INV:server-side-auth] [AC:7689bd37:ac_7] the rails come from the signed-in member's own session through the shared card builders, and record nothing", () => {
+    assert.match(route, /user = await requireUser\(\);/);
+    assert.match(route, /getSpotlightRails\(user\)/);
+    assert.doesNotMatch(route, /recordEngagementCardAction|searchParams|userId|export async function POST/);
+    // The same discovery builders as the summary row's counts, with rail limits.
     assert.match(server, /discoveryCards\(user, profile, \{ items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS \}\)/);
-    assert.match(server, /discoveryCards\(user, profile, \{ items: CARD_MAX_ITEMS, people: CARD_MAX_PEOPLE \}\)/);
-    assert.doesNotMatch(rails, /postDeckEvent|\/api\/me\/spotlight", \{ method: "POST"/);
+    assert.doesNotMatch(rails, /\/api\/me\/spotlight", \{ method: "POST"/);
   });
 
   test("[AC:7689bd37:ac_8] error case: with no rails the pane shows an empty state linking to adding interests", () => {
@@ -705,7 +429,7 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(panes, /<SpotlightSummaryContext\.Provider value=\{summaryContext\}>/);
     assert.match(server, /export async function getSpotlightSummary\(user: UserModel\): Promise<SpotlightSummary>/);
     assert.match(read("app/api/me/spotlight/new/route.ts"), /getSpotlightSummary\(user\)/);
-    // Not a feed row: the old deck's scroll trigger never counts it.
+    // Not a feed row.
     assert.doesNotMatch(row, /data-feed-row/);
   });
 
@@ -765,17 +489,12 @@ describe("Spotlight summary row (1.16)", () => {
 });
 
 describe("sideways rows inside the What's New panes", () => {
-  // Rendered only inside the Spotlight deck's dialog (a portal, outside the panes), so no pane swipe can start there.
-  const OUTSIDE_PANES = new Set(["components/spotlight/spotlight-conversation.tsx"]);
-
   test("[INV:any-sideways-scrolling-row-inside] every sideways-scrolling row in feed and Spotlight components carries data-no-swipe", () => {
-    const files = [...sourceFiles("components/feed"), ...sourceFiles("components/spotlight")].filter(
-      (path) => !OUTSIDE_PANES.has(path.split("\\").join("/")),
-    );
+    const files = [...sourceFiles("components/feed"), ...sourceFiles("components/spotlight")];
     let rows = 0;
     for (const path of files) {
       const source = read(path);
-      for (const match of source.matchAll(/overflow-x-(?:auto|scroll)/g)) {
+      for (const match of Array.from(source.matchAll(/overflow-x-(?:auto|scroll)/g))) {
         rows += 1;
         // The JSX opening tag the class belongs to: from its "<" up to the class.
         const tag = source.slice(source.lastIndexOf("<", match.index), match.index);
@@ -786,5 +505,87 @@ describe("sideways rows inside the What's New panes", () => {
     // The All feed's summary row wraps its chips instead of scrolling sideways.
     assert.doesNotMatch(read("components/spotlight/spotlight-summary-row.tsx"), /overflow-x-/);
     assert.match(read("components/shared/pane-slider.tsx"), /closest\("\[data-no-swipe\]"\)\) return;/);
+  });
+});
+
+describe("the Spotlight pop-up retired; onboarding inline (1.14)", () => {
+  const page = read("app/(member)/whats-new/page.tsx");
+  const nudge = read("components/spotlight/spotlight-nudge.tsx");
+  const loader = read("components/spotlight/spotlight-nudge-loader.tsx");
+  const server = read("lib/spotlight-server.ts");
+  const lib = read("lib/spotlight.ts");
+  const code = sourceFiles("app")
+    .concat(sourceFiles("components"), sourceFiles("lib"), sourceFiles("hooks"))
+    .filter((path) => !path.endsWith(".test.ts"));
+
+  test("[AC:abe24c0c:ac_1] nothing floats over What's New on its own: no deck, no bottom sheet or corner pop-up, no mid-scroll trigger", () => {
+    assert.ok(!existsSync(join(WEB, "components/spotlight/spotlight-deck.tsx")));
+    assert.ok(!existsSync(join(WEB, "components/spotlight/spotlight-loader.tsx")));
+    for (const path of code) {
+      assert.doesNotMatch(read(path), /SpotlightDeck|SpotlightLoader|spotlight-deck|spotlight-loader|data-spotlight-frame|DECK_VISIT_STORAGE_KEY|scrolledPastRows/, path);
+    }
+    // The card is ordinary page content: no dialog, portal or fixed positioning.
+    assert.doesNotMatch(nudge, /Dialog(Primitive)?\.(Root|Portal|Content)|createPortal|\bfixed\b/);
+  });
+
+  test("[AC:abe24c0c:ac_2] the one due card sits at the top of the All feed, on the plain browse view, from selectNudge", () => {
+    const top = page.indexOf("<SpotlightNudgeLoader");
+    assert.ok(top > 0 && top < page.indexOf("<FeedList"), "above the feed list");
+    assert.match(page, /\{summaryRowAllowed\(q, activeType\) && \(\s*<Suspense fallback=\{null\}>\s*<SpotlightNudgeLoader user=\{user\} interestAreas=\{profile\.interestAreas\} \/>/);
+    assert.match(server, /return \{ card: selectNudge\(candidates, states, new Date\(\)\), careerStage: profile\.careerStage \};/);
+    // Only the nudge queries run on every feed load, never the discovery cards.
+    const getNudge = server.slice(server.indexOf("export async function getSpotlightNudge"), server.indexOf("export async function getSpotlightNudge") + 500);
+    assert.doesNotMatch(getNudge, /discoveryCards/);
+    // A single card, never a list.
+    assert.match(loader, /if \(!card\) return null;\s*return <SpotlightNudge card=\{card\}/);
+  });
+
+  test("[INV:engagement-state-own-row] [AC:abe24c0c:ac_3] × counts a showing (later), its button counts one too, and Don't remind me opts out, all on the member's own row", () => {
+    assert.match(nudge, /function later\(\) \{\s*setHidden\(true\);\s*postCardAction\(card\.key, "shown"\);/);
+    assert.match(nudge, /function engage\(\) \{\s*postCardAction\(card\.key, "shown"\);\s*postCardAction\(card\.key, "acted"\);/);
+    assert.match(nudge, /function optOut\(\) \{\s*setHidden\(true\);\s*postCardAction\(card\.key, "opted_out"\);/);
+    assert.match(nudge, /aria-label="Later"/);
+    // Showings are counted only for onboarding/launch keys, on the signed-in member's row.
+    assert.match(server, /if \(action === "shown"\) \{\s*if \(!isRepeatingKey\(cardKey\)\) return;/);
+    assert.match(read("app/api/me/engagement-cards/route.ts"), /recordEngagementCardAction\(user\.id, parsed\.data\.cardKey, parsed\.data\.action\)/);
+  });
+
+  test("[AC:abe24c0c:ac_4] the launch card's Need help? / Can help? end it and open the + menu's choices; it still needs the launch date", () => {
+    assert.match(nudge, /function pickHelp\(mode: HelpMode\) \{\s*setHidden\(true\);\s*postCardAction\(card\.key, "acted"\);/);
+    assert.match(nudge, /<HelpChoicesDialog\s+mode=\{helpMode\}/);
+    assert.match(server, /if \(helpButtonsLaunchedAt && now - helpButtonsLaunchedAt\.getTime\(\) < LAUNCH_WINDOW_DAYS \* DAY_MS\)/);
+    assert.match(server, /if \(action === "acted" && cardKey === LAUNCH_CARD_KEY && !\(await launchRunning\(\)\)\) return;/);
+    // The + menu's choices still end it too.
+    assert.match(read("components/feed/compose-fab.tsx"), /postCardAction\(LAUNCH_CARD_KEY, "acted"\);/);
+  });
+
+  test("[AC:abe24c0c:ac_5] the ✨ button is gone and nothing links to the old deck", () => {
+    for (const path of code) {
+      assert.doesNotMatch(read(path), /SpotlightButton|data-spotlight-button|openOnDemand|manualCards/, path);
+    }
+  });
+
+  test("[AC:abe24c0c:ac_6] daily deck pacing and the ignored-deck backoff are gone: no columns, route, schema or helpers", () => {
+    const schema = read("prisma/schema.prisma");
+    assert.doesNotMatch(schema, /spotlightShownAt|spotlightIgnoredStreak/);
+    const sql = read("prisma/migrations/20261214180000_drop_spotlight_deck_pacing/migration.sql");
+    assert.match(sql, /DROP COLUMN "spotlightIgnoredStreak"/);
+    assert.match(sql, /DROP COLUMN "spotlightShownAt"/);
+    assert.doesNotMatch(lib, /isDeckDue|deckGapDays|nextIgnoredStreak|TRIGGER_DWELL_MS|selectDeck/);
+    assert.doesNotMatch(server, /recordSpotlightDeckEvent|spotlightShownAt|spotlightIgnoredStreak/);
+    assert.doesNotMatch(read("app/api/me/spotlight/route.ts"), /export async function POST/);
+    assert.doesNotMatch(read("lib/validation/engagement-cards.ts"), /spotlightDeckEventSchema/);
+    assert.doesNotMatch(read("components/spotlight/card-actions.ts"), /postDeckEvent/);
+    assert.doesNotMatch(read("lib/analytics.ts"), /"deck-shown"|"deck-closed"/);
+  });
+
+  test("[INV:your-nasiha-never-breaks-feed] [INV:spotlight-never-breaks-feed] [AC:abe24c0c:ac_7] error case: the card loads in its own Suspense boundary and a failure means no card, never a broken page", () => {
+    assert.match(loader, /const \{ card, careerStage \} = await loadNudgeOrNone\(\(\) => getSpotlightNudge\(user\)\);/);
+    assert.match(page, /<Suspense fallback=\{null\}>\s*<SpotlightNudgeLoader /);
+  });
+
+  test("[INV:analytics-no-personal-data] the onboarding card is tracked by card type, career stage and source only", () => {
+    for (const call of nudge.match(/trackSpotlight\([^)]*\)/g) ?? []) assert.doesNotMatch(call, /title|name|href|\.key\b|\bid\b/);
+    assert.match(nudge, /trackSpotlight\("card-later", \{ cardType, careerStage, source: "feed" \}\);/);
   });
 });

@@ -168,14 +168,12 @@ model User {
 
   gameRuns GameRun[]
 
-  // Spotlight (§4.19) — per-card seen/acted state, and the deck's pacing:
-  // when the last deck showed (at most one per local day, on any device) and
-  // how many decks in a row were closed without tapping anything (backoff).
-  engagementCardStates   EngagementCardState[]
-  spotlightShownAt       DateTime?
-  spotlightIgnoredStreak Int                   @default(0)
+  // Spotlight (§4.19) — per-card state: onboarding/launch showings and
+  // outcomes, seen discovery cards, summary-row dismissals. (The automatic
+  // deck's pacing columns were dropped with the deck, 1.14.)
+  engagementCardStates EngagementCardState[]
   // Spotlight tab items the member has had on screen (1.15's "new" dot).
-  spotlightSeenItems     SpotlightSeenItem[]
+  spotlightSeenItems   SpotlightSeenItem[]
 
   @@map("users")
 }

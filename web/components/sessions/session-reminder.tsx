@@ -153,7 +153,6 @@ export function SessionReminder({
       role="status"
       aria-live="polite"
       aria-atomic="true"
-      // The Spotlight's desktop corner popup stacks above this card (components/spotlight/spotlight-deck.tsx).
       data-session-reminder
       onClickCapture={(event) => {
         if (isPrimaryActionTarget(event.target)) trackNotice("click", "popup", state, "desktop");

@@ -28,8 +28,9 @@ export default async function AdminCommunityEngagementPage() {
         </Link>
         <h1 className="mt-2 text-3xl font-bold tracking-tight">Community Engagement</h1>
         <p className="text-muted-foreground">
-          The Spotlight deck pops up on What&apos;s New at most once a day with members, questions and help requests
-          in each member&apos;s field. The Need help / Can help buttons are always in the + menu.
+          What&apos;s New has a Spotlight tab with members, questions and help requests in each member&apos;s field,
+          a summary row in the All feed, and at most one onboarding card at the top of the All feed. The Need help /
+          Can help buttons are always in the + menu.
         </p>
       </div>
 
@@ -37,7 +38,7 @@ export default async function AdminCommunityEngagementPage() {
         <CardHeader>
           <CardTitle>Need help / Can help launch card</CardTitle>
           <CardDescription>
-            Introduces the new buttons to every member as the first card of their Spotlight deck, at most twice and a
+            Introduces the new buttons to every member as a card at the top of their All feed, at most twice and a
             week apart, for {LAUNCH_WINDOW_DAYS} days. It waits behind a new member&apos;s welcome cards.
           </CardDescription>
         </CardHeader>

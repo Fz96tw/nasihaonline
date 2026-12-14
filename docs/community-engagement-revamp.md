@@ -1,6 +1,6 @@
 # Community Engagement Revamp — Spotlight + Knowledge Exchange
 
-**Status:** Accepted into `PRD.md` §4.19 (Phase 1) and §4.20 (Phase 2), 2026-12-10. Open decisions tracked in PRD §11.27. Phase 1 built 2026-12-10 as "Your Nasiha" tiles, then reworked into the Spotlight deck 2026-12-12 (§3); build decisions in `docs/community-engagement-phase1-decisions.md`
+**Status:** Accepted into `PRD.md` §4.19 (Phase 1) and §4.20 (Phase 2), 2026-12-10. Open decisions tracked in PRD §11.27. Phase 1 built 2026-12-10 as "Your Nasiha" tiles, then reworked into the Spotlight deck 2026-12-12, then into the Spotlight tab with inline cards 2026-12-14 (§3); build decisions in `docs/community-engagement-phase1-decisions.md`
 **Date:** 2026-12-09
 **Supersedes:** the earlier chat notes in this file, and this spec's earlier drafts (an always-visible panel above the feed, then a corner tile). The notes also floated making `/dashboard` the landing page and renaming What's New to "Discussions"; that idea was rejected (see §8).
 
@@ -8,7 +8,7 @@
 
 ## 1. Summary
 
-What's New (`/whats-new`) stays the page members land on after signing in. Partway through a member's scroll, at most once a day, What's New floats in a **Spotlight**: a small deck of cards about people and questions in their field (members looking for help, unanswered questions, members who share their interests or expertise, new members). The member swipes or clicks through it, or closes it. It never repeats what the bell already says. The two headline actions, **Need help** and **Can help**, live in the existing **+** (compose) menu.
+What's New (`/whats-new`) stays the page members land on after signing in. Its **Spotlight** tab shows people and questions in the member's field (members looking for help, unanswered questions, members who share their interests or expertise, new members) as sideways-scrolling rails, and the All feed carries a Spotlight summary row and, when one is due, a single onboarding card. Nothing floats over the feed (the pop-up deck was retired 2026-12-14, §3.1). It never repeats what the bell already says. The two headline actions, **Need help** and **Can help**, live in the existing **+** (compose) menu.
 
 The work comes in two phases:
 
@@ -19,7 +19,7 @@ The work comes in two phases:
 
 **Goals**
 - Shift members from reading the feed toward exchanging knowledge, without taking away the feed they know.
-- Put people and questions in front of members that they would not otherwise find, at most once a day and never repeating the bell.
+- Put people and questions in front of members that they would not otherwise find, without interrupting their reading and never repeating the bell.
 - Make asking for help and offering help easy to find from anywhere on the feed.
 
 **Non-goals**
@@ -33,54 +33,44 @@ The work comes in two phases:
 
 *Revised 2026-12-12.* The first build (2026-12-10) floated a "Your Nasiha" tile for events that concerned the member: hours to confirm, meeting requests, review volunteers, an event starting soon, with a list of every card behind a filter-row button. Every one of those events already raises a bell notification or shows in the This week strip, so the tile mostly repeated them. The tile, the list and the button were removed, and the Spotlight below replaced them. The earlier design is in this file's git history.
 
-### 3.1 When the deck appears
+### 3.1 The pop-up deck (2026-12-12 to 2026-12-14, retired)
 
-- `/whats-new` only, in the plain browse view (no search, no type pill).
-- **Mid-scroll**: once the 8th feed row has scrolled above the top of the screen, or after 30 seconds on the feed with the tab visible, whichever comes first. Members who bounce off the feed never see it.
-- **Holds for a live event** (2026-12-12): while any event or meeting in the member's reminders is live (the host started it, or its scheduled start has passed and it hasn't ended), the automatic deck waits, so it never covers the Join now notice; it rechecks on every scroll and every second and can still float in once the event ends. "Starting soon" doesn't hold it. The ✨ button still opens it on demand.
-- **At most once per local calendar day**, on any device: the server stamps `User.spotlightShownAt` when a deck appears. At most one per visit (a `sessionStorage` flag).
-- **Backoff:** a deck closed without any tap increments `User.spotlightIgnoredStreak`; a tap resets it. At 3 the gap becomes 2 days, at 6 it becomes 4.
-- **No cards, no deck.** A card with nothing to list is never built.
-- **On demand** (added 2026-12-12): a ✨ icon button at the end of the filter row (where the Your Nasiha button used to be) opens the deck whenever the member likes, and clicking it again closes whichever deck is open (`aria-expanded`; close method `button`). It is shown on any type filter but not in search results, and only when there's a card. It pulses gently (`motion-safe` only) while the automatic deck still holds a card not viewed this visit. The on-demand deck includes already-seen discovery cards (`selectDeck(..., { includeSeen: true })`); onboarding cards still follow their schedule. Opening it never posts to `/api/me/spotlight`, so it never stamps the day or touches the streak. Cards viewed this way are dropped from a later automatic deck in the same visit.
+From 2026-12-12 the Spotlight was a deck of up to 4 cards that floated in mid-scroll (after the 8th feed row or 30 seconds), as a bottom sheet on phones and a non-modal corner pop-up on desktop, at most once a local day with a backoff after ignored decks (`User.spotlightShownAt`, `User.spotlightIgnoredStreak`), held while an event was live, plus a ✨ filter-row button that opened it on demand. Objective 1.14 (2026-12-14) retired it all: interrupting the feed wasn't worth it once the Spotlight tab (§3.3a) gave the cards a home. Removed: `spotlight-deck.tsx`, `spotlight-loader.tsx`, the ✨ button, `POST /api/me/spotlight`, the pacing columns (migration `20261214180000_drop_spotlight_deck_pacing`), the mid-scroll trigger, and the `spotlight-deck-shown` / `-deck-closed` events. The full design is in this file's git history.
 
-### 3.2 Look and controls
+### 3.2 The onboarding card in the All feed (1.14)
 
-- A **bottom sheet** (2026-12-12): slides up from the bottom edge, exactly as wide as the What's New feed column and lined up with it (it measures the feed's content box, `data-spotlight-frame`, and follows window resizes), so it is full width on phones and never wider than the feed on desktop, and looks exactly like the live-events sheet: frosted card (`bg-card/60` over `backdrop-blur-xl`, `bg-card/90` where blur isn't supported), `rounded-t-2xl` with a border, a soft upward shadow and the same grab handle. The page behind is dimmed like the app's other dialogs (`bg-black/40`, no blur); a tap on it closes the sheet. The sheet never moves under the finger: a swipe is judged when the finger lifts (sideways changes card, down closes), like the live-events sheet. It stays compact: one header row (card icon, progress, ×), a smaller avatar, and the body is capped at 60% of the screen height and scrolls past that. Every card type uses the brand blue for its icon and message bubbles; only the icon differs. Springs in from below; under reduced motion it fades only.
-- **Desktop: a corner popup** (2026-12-12). Where the event reminder is a corner card rather than a drawer (`useIsPhone` false: tablets and desktop), the Spotlight is a 28rem card (widened from 24rem on 2026-12-13) in the bottom-right corner with the same frosted look, rounded corners and shadow as that reminder, and no grab handle. It is non-modal: no dimming, the page stays usable (scrolling, clicking and typing never close it, and an automatic popup doesn't take focus); ×, Esc, "Later"/"Not now" or Done close it. When the event reminder card is showing, it stacks just above it. Phones keep the bottom sheet.
-- One card at a time. Header (decluttered 2026-12-12): the card-type icon and label (e.g. "Shared interests", renamed from "Your people" on 2026-12-13 so it isn't confused with the My people follow list) with × on one row, and a segmented progress bar under it. There is no footer bar.
-- **Conversational (1.12, 2026-12-12).** The card's message is plain text (a bold line, then a grey one), all shown at once when the sheet opens. The typing dots, the line-by-line fade-in, and the speech bubbles and boxed panels were removed on request (2026-12-12). Item rows are plain, separated by thin lines. Thread cards list up to 3 threads (title and a one-line reason). Actions are reply chips: the card's action or "See all" (acted, navigates), "Need help?" / "Can help?" on the launch card, "Later" / "Not now" (next card), "Don't remind me" (opted out).
-- **People carousel** (2026-12-12). People and new-member cards show up to 5 members, those with the most interest areas and tagged skills in common first (ties: mentoring match then weekly rotation on people cards, newest on new-member cards; members already in touch always after the rest), in a horizontal carousel that snaps each member to the centre (its neighbours peek in either side; dots below show where you are, and clicking or tapping one jumps to that member; on mouse/trackpad devices ‹ › "Previous member" / "Next member" arrows sit either side of the dots). Each member shows an 80px avatar (initials when there is no photo) and their name in the link colour, both opening `/members/{id}` (counts as acting on the card and closes the Spotlight), location (`Profile.city`, `countryRegion`), a row of small badges for everything they are open to (`Profile.openTo`, profile wording: Mentoring others, Being mentored, Study partner, Collaboration, Just chatting; since 2026-12-13, was a single mentoring note) with the viewer's match filled and first (Mentoring others for non-experts, Being mentored for experts), the rest outlined, then the interests (filled) and expertise (outlined) they share, all in one wrapping row of pills (merged 2026-12-13), and their own actions: Send a hello (or See last message) and the private Follow button (`FollowMemberButton`, "My people", no notification), which updates in place, counts as acting on the card (`spotlight-followed`) and leaves the deck open. The card itself gets a single "Not now" under the carousel. Swiping inside the carousel scrolls it and never changes card; swipes elsewhere and the arrow keys move between cards (`deckStep`).
-- **Send a hello** (the chip was "Introduce yourself" until 2026-12-12). One tap posts to `POST /api/me/spotlight/introduce` with the member's id; the server sends, as the signed-in member, the Inbox message "Hi {first name}, I'm {name} and we share an interest in {up to 3 shared}. Nice to see you in the community!" (subject "Hello from a fellow NASIHA member") with the usual notification and email. It refuses (404) anyone the card couldn't offer: not listed, not Directory tier, suspended, nothing shared, or the sender; refuses (409) a member already in an Inbox conversation with them, either way; and allows 10 an hour (429). Members already in touch stay on people cards, after the ones the viewer hasn't talked to, with a "See last message" chip (was "Open conversation" until 2026-12-12) linking to their latest thread (`/inbox?item={root id}`) instead of Send a hello. The deck stays open: the chip turns into "Sent!", or shows the error and offers the chip again.
-- Swipe left or right on touch screens, the arrow keys, or the reply chips ("Later", "Not now") move between cards. Those moving-on chips only show when another card follows; on the last card × closes the deck (2026-12-13). Swipe down, ×, a tap outside the sheet or Esc closes it.
-- Built on the Radix dialog (focus trap, focus returns on close). It carries `data-no-swipe`, so it never moves the What's New panes, and mouse drags never move cards.
+- When an onboarding or launch card is due (§3.5), `SpotlightNudgeLoader` renders it as **one card at the top of the All feed**, after the This week strip and before the first row, only on the plain browse view (`summaryRowAllowed`: no search, no type filter). At most one: `selectNudge` keeps the old order (welcome → intro → interests → launch) and schedules. It is plain page content (`SpotlightNudge`, `data-spotlight-nudge`), no dialog or sheet.
+- `getSpotlightNudge` runs only the onboarding queries (site settings, the member's posts and threads, card states), never the discovery ones, so it stays cheap on every feed load. It loads in its own Suspense boundary through `loadNudgeOrNone`; a failure logs and renders nothing, and the feed is unaffected.
+- Controls: × (`aria-label="Later"`) hides it and records a showing (`shown`), so it returns on its next scheduled showing or never after the last. The action chip (e.g. Finish my profile) records a showing and `acted` and navigates; "Don't remind me" records `opted_out`. On the launch card, Need help? / Can help? (primary by career stage) record `acted`, which ends the card, and open the same choices as the + menu (`HelpChoicesDialog`).
+- Analytics: `spotlight-card-viewed` (once on mount), `-card-clicked`, `-card-later`, `-card-opted-out`, `spotlight-need-help` / `-can-help`, all with `source: feed`, card type and career stage only.
+- **Send a hello** and the people cards now live on the tab's rails (§3.3a): one tap posts to `POST /api/me/spotlight/introduce`; the server sends, as the signed-in member, "Hi {first name}, I'm {name} and we share an interest in {up to 3 shared}. Nice to see you in the community!" (subject "Hello from a fellow NASIHA member"), refusing (404) anyone the card couldn't offer, (409) a member already in touch, and more than 10 an hour (429). Members already in touch get "See last message" instead.
 
 ### 3.3 The cards
 
-Up to 4 cards per deck, in this order:
+The discovery cards, one per kind, in this order (the tab's rails, §3.3a); onboarding and launch cards are §3.5:
 
-1. **One onboarding or launch card**, if one is due (§3.5).
-2. **Members looking for help** — help requests (§3.4.1) and open peer-review calls (`seekingReviewers`) from the last 14 days whose categories match the member's interest areas, expertise or skills. A review call also matches on the expertise it asks for (`ReviewItemSkill`, added 2026-12-13), and that skill is the one the card names. Never their own, ones they already replied to or volunteered for, or ones they were invited to review. Key `help:{newest id}`.
-3. **Unanswered questions** — forum threads from the last 14 days in the member's field, open to the whole community, that nobody but the author has posted in. Never event, Library or article discussion threads, never invite-only or group-message threads, and never a forum the member can't open. Key `unanswered:{newest id}`.
-4. **Members who share your interests or expertise** — Directory members sharing an interest area or skill, scored by overlap. Students and early-career members see members open to mentoring first; experts see members open to being mentored first. Ties rotate weekly. Key `people:{ISO week}`; "See all" opens `/members?interest=…`.
-5. **New members in your field** — joined in the last 14 days and sharing an interest or skill. Key `new-members:{newest id}`. They are left off card 4, so nobody appears twice.
+1. **Members looking for help** — help requests (§3.4.1) and open peer-review calls (`seekingReviewers`) from the last 14 days whose categories match the member's interest areas, expertise or skills. A review call also matches on the expertise it asks for (`ReviewItemSkill`, added 2026-12-13), and that skill is the one the card names. Never their own, ones they already replied to or volunteered for, or ones they were invited to review. Key `help:{newest id}`.
+2. **Unanswered questions** — forum threads from the last 14 days in the member's field, open to the whole community, that nobody but the author has posted in. Never event, Library or article discussion threads, never invite-only or group-message threads, and never a forum the member can't open. Key `unanswered:{newest id}`.
+3. **Members who share your interests or expertise** — Directory members sharing an interest area or skill, scored by overlap. Students and early-career members see members open to mentoring first; experts see members open to being mentored first. Ties rotate weekly. Key `people:{ISO week}`; "See all" opens `/members?interest=…`.
+4. **New members in your field** — joined in the last 14 days and sharing an interest or skill. Key `new-members:{newest id}`. They are left off card 3, so nobody appears twice.
 
-People cards (4, 5) only ever name Directory-listed, unsuspended members of a Directory tier; they need the viewer to be of a Directory tier too, and wait until the §4.3 profile banner is gone. A card is recorded as **seen** the first time it is viewed and never comes back; because its key carries the newest item's id (or the week), new content makes a new card.
+People cards (3, 4) only ever name Directory-listed, unsuspended members of a Directory tier; they need the viewer to be of a Directory tier too, and wait until the §4.3 profile banner is gone. A card's key carries the newest item's id (or the week), so new content makes a new card.
 
 **Never in the Spotlight:** anything the bell or the This week strip already shows — meeting requests, hours to confirm, review volunteers, events starting soon, unread messages.
 
 ### 3.3a The Spotlight tab (2026-12-14, objective 1.13)
 
-The deck's discovery cards also live in a pane of their own, so members can browse them whenever they like instead of waiting for the deck:
+The discovery cards live in a pane of their own, so members can browse them whenever they like (until 1.14 the pop-up deck showed them too):
 
 - What's New's toggle is **All | Following | Spotlight** for every member outside search; members who follow nobody get **All | Spotlight**.
 - The pane is a stack of **rails**, one sideways-scrolling row per card kind with something to show: Can you help?, No replies yet, Shared interests, New here. Each holds up to 12 items or members (`RAIL_MAX_ITEMS`), built by the deck's own queries (`discoveryCards` in `lib/spotlight-server.ts`), so matching and visibility are identical.
 - Rows snap to each card; on phones each card is about 85% of the width so the next one peeks in; mouse and trackpad screens get ‹ › arrows; each row ends with a See all card. Rails carry `data-no-swipe`, so swiping a rail never switches panes.
 - Cards keep their actions: Offer help / Volunteer to review / Reply (open the thread or review), Send a hello (Welcome them on New here) or See last message, and Follow, in place.
 - `/whats-new?view=spotlight` opens the pane; `#help`, `#unanswered`, `#people`, `#new-members` scroll to a rail. Switching panes keeps `?view=` in the address bar.
-- Loaded from `GET /api/me/spotlight` on first opening the pane. Read-only: it never paces the deck. Opening the pane records its cards as seen and tracks `card-viewed` with `source: tab`. Empty: "Add more interests". Failed: "Try again", inside the pane only.
+- Loaded from `GET /api/me/spotlight` on first opening the pane. Read-only. Opening the pane records its cards as seen and tracks `card-viewed` with `source: tab`. Empty: "Add more interests". Failed: "Try again", inside the pane only.
 - **New-items dot (1.15):** the Spotlight pill gets an orange dot (screen readers hear "Spotlight, new items") while the member's rails hold anything they haven't had on screen. When the pane loads, it posts the items it shows to `POST /api/me/spotlight/visit`, stored per member in `SpotlightSeenItem` (kind + item id, `seenAt` refreshed each visit, rows unseen for 90 days pruned); that clears the dot on every device. `getSpotlightNewCounts` (counts per kind, from the member's own rails, so visibility rules hold) backs `GET /api/me/spotlight/new`, which the pill fetches after the feed renders; a failure just means no dot. Members already in an Inbox conversation never count as new.
 - **Summary row in the All feed (1.16):** `SpotlightSummaryRow` sits once after the 5th All feed item (`summaryRowIndex`, via `FeedList`'s `insertAfter`), only on the plain browse view (`summaryRowAllowed`: no search, no type filter). It shows "Spotlight for you", up to three faces, the top new item in words (`summaryContent`: help request, then unanswered question, then new member, then shared interests), a chip per kind (`summaryChips`), Open Spotlight and ×. `GET /api/me/spotlight/new` now returns `getSpotlightSummary`, which feeds both the dot and the row from one fetch (shared through `SpotlightSummaryContext`). Chips set the rail hash and switch to the pane, which scrolls to the rail (`railRequest`). Dismiss posts `opted_out` for `summaryKey(counts, newItems)`, so it holds on every device until the counts or the new items change. Umami: `spotlight-summary-shown` / `-opened` / `-chip` (cardType = rail kind) / `-dismissed`; all Spotlight events are listed on `/admin/community-engagement` (`SPOTLIGHT_EVENTS`).
-- Next (separate objective): retire the automatic deck and ✨ button (1.14).
+- **Pop-up retired (1.14):** the automatic deck and ✨ button are gone (§3.1); onboarding and launch cards are inline in the All feed (§3.2).
 
 ### 3.4 Need help / Can help
 
@@ -122,27 +112,26 @@ Phase 1's public way to ask for help is an ordinary forum, rather than a new dat
 
 ### 3.5 Onboarding and launch cards
 
-These are the only cards that repeat. At most one is in a deck, at the front. They come back on a spaced schedule until the member completes the step, taps "Don't remind me", or the window ends:
+These are the only cards that repeat. At most one shows, at the top of the All feed (§3.2). They come back on a spaced schedule until the member completes the step, taps "Don't remind me", or the window ends:
 
 | Card | Key | Showings | Window |
 |---|---|---|---|
-| Welcome / finish your profile | `onboarding:profile` | up to 3 (first deck, +3 days, +7 days) | until the profile is complete |
+| Welcome / finish your profile | `onboarding:profile` | up to 3 (first showing, +3 days, +7 days) | until the profile is complete |
 | Introduce yourself | `onboarding:intro` | up to 3, starting once the profile is complete | until they post, or 30 days after signup |
 | Add your interests (grandfathered, none set) | `onboarding:interests` | up to 2, 14 days apart | until they add one |
 | Need help / Can help launch | `launch:help-buttons` | up to 2, a week apart | 60 days from `SiteSettings.helpButtonsLaunchedAt` |
 
 A new member sees welcome → intro before the launch card. Tapping a card's button without finishing the step counts as a showing; only the launch card stops on a tap (of Need help? or Can help?, on the card or in the + menu).
 
-**State:** `EngagementCardState` holds one row per `(userId, cardKey)`: outcome `dismissed` (seen), `acted` or `opted_out`, plus `showCount` and `lastShownAt` for the schedule. It is written only for the signed-in member (`POST /api/me/engagement-cards`). Deck pacing (`POST /api/me/spotlight`) writes only `spotlightShownAt` and `spotlightIgnoredStreak` on their own `User` row. Both writes are fire-and-forget; a failure means at worst one extra showing.
+**State:** `EngagementCardState` holds one row per `(userId, cardKey)`: outcome `dismissed` (seen), `acted` or `opted_out`, plus `showCount` and `lastShownAt` for the schedule. It is written only for the signed-in member (`POST /api/me/engagement-cards`). The write is fire-and-forget; a failure means at worst one extra showing.
 
 ### 3.6 Measuring it
 
-Umami events (`lib/analytics.ts`), never with ids or names: `spotlight-deck-shown` (trigger: scroll, dwell or manual, card count), `spotlight-deck-closed` (method, engaged, cards viewed; trigger: manual for the ✨ button), `spotlight-card-viewed` / `-card-clicked` / `-card-opted-out` (card type, career stage), `spotlight-need-help`, `spotlight-can-help` (source: + menu or launch card), `spotlight-introduced` and `spotlight-followed` (card type, career stage).
+Umami events (`lib/analytics.ts`), never with ids or names: `spotlight-card-viewed` / `-card-clicked` / `-card-later` / `-card-opted-out` (card type, career stage, source: feed or tab), `spotlight-need-help`, `spotlight-can-help` (source: + menu or launch card), `spotlight-introduced` and `spotlight-followed` (card type, career stage).
 
 Success indicators for the first 60 days:
-- **Engaged rate**: the share of decks with at least one tap. Below about 15–20%, the cards aren't earning the interruption; cut a card type before loosening anything.
+- **Engaged rate**: the share of Spotlight tab visits and summary rows with at least one tap.
 - **Click-through by card type**, to see which cards earn their place.
-- **Backoff share**: how many members sit on the 2- or 4-day gap.
 - **Onboarding completion** per card and per showing.
 - Week-over-week change in meeting requests, review volunteer offers, forum replies to unanswered threads and new Need help threads.
 
@@ -242,7 +231,7 @@ model HelpOffer {
 1. `EngagementCardState` and the Need help forum, `/post/new?forum=`, the "is asking for help" feed row and the Help wanted pill (§3.4.1).
 2. Need help / Can help destinations, the + menu entries, and `?openTo=` / `?interest=` support on `/members`.
 3. Onboarding and launch cards with their schedules, "Don't remind me" and `SiteSettings.helpButtonsLaunchedAt`.
-4. The Spotlight deck: discovery-card queries, the mid-scroll trigger, daily pacing with backoff, the swipeable deck, and Umami events. (This replaced the first build's Your Nasiha tile and list.)
+4. The Spotlight deck: discovery-card queries, the mid-scroll trigger, daily pacing with backoff, the swipeable deck, and Umami events. (Since 2026-12-14 the deck is retired in favour of the Spotlight tab and inline cards, §3.1–3.2.) (This replaced the first build's Your Nasiha tile and list.)
 
 **Phase 2:**
 1. `HelpRequest` / `HelpOffer` models and migration, plus the create form and `/exchange`.
@@ -255,7 +244,7 @@ model HelpOffer {
 
 1. ~~**Name.**~~ Resolved 2026-12-12: moot, the Your Nasiha tile and list were removed; the deck is the **Spotlight**.
 2. ~~**Frequency limits.**~~ Resolved 2026-12-12: mid-scroll, at most once per local day, backing off to 2 then 4 days (§3.1). Check the engaged rate (§3.6) after the first month.
-3. **Spotlight beyond What's New.** Should the deck also appear on other member pages (Library, Forums, Directory)? Recommended: no, until What's New shows it is welcome.
+3. **Spotlight beyond What's New.** Should the Spotlight (now a tab, formerly the deck) also appear on other member pages (Library, Forums, Directory)? Recommended: no, until What's New shows it is welcome.
 4. **Peer Review vs. Knowledge Exchange overlap.** Should "Request a peer review" become one *kind* of help request, or stay a separate feature? Recommended: keep them separate. Peer review is attached to a piece of content and can be published to the Library, which a help request isn't. Cross-link the two from the Need help? choices.
 5. **Match notification cap.** Are 10 per request and 3 per helper per week right? Recommended: start this strict, because experts are the scarce resource, and loosen it if requests go unanswered.
 6. **Friend tier.** Friend-tier members are excluded from the Directory (§4.5). Can they *post* help requests, offer help, both, or neither? Recommended: neither, for consistency with the Directory.
@@ -269,7 +258,7 @@ model HelpOffer {
 - **§4.13 Forums:** the Need help forum, the required category, the "is asking for help" row and the Help wanted pill (§3.4.1).
 - **§4.17 Circles:** note that a "New circle for you" card would depend on circles being built.
 - **§4.10:** the three new notification types, and a note that the Spotlight never repeats a notification.
-- **§5 IA:** add `/exchange`, `/exchange/new`, `/exchange/[id]`. Note that `/whats-new` carries the Spotlight deck.
+- **§5 IA:** add `/exchange`, `/exchange/new`, `/exchange/[id]`. Note that `/whats-new` carries the Spotlight tab, summary row and onboarding card.
 - **§7:** `EngagementCardState`, `HelpRequest`, `HelpOffer`.
 - **§11:** add the open questions from §6.
 - **§12:** acceptance criteria for the Spotlight deck (trigger, daily pacing and backoff, cards and their order, controls), never repeating the bell, visibility, onboarding schedules, Need help / Can help, and the help-request lifecycle.
