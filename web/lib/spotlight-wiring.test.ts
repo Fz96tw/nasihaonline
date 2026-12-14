@@ -286,14 +286,13 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(panes, /spotlight: "Spotlight"/);
   });
 
-  test("[AC:7689bd37:ac_3] each rail is a snapping sideways row of ~85%-wide cards, with hover-screen arrows and a See all card", () => {
-    assert.match(rails, /overflow-x-auto/);
-    assert.match(rails, /snap-x snap-mandatory/);
-    assert.match(rails, /const RAIL_CARD = "w-\[85%\] max-w-\[20rem\] flex-shrink-0 snap-start";/);
-    // Arrows only on hover-capable (mouse/trackpad) screens; touch screens swipe (see the touch-hover note in MEMORY).
-    assert.match(rails, /hidden h-8 w-8[^"]*\[@media\(hover:hover\)\]:inline-flex/);
-    assert.match(rails, /aria-label=\{`Previous in \$\{card\.eyebrow\}`\}/);
-    assert.match(rails, /aria-label=\{`Next in \$\{card\.eyebrow\}`\}/);
+  test("[AC:7689bd37:ac_3] the pane reads like the What's New feed: one bordered list of full-width rows, a heading and a See all row per kind", () => {
+    // The feed's look (feed-list.tsx / whats-new page): a rounded border around rows split by thick grey dividers.
+    assert.match(rails, /data-spotlight-rails className="[^"]*divide-y-8 divide-muted[^"]*rounded-\[10px\] border/);
+    assert.match(rails, /<ul aria-label=\{card\.eyebrow\} className="flex flex-col divide-y-8 divide-muted/);
+    assert.match(rails, /const ROW = "flex flex-col gap-2 p-4 /);
+    // No sideways cards any more: nothing in the pane scrolls or snaps sideways.
+    assert.doesNotMatch(rails, /overflow-x-|snap-x|RAIL_CARD/);
     assert.match(rails, /data-rail-see-all\s+href=\{card\.seeAll\.href\}/);
     // Every rail kind has a See all link: help and unanswered already did, the people rails go to the Directory.
     assert.equal((server.match(/seeAll: directorySeeAll\(profile\)/g) ?? []).length, 2);
@@ -314,8 +313,8 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(rails, /if \(result === "sent"\) \{\s*postCardAction\(card\.key, "acted"\);/);
   });
 
-  test("[AC:7689bd37:ac_5] a swipe that starts on a rail scrolls the rail, never the What's New panes", () => {
-    assert.match(rails, /data-no-swipe\s+data-rail-track/);
+  test("[AC:7689bd37:ac_5] the pane stacks vertically, so a sideways swipe anywhere on it switches What's New panes", () => {
+    assert.doesNotMatch(rails, /overflow-x-/);
     assert.match(read("components/shared/pane-slider.tsx"), /if \(\(event\.target as Element\)\.closest\("\[data-no-swipe\]"\)\) return;/);
   });
 
@@ -501,7 +500,7 @@ describe("sideways rows inside the What's New panes", () => {
         assert.match(tag, /data-no-swipe/, `${path}: a sideways-scrolling row without data-no-swipe`);
       }
     }
-    assert.ok(rows >= 4, "found the known rows (photo gallery, articles, this week, rails)");
+    assert.ok(rows >= 3, "found the known rows (photo gallery, articles, this week)");
     // The All feed's summary row wraps its chips instead of scrolling sideways.
     assert.doesNotMatch(read("components/spotlight/spotlight-summary-row.tsx"), /overflow-x-/);
     assert.match(read("components/shared/pane-slider.tsx"), /closest\("\[data-no-swipe\]"\)\) return;/);

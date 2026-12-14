@@ -2,9 +2,10 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronLeft, ChevronRight, Hand, Loader2, MapPin, MessageCircle, RotateCw } from "lucide-react";
+import { ArrowRight, Check, Hand, Loader2, MapPin, MessageCircle, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { postCardAction, postIntroduction, postSpotlightVisit } from "@/components/spotlight/card-actions";
 import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/spotlight-conversation";
 import { trackSpotlight } from "@/lib/analytics";
@@ -21,41 +22,52 @@ import {
 } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
-// What's New's Spotlight tab (PRD §4.19, 1.13): the discovery cards as rails,
-// one sideways-scrolling row per kind, stacked. Loaded from
+// What's New's Spotlight tab (PRD §4.19, 1.13): the discovery cards laid out
+// like the What's New feed, one bordered list of full-width rows split by the
+// feed's thick grey dividers, with a section heading per kind. Loaded from
 // GET /api/me/spotlight the first time the pane is opened (most visits never
 // open it), like the Following pane. A failed load stays inside this pane:
 // the All and Following panes never depend on it.
 
 type Status = "idle" | "loading" | "ready" | "error";
 
-/** A rail card's width: about 85% of a phone screen so the next one peeks in, capped on wider screens. */
-const RAIL_CARD = "w-[85%] max-w-[20rem] flex-shrink-0 snap-start";
+/** A row: the same padding and hover as a What's New feed row. */
+const ROW = "flex flex-col gap-2 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
 
-function ThreadCard({ item, onEngage }: { item: SpotlightItem; onEngage: () => void }) {
+function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: SpotlightItem; onEngage: () => void }) {
   return (
-    <article role="listitem" data-rail-card className={cn(RAIL_CARD, "flex flex-col gap-2 rounded-[10px] border bg-card p-4")}>
-      {/* Out of the tab order: the action button below goes to the same place. */}
-      <Link
-        href={item.href}
-        onClick={onEngage}
-        tabIndex={-1}
-        className="line-clamp-2 text-[15px] font-semibold leading-snug [@media(hover:hover)]:hover:text-primary"
-      >
-        {item.title}
-      </Link>
-      {item.subtitle && <p className="line-clamp-2 text-xs text-muted-foreground">{item.subtitle}</p>}
-      {/* The item's own action; mt-auto keeps the buttons on one line across the row. */}
-      <div className="mt-auto pt-1">
+    <li data-spotlight-row className={ROW}>
+      <div className="flex items-start gap-2">
+        {item.author && <Avatar name={item.author.name} src={item.author.avatarUrl} size="sm" />}
+        <div className="flex min-w-0 flex-1 items-center gap-2">
+          {item.author && <span className="truncate text-base font-medium">{item.author.name}</span>}
+          <Badge variant={card.kind === "help" ? "warning" : "neutral"} className="flex-shrink-0">
+            {card.eyebrow}
+          </Badge>
+        </div>
+      </div>
+      <div className="min-w-0">
+        {/* Out of the tab order: the action button below goes to the same place. */}
+        <Link
+          href={item.href}
+          onClick={onEngage}
+          tabIndex={-1}
+          className="line-clamp-2 text-xl font-bold leading-snug [@media(hover:hover)]:hover:text-primary"
+        >
+          {item.title}
+        </Link>
+        {item.subtitle && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{item.subtitle}</p>}
+      </div>
+      <div className="pt-1">
         <ReplyChip href={item.href} onClick={onEngage}>
           {item.actionLabel ?? "Open"}
         </ReplyChip>
       </div>
-    </article>
+    </li>
   );
 }
 
-function PersonCard({
+function PersonRow({
   person,
   kind,
   intro,
@@ -71,16 +83,16 @@ function PersonCard({
   onFollow: () => void;
 }) {
   return (
-    <article role="listitem" data-rail-card className={cn(RAIL_CARD, "flex flex-col gap-3 rounded-[10px] border bg-card p-4")}>
+    <li data-spotlight-row className={cn(ROW, "gap-3")}>
       <div className="flex items-center gap-3">
         <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
-          <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-14 w-14 flex-shrink-0 text-lg" />
+          <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-12 w-12 flex-shrink-0 text-lg" />
         </Link>
         <div className="min-w-0 flex-1">
           <Link
             href={person.profileHref}
             onClick={onEngage}
-            className="block truncate text-[15px] font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
+            className="block truncate text-base font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
           >
             {person.name}
           </Link>
@@ -93,7 +105,7 @@ function PersonCard({
         </div>
       </div>
       <MemberPills person={person} />
-      <div className="mt-auto flex flex-wrap items-center gap-2 pt-1">
+      <div className="flex flex-wrap items-center gap-2 pt-1">
         {person.conversationHref ? (
           // Already in touch: open the latest thread instead of saying hello again.
           <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
@@ -129,16 +141,14 @@ function PersonCard({
           Couldn&apos;t send that. Please try again.
         </p>
       )}
-    </article>
+    </li>
   );
 }
 
 /**
- * One rail: a heading, then the card's items or members in a row that scrolls
- * sideways and snaps to each card, ending with a See all card. data-no-swipe
- * keeps a swipe that starts here scrolling the row instead of switching
- * What's New panes. Mouse and trackpad users (hover-capable screens) also get
- * previous/next arrows; touch screens just swipe.
+ * One kind's section of the list: a heading row, its items or members as
+ * full-width feed rows, then a See all row. Everything stacks vertically, so a
+ * sideways swipe anywhere here still switches What's New panes.
  */
 function Rail({
   card,
@@ -153,62 +163,22 @@ function Rail({
   onEngage: (card: SpotlightCard) => void;
   onFollow: (card: SpotlightCard) => void;
 }) {
-  const track = useRef<HTMLDivElement>(null);
-  const [edges, setEdges] = useState({ start: true, end: false });
   const people = card.people ?? [];
   const anchor = RAIL_ANCHORS[card.kind];
   const headingId = `spotlight-rail-${anchor}`;
 
-  const updateEdges = useCallback(() => {
-    const el = track.current;
-    if (!el) return;
-    setEdges({ start: el.scrollLeft <= 1, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 1 });
-  }, []);
-  useEffect(updateEdges, [updateEdges]);
-
-  /** Arrows: one card's width (plus the gap) at a time; the snap keeps it aligned. */
-  function scrollByCard(direction: 1 | -1) {
-    const el = track.current;
-    const first = el?.querySelector<HTMLElement>("[data-rail-card]");
-    if (!el || !first) return;
-    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    el.scrollBy({ left: direction * (first.offsetWidth + 12), behavior: reduce ? "auto" : "smooth" });
-  }
-
-  const arrowClasses =
-    "hidden h-8 w-8 items-center justify-center rounded-full border text-muted-foreground transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-30 [@media(hover:hover)]:inline-flex [@media(hover:hover)]:hover:text-foreground";
-
   return (
-    <section id={anchor} data-spotlight-rail={card.kind} aria-labelledby={headingId} className="flex scroll-mt-24 flex-col gap-2">
-      <div className="flex items-end justify-between gap-3">
-        <div className="min-w-0">
-          <h2 id={headingId} className="text-base font-bold leading-tight">
-            {card.eyebrow}
-          </h2>
-          <p className="mt-0.5 text-sm text-muted-foreground">{card.title}</p>
-        </div>
-        <div className="flex flex-shrink-0 items-center gap-1">
-          <button type="button" onClick={() => scrollByCard(-1)} disabled={edges.start} aria-label={`Previous in ${card.eyebrow}`} className={arrowClasses}>
-            <ChevronLeft className="h-4 w-4" aria-hidden="true" />
-          </button>
-          <button type="button" onClick={() => scrollByCard(1)} disabled={edges.end} aria-label={`Next in ${card.eyebrow}`} className={arrowClasses}>
-            <ChevronRight className="h-4 w-4" aria-hidden="true" />
-          </button>
-        </div>
+    <section id={anchor} data-spotlight-rail={card.kind} aria-labelledby={headingId} className="scroll-mt-24">
+      <div className="bg-primary/[0.03] px-4 py-3">
+        <h2 id={headingId} className="text-base font-bold leading-tight">
+          {card.eyebrow}
+        </h2>
+        <p className="mt-0.5 text-sm text-muted-foreground">{card.title}</p>
       </div>
-
-      <div
-        ref={track}
-        onScroll={updateEdges}
-        data-no-swipe
-        data-rail-track
-        role="list"
-        aria-label={card.eyebrow}
-        className="flex snap-x snap-mandatory items-stretch gap-3 overflow-x-auto overscroll-x-contain pb-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
-      >
+      <ul aria-label={card.eyebrow} className="flex flex-col divide-y-8 divide-muted border-t">
         {people.length > 0
           ? people.map((person) => (
-              <PersonCard
+              <PersonRow
                 key={person.id}
                 person={person}
                 kind={card.kind}
@@ -218,20 +188,19 @@ function Rail({
                 onFollow={() => onFollow(card)}
               />
             ))
-          : card.items.map((item) => <ThreadCard key={item.id} item={item} onEngage={() => onEngage(card)} />)}
-        {card.seeAll && (
-          <Link
-            role="listitem"
-            data-rail-see-all
-            href={card.seeAll.href}
-            onClick={() => onEngage(card)}
-            className="flex w-32 flex-shrink-0 snap-start flex-col items-center justify-center gap-2 rounded-[10px] border border-dashed p-4 text-center text-sm font-semibold text-primary [@media(hover:hover)]:hover:bg-primary/5"
-          >
-            {card.seeAll.label}
-            <ArrowRight className="h-5 w-5" aria-hidden="true" />
-          </Link>
-        )}
-      </div>
+          : card.items.map((item) => <ThreadRow key={item.id} card={card} item={item} onEngage={() => onEngage(card)} />)}
+      </ul>
+      {card.seeAll && (
+        <Link
+          data-rail-see-all
+          href={card.seeAll.href}
+          onClick={() => onEngage(card)}
+          className="flex items-center justify-center gap-1.5 border-t px-4 py-3 text-sm font-semibold text-primary [@media(hover:hover)]:hover:bg-primary/5"
+        >
+          {card.seeAll.label}
+          <ArrowRight className="h-4 w-4" aria-hidden="true" />
+        </Link>
+      )}
     </section>
   );
 }
@@ -343,16 +312,19 @@ export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; ra
 
   if (status !== "ready") {
     return (
-      <div aria-busy="true" aria-label="Loading your Spotlight" className="flex flex-col gap-6">
-        {[0, 1].map((row) => (
-          <div key={row} className="flex flex-col gap-2">
-            <div className="h-5 w-40 animate-pulse rounded bg-muted" />
-            <div className="flex gap-3 overflow-hidden">
-              <div className={cn(RAIL_CARD, "h-40 animate-pulse rounded-[10px] bg-muted")} />
-              <div className={cn(RAIL_CARD, "h-40 animate-pulse rounded-[10px] bg-muted")} />
-            </div>
-          </div>
-        ))}
+      <div aria-busy="true" aria-label="Loading your Spotlight" className="rounded-[10px] border">
+        <ul className="flex flex-col divide-y-8 divide-muted">
+          {[0, 1, 2].map((row) => (
+            <li key={row} className="flex flex-col gap-2 p-4">
+              <div className="flex items-center gap-2">
+                <div className="h-8 w-8 animate-pulse rounded-full bg-muted" />
+                <div className="h-4 w-32 animate-pulse rounded bg-muted" />
+              </div>
+              <div className="h-6 w-3/4 animate-pulse rounded bg-muted" />
+              <div className="h-4 w-1/2 animate-pulse rounded bg-muted" />
+            </li>
+          ))}
+        </ul>
       </div>
     );
   }
@@ -372,7 +344,8 @@ export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; ra
   }
 
   return (
-    <div data-spotlight-rails className="flex flex-col gap-7">
+    // One bordered list like the What's New feed; each kind's section is split from the next by the feed's thick divider.
+    <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border">
       {rails.map((card) => (
         <Rail key={card.key} card={card} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
       ))}
