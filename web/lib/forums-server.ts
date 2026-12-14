@@ -18,7 +18,7 @@ import { findMentionedMembers } from "@/lib/mentions";
 import { getSystemUserIds } from "@/lib/system-user";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { DIRECTORY_TIERS } from "@/lib/members";
-import { CLINICAL_DISCUSSIONS_SLUG, EVENTS_FORUM_SLUG, FROM_THE_WEB_FORUM_SLUG, LIBRARY_FORUM_SLUG, NEED_HELP_FORUM_SLUG } from "@/lib/forums";
+import { CLINICAL_DISCUSSIONS_SLUG, EVENTS_FORUM_SLUG, FROM_THE_WEB_FORUM_SLUG, LIBRARY_FORUM_SLUG, RETIRED_NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { isIndexableForumThread } from "@/lib/forum-indexing";
 import { ensureCommunityMembership, getMemberCommunityContext, type MemberCommunityContext } from "@/lib/profile-server";
 import {
@@ -483,6 +483,29 @@ export async function getForumBySlug(
 }
 
 /**
+ * Old /forums/need-help/<id> links (notifications, emails, shared links) from
+ * before the Need help forum was retired: where the thread lives now, or
+ * null. Only for a live, public help request in a forum open to every member
+ * (where those threads moved), so a guessed id can't reveal that a private
+ * or community-only thread exists.
+ */
+export async function getRetiredHelpThread(forumSlug: string, threadId: string): Promise<{ id: string; forumSlug: string } | null> {
+  if (forumSlug !== RETIRED_NEED_HELP_FORUM_SLUG) return null;
+  const thread = await db.forumThread.findFirst({
+    where: {
+      id: threadId,
+      isHelpRequest: true,
+      removed: false,
+      isGroupMessage: false,
+      visibility: ForumThreadVisibility.community,
+      forum: { active: true, category: { is: null } },
+    },
+    select: { id: true, forum: { select: { slug: true } } },
+  });
+  return thread ? { id: thread.id, forumSlug: thread.forum.slug } : null;
+}
+
+/**
  * /forums/[category]/[threadId] (§4.13) — fetched flat (cheap at this
  * volume) and assembled into a reply tree by `parentPostId`, same pattern
  * as getPostComments. Returns null if the thread doesn't exist, doesn't
@@ -920,7 +943,7 @@ export async function createForumThread(
     invitedUserIds: string[];
     /** Optional, multi-select "Topics" (community-based-categorization initiative, objective 6) — no minimum. */
     categoryIds: string[];
-    /** "I'm asking for help" (§4.19). Forced on in the Need help forum. */
+    /** "I'm asking for help" (§4.19). */
     isHelpRequest?: boolean;
   },
   isPrivileged = false,
@@ -946,9 +969,9 @@ export async function createForumThread(
     throw new ForumError(400, "You must confirm all patient information has been de-identified.");
   }
 
-  // Help requests (§4.13/§4.19) — every Need help thread, or any thread whose
-  // author ticked "I'm asking for help": see assertHelpRequestRules.
-  const isHelpRequest = forum.slug === NEED_HELP_FORUM_SLUG || input.isHelpRequest === true;
+  // Help requests (§4.13/§4.19): any thread whose author ticked "I'm asking
+  // for help" — see assertHelpRequestRules.
+  const isHelpRequest = input.isHelpRequest === true;
   if (isHelpRequest) assertHelpRequestRules(input);
 
   if (countPastedImageReferences(input.body, PastedImageOwnerType.forum_post) > MAX_PASTED_IMAGES_PER_BODY) {
@@ -1081,7 +1104,7 @@ export async function updateForumThread(
     forumId: string;
     categoryIds: string[];
     deidentificationConfirmed: boolean;
-    /** Omitted = keep the thread's current flag. Forced on in the Need help forum. */
+    /** Omitted = keep the thread's current flag. */
     isHelpRequest?: boolean;
   },
 ): Promise<{ id: string }> {
@@ -1146,7 +1169,7 @@ export async function updateForumThread(
     forum = target;
   }
 
-  const isHelpRequest = forum.slug === NEED_HELP_FORUM_SLUG || (input.isHelpRequest ?? thread.isHelpRequest);
+  const isHelpRequest = input.isHelpRequest ?? thread.isHelpRequest;
   if (isHelpRequest) assertHelpRequestRules(input);
 
   const isNewlyRestricted =

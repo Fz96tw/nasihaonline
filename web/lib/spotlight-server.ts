@@ -79,7 +79,7 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
 }
 
 /**
- * Members looking for help in your field: Need help threads and open review
+ * Members looking for help in your field: help requests and open review
  * calls from the last 14 days whose categories (or, for a review call, the
  * expertise it asks for) match the member's interests, expertise or skills. Never the member's own, never one they already replied
  * to, offered on or were invited to.
@@ -112,7 +112,7 @@ async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightC
     }),
     db.forumThread.findMany({
       where: {
-        // Flagged help requests in any forum (every Need help thread is one).
+        // Help requests, in any forum.
         isHelpRequest: true,
         forum: { active: true },
         removed: false,

@@ -13,7 +13,7 @@ import { updateForumThreadSchema, type UpdateForumThreadValues } from "@/lib/val
 import { getCsrfToken } from "@/lib/csrf-client";
 import { InviteePicker } from "@/components/members/invitee-picker";
 import { ForumThreadVisibility } from "@/lib/generated/prisma/enums";
-import { CLINICAL_DISCUSSIONS_SLUG, NEED_HELP_FORUM_SLUG, type ForumCategory } from "@/lib/forums";
+import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
 import { HelpRequestField } from "@/components/forums/help-request-field";
 import type { KnowledgeCategoryOption } from "@/lib/library";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
@@ -88,12 +88,10 @@ export function EditThreadForm({
   const selectedForum = forums.find((forum) => forum.id === forumId);
   const forumSlug = selectedForum?.slug ?? existingThread.forumSlug;
   const requireDeidentification = forumId !== existingThread.forumId && forumSlug === CLINICAL_DISCUSSIONS_SLUG;
-  // Help requests (§4.19): always on in Need help; never invite-only, so an
-  // already-restricted thread can't become one.
-  const isNeedHelp = forumSlug === NEED_HELP_FORUM_SLUG;
-  const isHelpRequest = !alreadyRestricted && (isNeedHelp || form.watch("isHelpRequest") === true);
+  // Help requests (§4.19) are never invite-only, so an already-restricted
+  // thread can't become one.
+  const isHelpRequest = !alreadyRestricted && form.watch("isHelpRequest") === true;
   const isRestricted = visibility === ForumThreadVisibility.invited && !isHelpRequest;
-  const needHelpForum = forums.find((forum) => forum.slug === NEED_HELP_FORUM_SLUG);
   // Pre-check the communities the thread's existing Topics belong to, so a
   // general-forum thread's current tags are visible without extra clicks.
   const [initialTopicCommunityIds] = useState(() =>
@@ -232,11 +230,7 @@ export function EditThreadForm({
         />
 
         {!alreadyRestricted && (
-          <HelpRequestField
-            form={form}
-            locked={isNeedHelp}
-            onMoveToNeedHelp={canMove && needHelpForum ? () => selectForum(needHelpForum.id) : undefined}
-          />
+          <HelpRequestField form={form} />
         )}
 
         <FormField

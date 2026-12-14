@@ -301,14 +301,19 @@ export const createThreadTool = defineWriteTool({
     title: z.string().trim().min(1).max(200),
     body: postBody,
     topicIds: z.array(z.string().max(64)).max(10).optional().describe("Optional topic (category) ids for the forum's community."),
+    askingForHelp: z
+      .boolean()
+      .optional()
+      .describe("Mark the thread as a request for help (Help wanted). Needs at least one topicId; to reach every member, post it in General."),
     ...confirmationInput,
   }),
   async prepare(args, ctx) {
     const { user } = ctx.member;
     const forum = await getForumBySlug(args.forumSlug, user.id, isPrivileged(user));
     if (!forum) throw notFound();
+    const helpNote = args.askingForHelp ? " It will be marked as a request for help (Help wanted)." : "";
     return {
-      preview: `Start a thread in ${forum.forum.name} titled "${args.title}":\n"${truncateText(args.body, 600)}"${clinicalNote(forum.forum.slug)}`,
+      preview: `Start a thread in ${forum.forum.name} titled "${args.title}":\n"${truncateText(args.body, 600)}"${helpNote}${clinicalNote(forum.forum.slug)}`,
       details: { forumId: forum.forum.id, forumName: forum.forum.name, forumSlug: forum.forum.slug },
     };
   },
@@ -326,6 +331,7 @@ export const createThreadTool = defineWriteTool({
           visibility: ForumThreadVisibility.community,
           invitedUserIds: [],
           categoryIds: args.topicIds ?? [],
+          isHelpRequest: args.askingForHelp === true,
         },
         isPrivileged(user),
       );

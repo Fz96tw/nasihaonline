@@ -139,7 +139,7 @@ export default async function WhatsNewPage({
   // this only changes what renders here.
   // Help wanted follows the same search rule: shown only when it has matches
   // (or is active). It rides on the Forum pill's slot, so it also needs Forum
-  // to be listed — in search mode a Need help match is always a Forum match.
+  // to be listed — in search mode a help request match is always a Forum match.
   const showHelpPill = !q || activeType === HELP_FEED_FILTER || (helpCount ?? 0) > 0;
   const visiblePillTypes = FEED_TYPES.filter((type) => {
     if (type === "inbox" && !q) return false;

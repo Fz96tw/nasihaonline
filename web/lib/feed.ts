@@ -26,7 +26,7 @@ export function isFeedItemType(value: string | null | undefined): value is FeedI
 
 /**
  * The "Help wanted" pill (§4.13/§4.19) — a pseudo-type, not a FeedItemType:
- * `?type=help` narrows the feed to forum_thread rows in the Need help forum
+ * `?type=help` narrows the feed to forum_thread rows flagged as help requests
  * (and, in Phase 2, help_request rows). Those threads still show under the
  * Forum pill and in the unfiltered feed.
  */
@@ -111,7 +111,7 @@ export function threadParticipantsForRow(
 export type FeedItem = {
   type: FeedItemType;
   id: string;
-  /** Forum threads in the Need help forum (§4.13): the row reads "{name} is asking for help", with a Help wanted badge and a Help out action. */
+  /** Forum threads flagged as help requests (§4.19): the row reads "{name} is asking for help", with a Help wanted badge and a Help out action. */
   helpRequest?: boolean;
   title: string;
   excerpt: string;

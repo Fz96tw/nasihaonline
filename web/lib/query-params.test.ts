@@ -35,19 +35,15 @@ describe("pickDefaultForum", () => {
   const forums = [
     { slug: "community-x", communityId: "c1" },
     { slug: "general", communityId: null },
-    { slug: "need-help", communityId: null },
+    { slug: "open-forum", communityId: null },
   ];
-
-  test("[AC:1c958414:ac_2] ?forum=need-help pre-selects Need help", () => {
-    assert.equal(pickDefaultForum(forums, "need-help")?.slug, "need-help");
-  });
 
   test("[AC:1c958414:ac_2] any other reachable slug pre-selects that forum", () => {
     assert.equal(pickDefaultForum(forums, "community-x")?.slug, "community-x");
   });
 
-  test("[AC:1c958414:ac_8] error case: with no Need help forum on offer, ?forum=need-help falls back to General", () => {
-    assert.equal(pickDefaultForum(forums.filter((forum) => forum.slug !== "need-help"), "need-help")?.slug, "general");
+  test("[AC:1c958414:ac_8] error case: the retired Need help forum isn't on offer, so ?forum=need-help falls back to General", () => {
+    assert.equal(pickDefaultForum(forums, "need-help")?.slug, "general");
   });
 
   test("[AC:1c958414:ac_2] an unknown (or unreachable) slug falls back to General", () => {
@@ -56,7 +52,7 @@ describe("pickDefaultForum", () => {
   });
 
   test("without General, falls back to the first community-less forum, then anything", () => {
-    assert.equal(pickDefaultForum([forums[0], forums[2]], undefined)?.slug, "need-help");
+    assert.equal(pickDefaultForum([forums[0], forums[2]], undefined)?.slug, "open-forum");
     assert.equal(pickDefaultForum([forums[0]], "x")?.slug, "community-x");
     assert.equal(pickDefaultForum([], "x"), undefined);
   });

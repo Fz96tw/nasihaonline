@@ -389,7 +389,7 @@ A new public page introducing the people behind Nasiha — founders, board membe
 | Organizational | Board updates, policy discussions, credit system questions |
 | Peer Review & Feedback | Constructive, evidence-based critique of work, research, and educational content across disciplines |
 
-**Retired forums:** Peer Review & Feedback (replaced by `/review-feedback`, §4.13) and Clinical Discussions (retired after the broader-scope pivot; not medical-only) are deactivated rather than deleted, so historical threads stay intact but the forums no longer appear on `/forums` or accept new threads. Neither is seeded any more.
+**Retired forums:** Peer Review & Feedback (replaced by `/review-feedback`, §4.13) and Clinical Discussions (retired after the broader-scope pivot; not medical-only) are deactivated rather than deleted, so historical threads stay intact but the forums no longer appear on `/forums` or accept new threads. Need help was retired on 2026-12-13, once help requests became a flag on any post (below): its threads moved to General, still flagged, and old `/forums/need-help` links redirect (the forum page to `/whats-new?type=help`, a thread to its new address, only for public help requests so a guessed id can't reveal a private thread). None of these is seeded any more.
 
 Categories should be admin-manageable (not hardcoded), same rationale as Our Team (§4.12) and Events — an org this size will want to add/retire categories over time.
 
@@ -413,10 +413,10 @@ Two more forums are seeded alongside these seven — **Events Discussion** (§4.
 
 **IA:** `/forums`, `/forums/[category]`, `/forums/[category]/[threadId]`.
 
-**Need help forum (new, §4.19):** a dedicated **Need help** forum (`slug: need-help`, `categoryId: null`), the public way to ask the community for help.
-- **Posting:** it's reached from the Need help? → "Ask the community" choice, which opens `/post/new?forum=need-help`. `/post/new` gains a `?forum=<slug>` param that pre-selects the "Post to" chip. Posting to Need help **requires a category** (`ForumThreadCategory`), since the forum itself has no field.
-- **Visibility:** Need help threads are **visible to every member, whatever their "only my communities" setting**. The category is used only to match the thread to members with relevant interests or expertise, never to hide it.
-- **What's New:** a help request renders as **"{name} is asking for help"**, with a **Help wanted** badge and a **Help out** reply action. **Help requests are a flag on the thread (`ForumThread.isHelpRequest`, 2026-12-13), not just the forum:** every Need help thread has it, and any other post has it when the author ticks **"I'm asking for help"** under the post text. A help request in any forum needs a tag and is never invite-only. When an unticked post in another forum reads like a request ("?" title, "anyone know", "help", "advice"…), the form offers **Mark as asking for help** or **Move to Need help**. A help request in a community forum still only reaches members who can open that forum. A new **Help wanted** filter pill (`?type=help`, between Forum and Peer Review) narrows the feed to these threads, and in Phase 2 to Knowledge Exchange requests too. The threads still appear under the Forum pill and in the unfiltered feed.
+**Help requests (§4.19):** a **flag on any forum thread** (`ForumThread.isHelpRequest`, 2026-12-13), the public way to ask the community for help. (Until 2026-12-13 this was a dedicated Need help forum; it's retired, see above.)
+- **Posting:** the author ticks **"I'm asking for help"** under the post text, in any forum. Need help? → "Ask the community" opens `/post/new?help=1`, which starts with the box ticked and lands in General. `/post/new` also takes `?forum=<slug>` to pre-select the "Post to" chip. A help request **requires a category** (`ForumThreadCategory`) and is **never invite-only**, on create and on edit. When an unticked post reads like a request ("?" title, "anyone know", "help", "advice"…), the form offers **Mark as asking for help**.
+- **Visibility:** a help request in General (or any forum with no community) is **visible to every member, whatever their "only my communities" setting**; one in a community forum reaches only members who can open that forum. The category is used only to match the thread to members with relevant interests or expertise, never to hide it.
+- **What's New:** a help request renders as **"{name} is asking for help"**, with a **Help wanted** badge and a **Help out** reply action. A new **Help wanted** filter pill (`?type=help`, between Forum and Peer Review) narrows the feed to these threads, and in Phase 2 to Knowledge Exchange requests too. The threads still appear under the Forum pill and in the unfiltered feed.
 - **Resolved state:** deferred. Add `ForumThread.resolvedAt` once volume needs it.
 
 **Public thread pages (2026-11-06, §11.22):** `/forums/[category]/[threadId]` is readable by signed-out visitors and search crawlers, read-only (no reply/edit/delete/flag/follow controls, author names not linked to the Directory), with a join/sign-in prompt in place of the reply composer — except: the Clinical Discussions forum, inactive forums, member-initiated `invited` threads (Inbox group messages included, §4.7), removed threads, threads on invite-only events, and Library Discussions threads whose item isn't itself publicly readable (§4.9). Those 404 for signed-out visitors. Threads in community-gated forums (a forum with a category) are public too; a signed-in member outside that community gets the same read-only view, with a prompt to join the community to reply (replying, flagging and editing still require community membership). `/forums` and `/forums/[category]` browse pages stay member-only.
@@ -587,7 +587,7 @@ What's New stays the post-sign-in landing page. While a member scrolls it, What'
   - built on the Radix dialog (focus trap, focus returns on close); `data-no-swipe`, so it never moves the What's New panes.
 - **The deck**, up to 4 cards in this order:
   1. at most one **onboarding or launch card** that's due (below);
-  2. **Members looking for help:** Need help threads (§4.13) and open peer-review calls from the last 14 days in the member's field (interests, expertise or skills);
+  2. **Members looking for help:** help requests (§4.13) and open peer-review calls from the last 14 days in the member's field (interests, expertise or skills);
   3. **Unanswered questions:** forum threads from the last 14 days in the member's field that nobody but their author has posted in;
   4. **Members who share your interests or expertise:** Directory members sharing an interest area or skill. Members open to mentoring come first for students and early-career members, and members open to being mentored for experts; the order rotates weekly;
   5. **New members in your field:** joined in the last 14 days, sharing an interest or skill.
@@ -606,7 +606,7 @@ What's New stays the post-sign-in landing page. While a member scrolls it, What'
 
   A new member sees welcome → intro before the launch card.
 - **Need help? / Can help?** live in the + (compose) menu as **Get help** and **Offer help**, and on the launch card. They link to existing flows:
-  - **Need help?** Find a mentor (`/members?openTo=mentoring`), request a peer review, request a 1-1 meeting, or ask the community (the Need help forum, §4.13).
+  - **Need help?** Find a mentor (`/members?openTo=mentoring`), request a peer review, request a 1-1 meeting, or ask the community (a help request in General, §4.13).
   - **Can help?** Open review calls, members seeking guidance (`/members?openTo=being_mentored`), or mark yourself as open to mentoring.
 - **Entities:** `EngagementCardState` (`userId`, `cardKey`, outcome `dismissed` (seen) / `opted_out` / `acted`, `showCount`, `lastShownAt`), `User.spotlightShownAt`, `User.spotlightIgnoredStreak`, `SiteSettings.helpButtonsLaunchedAt`.
 - **Measurement:** Umami `spotlight-*` events: deck shown (with trigger) and closed (method, engaged, cards viewed), card viewed / clicked / opted out by card type, need-help and can-help. Never ids or names.
@@ -616,7 +616,7 @@ What's New stays the post-sign-in landing page. While a member scrolls it, What'
 
 An **open help request**: a member describes a need without addressing anyone in particular, matching members offer to help, and the requester accepts. It is the general version of Peer Review's volunteer flow (`ReviewItem.seekingReviewers` + `ReviewVolunteerOffer`), and it reuses that shape. Full spec: `docs/community-engagement-revamp.md` §4. Not started until Phase 1's Need help / Can help usage shows demand.
 
-- **Post** at `/exchange/new`: title, description, interest areas (at least 1), optional skills, and format (virtual / in person / online review), with the usual no-identifiable-details confirmation. "Also post to the community" creates a linked Need help forum thread (§4.13), which serves as the request's public discussion.
+- **Post** at `/exchange/new`: title, description, interest areas (at least 1), optional skills, and format (virtual / in person / online review), with the usual no-identifiable-details confirmation. "Also post to the community" creates a linked help-request thread in General (§4.13), which serves as the request's public discussion.
 - **Match:** up to 10 Directory-eligible members are notified (`help_request_match`). Overlap on interests and skills is ranked by `openTo: mentoring`, then `expert` career stage, then overlap count. No helper gets more than 3 match notifications a week.
 - **Offer → accept:** a helper offers, with an optional note (`help_offer_received`). The requester accepts one or more offers (`help_offer_accepted`). Each acceptance opens either a **meeting request**, with Knowledge Hours through the existing `meeting_request` source and attendance auto-credit, or an **inbox thread**. An offer by itself earns nothing.
 - **Close:** the requester closes the request manually, or it auto-closes after 30 days without activity. Pending offers then move to `declined`, without a notification.
@@ -881,8 +881,8 @@ The plan below regroups work so each phase ships a coherent, demonstrable slice 
     - (e) *Match notification cap* (10 per request, 3 per helper per week). Recommended: start strict.
     - (f) *Friend tier in Knowledge Exchange.* Recommended: they can neither post nor offer, consistent with the Directory (§4.5).
     - (g) *Communities for help requests:* recommended to derive them from interest areas.
-    - (h) *Resolved state for Need help threads* (`ForumThread.resolvedAt`): deferred until volume needs it.
-    - (i) *"Only my communities" for Need help threads:* **resolved**, visible to everyone (§4.13). Verify during build that no community gate leaks in via `ForumThreadCategory`.
+    - (h) *Resolved state for help requests* (`ForumThread.resolvedAt`): deferred until volume needs it.
+    - (i) *"Only my communities" for help requests:* **resolved**, visible to everyone when posted in General (§4.13); the Need help forum that held them was retired 2026-12-13. Verify during build that no community gate leaks in via `ForumThreadCategory`.
 
     Phase 1 was first built (2026-12-10) as Your Nasiha tiles, then reworked into the Spotlight (2026-12-12). (d)–(g) are Phase 2 only.
 
@@ -972,7 +972,8 @@ MVP is considered feature-complete when:
 - [x] The Spotlight never shows anything the bell already notifies, never the member's own content, Directory opt-outs, suspended or Friend-tier members, or threads they can't open, and a card once seen never comes back (§4.19).
 - [x] The welcome, introduce-yourself, add-your-interests and Need help / Can help launch cards repeat on their spaced schedules and stop on completion, on "Don't remind me" or at the end of their window (§4.19).
 - [x] Need help? / Can help? are reachable from the + menu and the launch card, and are styled as primary by career stage (§4.19).
-- [x] "Ask the community" opens `/post/new?forum=need-help` with the Need help forum pre-selected and a category required. The thread shows in What's New as "{name} is asking for help" with a Help wanted badge, is listed by the Help wanted pill, is visible to every member regardless of "only my communities", and is matched to members with relevant interests by the Spotlight's "Members looking for help" card (§4.13/§4.19).
+- [x] "Ask the community" opens `/post/new?help=1` with "I'm asking for help" ticked, posting to General, with a category required. (Was the Need help forum until it was retired on 2026-12-13.) The thread shows in What's New as "{name} is asking for help" with a Help wanted badge, is listed by the Help wanted pill, is visible to every member regardless of "only my communities", and is matched to members with relevant interests by the Spotlight's "Members looking for help" card (§4.13/§4.19).
+- [ ] Any forum post can be marked "I'm asking for help": it then shows as Help wanted, appears under the Help wanted pill and on the Spotlight help card, needs a category and can't be invite-only; a post that reads like a request offers to mark it. Old `/forums/need-help` links redirect (§4.13).
 - [ ] (Phase 2) A member can post a help request. Up to 10 matching members are notified (at most 3 per helper per week), helpers offer, and accepting an offer opens a meeting request or inbox thread. Knowledge Hours accrue only through the existing meeting/self-report rules (§4.20).
 - [ ] All member and admin routes enforce server-side auth + RBAC.
 - [ ] All pages implement loading/empty/error states per ui-system.md.

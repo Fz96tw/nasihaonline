@@ -13,7 +13,7 @@
  *               a spaced schedule; dismissing means "later", not "never".
  * launch      — the "New: Need help / Can help" card. Like onboarding, but
  *               clicking either button ends it.
- * help        — members looking for help in your field (Need help threads,
+ * help        — members looking for help in your field (help requests,
  *               open review calls).
  * unanswered  — forum questions in your field with no replies yet.
  * people      — members who share your interests or expertise.

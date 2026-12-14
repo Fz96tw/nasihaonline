@@ -309,7 +309,7 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
   // full-width below (like other feed types) and the corner square is
   // dropped to avoid showing two images for the same row.
   const isForumThread = item.type === "forum_thread";
-  // A Need help thread's own row (not a reply row to it).
+  // A help request's own row (not a reply row to it).
   const isHelpRequestRow = isForumThread && !!item.helpRequest && !item.isReply;
   const hasThreadYoutube = isForumThread && !item.bodyImageUrl && !!item.youtubeEmbedUrl && !!item.youtubeThumbnailUrl;
   const hasThreadImage = isForumThread && !!item.imageUrl && !item.bodyImageUrl && !hasThreadYoutube;
@@ -352,7 +352,7 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
               <div className="flex items-center gap-2">
                 <span className="truncate text-base font-medium">
                   {item.author.name ? <HighlightText text={item.author.name} query={q} /> : "NASIHA Member"}
-                  {/* Need help threads (§4.13): "{name} is asking for help" on the thread's own row. */}
+                  {/* Help requests (§4.19): "{name} is asking for help" on the thread's own row. */}
                   {isHelpRequestRow && <span className="font-normal text-muted-foreground"> is asking for help</span>}
                 </span>
                 {item.helpRequest ? (

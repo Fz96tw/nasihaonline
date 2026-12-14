@@ -4,7 +4,7 @@ import { notFound, redirect } from "next/navigation";
 import { Lock, Pin } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { ShareButton } from "@/components/shared/share-button";
-import { getForumThreadDetail, isForumThreadPubliclyReadable } from "@/lib/forums-server";
+import { getForumThreadDetail, getRetiredHelpThread, isForumThreadPubliclyReadable } from "@/lib/forums-server";
 import { getGroupMessageRedirect } from "@/lib/inbox-groups-server";
 import { getMentionableMembers } from "@/lib/members-server";
 import { ForumThreadView } from "@/components/forums/forum-thread-view";
@@ -93,6 +93,9 @@ export default async function ForumThreadPage({
 
   const isPrivileged = user?.role === Role.moderator || user?.role === Role.admin;
   const thread = await getForumThreadDetail(params.category, params.threadId, user?.id, isPrivileged);
+  // An old link from before the Need help forum was retired.
+  const movedTo = thread ? null : await getRetiredHelpThread(params.category, params.threadId);
+  if (movedTo) redirect(`/forums/${movedTo.forumSlug}/${movedTo.id}`);
   if (!thread) notFound();
 
   const isRestricted = thread.visibility === ForumThreadVisibility.invited;

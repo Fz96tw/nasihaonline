@@ -59,7 +59,7 @@ The work comes in two phases:
 Up to 4 cards per deck, in this order:
 
 1. **One onboarding or launch card**, if one is due (§3.5).
-2. **Members looking for help** — Need help threads (§3.4.1) and open peer-review calls (`seekingReviewers`) from the last 14 days whose categories match the member's interest areas, expertise or skills. A review call also matches on the expertise it asks for (`ReviewItemSkill`, added 2026-12-13), and that skill is the one the card names. Never their own, ones they already replied to or volunteered for, or ones they were invited to review. Key `help:{newest id}`.
+2. **Members looking for help** — help requests (§3.4.1) and open peer-review calls (`seekingReviewers`) from the last 14 days whose categories match the member's interest areas, expertise or skills. A review call also matches on the expertise it asks for (`ReviewItemSkill`, added 2026-12-13), and that skill is the one the card names. Never their own, ones they already replied to or volunteered for, or ones they were invited to review. Key `help:{newest id}`.
 3. **Unanswered questions** — forum threads from the last 14 days in the member's field, open to the whole community, that nobody but the author has posted in. Never event, Library or article discussion threads, never invite-only or group-message threads, and never a forum the member can't open. Key `unanswered:{newest id}`.
 4. **Members who share your interests or expertise** — Directory members sharing an interest area or skill, scored by overlap. Students and early-career members see members open to mentoring first; experts see members open to being mentored first. Ties rotate weekly. Key `people:{ISO week}`; "See all" opens `/members?interest=…`.
 5. **New members in your field** — joined in the last 14 days and sharing an interest or skill. Key `new-members:{newest id}`. They are left off card 4, so nobody appears twice.
@@ -79,7 +79,7 @@ People cards (4, 5) only ever name Directory-listed, unsuspended members of a Di
   - Find a mentor → `/members?openTo=mentoring` (pre-filtered on the member's interest areas)
   - Request a peer review → `/review-feedback/new`
   - Request a 1-1 meeting → `/inbox/new?mode=meeting`
-  - Ask the community → `/post/new?forum=need-help`, posting to the Need help forum (§3.4.1)
+  - Ask the community → `/post/new?help=1`, a post in General with "I'm asking for help" ticked (§3.4.1; was the Need help forum until 2026-12-13)
 - **Can help?**
   - Open review calls → `/review-feedback`, showing items with `seekingReviewers`
   - Members looking for guidance → `/members?openTo=being_mentored`
@@ -88,6 +88,8 @@ People cards (4, 5) only ever name Directory-listed, unsuspended members of a Di
 `/members` currently reads only `?pane=` from the URL, so it can't be linked to with a filter already applied. Supporting `?openTo=` and `?interest=` there is part of Phase 1.
 
 #### 3.4.1 The Need help forum and the Help wanted pill
+
+> **Changed 2026-12-13:** help requests became a flag on any thread (`ForumThread.isHelpRequest`, an "I'm asking for help" checkbox under the post text), and the Need help forum was retired: its threads moved to General, still flagged, and old `/forums/need-help` links redirect. Everything below that says "Need help thread" now means "help request". The forum description is kept for history.
 
 Phase 1's public way to ask for help is an ordinary forum, rather than a new data type.
 
@@ -211,7 +213,7 @@ model HelpOffer {
 - **What's New feed:** a new `help_request` item type, sorted by `lastActivityAt` and shown under the existing **Help wanted** pill (§3.4.1) alongside Need help threads, with the same "{name} is asking for help" row style. It respects "only my communities" through each interest area's community mapping.
 - **Notifications (§4.10):** `help_request_match`, `help_offer_received`, `help_offer_accepted`, each with a preference toggle in `/settings`.
 - **Directory / profile:** a "Helped N members" count on profiles, from accepted offers.
-- **Need help forum:** the request form offers "Also post to the community". When it's ticked, a linked thread is created in the Need help forum (like a Library item's discussion thread), and it serves as the request's public discussion. The forum and Knowledge Exchange are then one system, not two.
+- **Community post:** the request form offers "Also post to the community". When it's ticked, a linked help-request thread is created in General (like a Library item's discussion thread), and it serves as the request's public discussion. The forum and Knowledge Exchange are then one system, not two.
 - **MCP server:** read and offer tools (`exchange_list_open`, `exchange_offer_help`) can follow later, using the existing two-step confirm pattern.
 
 ### 4.5 Explicitly not in Phase 2

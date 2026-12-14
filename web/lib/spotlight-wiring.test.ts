@@ -363,8 +363,8 @@ describe("conversational Spotlight (1.12)", () => {
   });
 });
 
-describe("Need help forum (1.4)", () => {
-  test("[AC:1c958414:ac_4] a Need help thread's row reads '{name} is asking for help' with a Help wanted badge and Help out", () => {
+describe("Help requests (1.4; Need help forum retired 2026-12-13)", () => {
+  test("[AC:1c958414:ac_4] a help request's row reads '{name} is asking for help' with a Help wanted badge and Help out", () => {
     const row = read("components/feed/feed-row.tsx");
     assert.match(row, /const isHelpRequestRow = isForumThread && !!item\.helpRequest && !item\.isReply;/);
     assert.match(row, /\{isHelpRequestRow && <span[^>]*> is asking for help<\/span>\}/);
@@ -373,12 +373,24 @@ describe("Need help forum (1.4)", () => {
     assert.match(read("lib/feed.ts"), /export const HELP_FEED_FILTER_LABEL = "Help wanted";/);
   });
 
-  test("[AC:1c958414:ac_1] the seed creates a Need help forum with slug need-help and no category", () => {
-    const seed = read("prisma/seed.ts");
-    const entry = seed.slice(seed.indexOf('name: "Need help"') - 200, seed.indexOf('name: "Need help"') + 300);
-    assert.match(entry, /slug: NEED_HELP_FORUM_SLUG/);
-    assert.doesNotMatch(entry, /categoryId|categoryName/);
-    assert.match(read("lib/forums.ts"), /export const NEED_HELP_FORUM_SLUG = "need-help";/);
+  test("the Need help forum is retired: not seeded, its threads move to General still flagged, and the forum is switched off", () => {
+    assert.doesNotMatch(read("prisma/seed.ts"), /name: "Need help"/);
+    const migration = read("prisma/migrations/20261213140000_retire_need_help_forum/migration.sql");
+    assert.match(migration, /SET "forumId" = g\."id", "isHelpRequest" = true/);
+    assert.match(migration, /nh\."slug" = 'need-help'\s+AND g\."slug" = 'general'/);
+    assert.match(migration, /SET "active" = false\s+WHERE "slug" = 'need-help'/);
+  });
+
+  test("Need help? → Ask the community opens the post form with \"I'm asking for help\" ticked, landing in General", () => {
+    assert.match(read("lib/help-choices.ts"), /label: "Ask the community", [^}]*href: "\/post\/new\?help=1"/);
+    const page = read("app/(member)/post/new/page.tsx");
+    assert.match(page, /initialHelpRequest=\{searchParams\.help === "1" \|\| searchParams\.forum === "need-help"\}/);
+    assert.match(read("components/forums/new-thread-form.tsx"), /isHelpRequest: initialHelpRequest/);
+  });
+
+  test("old /forums/need-help links redirect: the forum page to Help wanted, a thread to its new address", () => {
+    assert.match(read("app/(member)/forums/[category]/page.tsx"), /if \(params\.category === RETIRED_NEED_HELP_FORUM_SLUG\) redirect\("\/whats-new\?type=help"\)/);
+    assert.match(read("app/(member)/forums/[category]/[threadId]/page.tsx"), /const movedTo = thread \? null : await getRetiredHelpThread\(params\.category, params\.threadId\);\s+if \(movedTo\) redirect\(`\/forums\/\$\{movedTo\.forumSlug\}\/\$\{movedTo\.id\}`\);\s+if \(!thread\) notFound\(\);/);
   });
 });
 
@@ -523,7 +535,7 @@ describe("error cases", () => {
     assert.match(fab, /open \? "pointer-events-auto [^"]*" : "pointer-events-none /);
   });
 
-  test("[AC:1c958414:ac_8] error case: a switched-off Need help forum leaves Help wanted empty and /post/new uses the default forum", () => {
+  test("[AC:1c958414:ac_8] error case: a switched-off forum's help requests stay out of Help wanted, and /post/new uses the default forum", () => {
     // Since help requests became a flag (any forum), a switched-off forum's help requests stay out of Help wanted.
     assert.match(read("lib/feed-server.ts"), /params\.helpOnly \? \{ isHelpRequest: true, forum: \{ active: true \} \}/);
     // /post/new only offers active forums, then falls back through pickDefaultForum.

@@ -14,7 +14,7 @@ export function helpChoices(mode: HelpMode, interestAreas: string[]): HelpChoice
       { label: "Find a mentor", description: "Members in your fields who are open to mentoring", href: `/members?openTo=mentoring${interest}` },
       { label: "Request a peer review", description: "Get feedback on a draft, talk or project", href: "/review-feedback/new" },
       { label: "Request a 1-1 meeting", description: "Ask a specific member for time", href: "/inbox/new?mode=meeting" },
-      { label: "Ask the community", description: "Post in the Need help forum", href: "/post/new?forum=need-help" },
+      { label: "Ask the community", description: "Post a request for help every member can see", href: "/post/new?help=1" },
     ];
   }
   return [

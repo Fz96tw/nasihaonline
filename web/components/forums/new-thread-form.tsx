@@ -19,7 +19,7 @@ import type { KnowledgeCategoryOption } from "@/lib/library";
 import { hasVideoToken } from "@/lib/linkify";
 import { QuickRecordingPicker, type QuickRecordingListItem } from "@/components/quick-recording-picker";
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "@/lib/local-draft";
-import { CLINICAL_DISCUSSIONS_SLUG, NEED_HELP_FORUM_SLUG, type ForumCategory } from "@/lib/forums";
+import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
 import { HelpRequestField } from "@/components/forums/help-request-field";
 
@@ -126,6 +126,7 @@ export function NewThreadForm({
   variant = "forum",
   initialTitle = "",
   initialBody = "",
+  initialHelpRequest = false,
 }: {
   /**
    * "post" is the feed-style composer at /post/new: no forum/thread wording,
@@ -143,6 +144,8 @@ export function NewThreadForm({
   /** Pre-filled text, e.g. the "Introduce yourself" starter (§4.19). A restored local draft still wins. */
   initialTitle?: string;
   initialBody?: string;
+  /** Start with "I'm asking for help" ticked (Need help? → Ask the community). */
+  initialHelpRequest?: boolean;
 }) {
   // The destination can be changed in-form, so forum-derived values are
   // state-driven rather than props. The draft key below stays pinned to the
@@ -152,9 +155,6 @@ export function NewThreadForm({
   const forumSlug = selectedForum.slug;
   const communityId = selectedForum.communityId;
   const requireDeidentification = forumSlug === CLINICAL_DISCUSSIONS_SLUG;
-  // Need help (§4.13): a category is required (it's how the request reaches
-  // members in that field) and the post is always visible to every member.
-  const isNeedHelp = forumSlug === NEED_HELP_FORUM_SLUG;
   const isPost = variant === "post";
   const noun = isPost ? "post" : "thread";
   const audienceName = communityId === null ? null : (communities.find((c) => c.id === communityId)?.name ?? null);
@@ -171,16 +171,15 @@ export function NewThreadForm({
 
   const form = useForm<CreateForumThreadValues>({
     resolver: zodResolver(createForumThreadSchema),
-    defaultValues: { ...DEFAULT_VALUES, title: initialTitle, body: initialBody },
+    defaultValues: { ...DEFAULT_VALUES, title: initialTitle, body: initialBody, isHelpRequest: initialHelpRequest },
     mode: "onTouched",
   });
 
   const visibility = form.watch("visibility");
-  // A help request (§4.19): every Need help post, or one whose author ticked
-  // "I'm asking for help". It needs a tag and is always visible to everyone.
-  const isHelpRequest = isNeedHelp || form.watch("isHelpRequest") === true;
+  // A help request (§4.19): the author ticked "I'm asking for help". It
+  // needs a tag and is always visible to everyone who can open the forum.
+  const isHelpRequest = form.watch("isHelpRequest") === true;
   const isRestricted = visibility === ForumThreadVisibility.invited && !isHelpRequest;
-  const needHelpForum = forums.find((forum) => forum.slug === NEED_HELP_FORUM_SLUG);
 
   // Autosave to localStorage, scoped per forum — a lightweight recovery net
   // for "closed the tab mid-post," distinct from the server-side Save as
@@ -322,7 +321,7 @@ export function NewThreadForm({
 
         {isHelpRequest && (
           <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
-            Every member can see and reply to {isNeedHelp ? "Need help posts" : "requests for help"}. Tag the field you need help in so members who know it are told about it.
+            {audienceName ? `Every ${audienceName} member` : "Every member"} can see and reply to requests for help. Tag the field you need help in so members who know it are told about it.
           </p>
         )}
 
@@ -380,11 +379,7 @@ export function NewThreadForm({
           )}
         />
 
-        <HelpRequestField
-          form={form}
-          locked={isNeedHelp}
-          onMoveToNeedHelp={isPost && needHelpForum ? () => selectForum(needHelpForum.id) : undefined}
-        />
+        <HelpRequestField form={form} />
 
         <FormField
           control={form.control}

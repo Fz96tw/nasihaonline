@@ -13,25 +13,19 @@ type HelpFields = { title: string; isHelpRequest?: boolean; body?: string };
  * "I'm asking for help" checkbox under the post text (§4.19), shared by the
  * new-post and edit-thread forms. Ticking it makes the thread a help request
  * wherever it's posted: Help wanted badge and filter, and the Spotlight help
- * card. In the Need help forum it's always on (`locked`).
+ * card.
  *
  * While unticked, if the title or text reads like a request for help, a hint
- * offers to tick it, or (new posts only) to move the post to Need help.
+ * offers to tick it.
  */
 export function HelpRequestField<T extends FieldValues & HelpFields>({
   form,
-  locked = false,
-  onMoveToNeedHelp,
 }: {
   form: UseFormReturn<T>;
-  /** Need help forum: shown ticked and disabled. */
-  locked?: boolean;
-  /** Offered in the hint when the form can switch its destination forum. */
-  onMoveToNeedHelp?: () => void;
 }) {
   const [hintDismissed, setHintDismissed] = useState(false);
   const field = "isHelpRequest" as Path<T>;
-  const checked = locked || form.watch(field) === true;
+  const checked = form.watch(field) === true;
   const title = (form.watch("title" as Path<T>) as string | undefined) ?? "";
   const body = (form.watch("body" as Path<T>) as string | undefined) ?? "";
   const showHint = !checked && !hintDismissed && looksLikeHelpRequest(title, body);
@@ -45,7 +39,6 @@ export function HelpRequestField<T extends FieldValues & HelpFields>({
       <label className="flex items-start gap-2 text-sm">
         <Checkbox
           checked={checked}
-          disabled={locked}
           onCheckedChange={(value) => setChecked(value === true)}
           className="mt-0.5"
           aria-describedby="help-request-description"
@@ -53,9 +46,7 @@ export function HelpRequestField<T extends FieldValues & HelpFields>({
         <span>
           <span className="font-medium">I&apos;m asking for help</span>
           <span id="help-request-description" className="block text-muted-foreground">
-            {locked
-              ? "Every Need help post is a request for help."
-              : "Shows your post as Help wanted and suggests it to members who know the field you tag."}
+            Shows your post as Help wanted and suggests it to members who know the field you tag.
           </span>
         </span>
       </label>
@@ -73,11 +64,6 @@ export function HelpRequestField<T extends FieldValues & HelpFields>({
             <Button type="button" size="sm" onClick={() => setChecked(true)}>
               Mark as asking for help
             </Button>
-            {onMoveToNeedHelp && (
-              <Button type="button" size="sm" variant="outline" onClick={onMoveToNeedHelp}>
-                Move to Need help
-              </Button>
-            )}
             <Button type="button" size="sm" variant="ghost" onClick={() => setHintDismissed(true)}>
               No thanks
             </Button>

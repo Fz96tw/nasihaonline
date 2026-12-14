@@ -1,5 +1,5 @@
 import { db } from "@/lib/db";
-import { EVENTS_FORUM_SLUG, NEED_HELP_FORUM_SLUG } from "@/lib/forums";
+import { EVENTS_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { getOrCreateWeeklyReflectionUser } from "@/lib/system-user";
 import { REFLECTION_QUOTES } from "./reflection-quotes-data";
@@ -421,7 +421,9 @@ for (const name of KNOWLEDGE_CATEGORIES) {
 // /review-feedback feature (ReviewItem et al.) — the existing seeded Forum
 // row is deactivated (active=false) rather than deleted, so any historical
 // threads in it stay intact but the category no longer appears on /forums.
-// "Clinical Discussions" was retired the same way (scripts/deactivate-forum.sh
+// "Need help" was retired on 2026-12-13 (help requests became a flag on any
+// thread; migration 20261213140000 moved its threads to General) and is no
+// longer seeded. "Clinical Discussions" was retired the same way (scripts/deactivate-forum.sh
 // clinical-discussions) and is no longer seeded; its slug constant in
 // lib/forums.ts stays so any surviving threads keep their de-identification gate.
 // `slug` overrides slugify(name) for a forum the app looks up by a fixed
@@ -476,14 +478,6 @@ const FORUMS: { name: string; description: string; displayOrder: number; slug?: 
     name: "From the Web",
     description: "Member discussions of articles from around the web, shared in What's New.",
     displayOrder: 9,
-  },
-  {
-    // Community engagement (§4.13/§4.19): "Ask the community" from Need help?
-    // posts here. No category, so every member sees it, like General.
-    name: "Need help",
-    description: "Ask members for help: a mentor, a second opinion, advice or a pointer in the right direction.",
-    displayOrder: 10,
-    slug: NEED_HELP_FORUM_SLUG,
   },
 ];
 

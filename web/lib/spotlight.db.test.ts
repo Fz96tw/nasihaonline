@@ -1,7 +1,7 @@
-// DB-backed acceptance tests for the Spotlight deck and the Need help forum
+// DB-backed acceptance tests for the Spotlight deck and help requests
 // (PRD §4.13, §4.19): which cards a member gets and what they show, what they
-// never show, seen/acted/opt-out state, the deck's pacing, and the Need help
-// forum in the feed. Each test title carries the Planwright criterion it
+// never show, seen/acted/opt-out state, the deck's pacing, and help requests
+// in the feed. Each test title carries the Planwright criterion it
 // proves. Runs only against a scratch/test database, like the other
 // .db.test.ts files:
 //   REFLECTION_TEST_DATABASE_URL=postgresql://…/some_scratch_db npm run test:db
@@ -24,7 +24,7 @@ if (url && !skip) {
 
 const DAY = 24 * 60 * 60 * 1000;
 
-describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
+describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
   let db: typeof import("@/lib/db").db;
   let sp: typeof import("@/lib/spotlight-server");
   let forums: typeof import("@/lib/forums-server");
@@ -40,7 +40,6 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   const createdCategoryIds: string[] = [];
   let fishingCategoryId: string;
   let gatedCategoryId: string;
-  let needHelpForumId: string;
   let otherForumId: string;
   let gatedForumId: string;
   let skillId: string;
@@ -118,7 +117,8 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     threadIds.push(created.id);
     return created;
   }
-  const needHelpThread = (authorId: string, title: string) => thread(needHelpForumId, authorId, title);
+  // A help request ("I'm asking for help" ticked) in a forum open to every member, like General.
+  const helpThread = (authorId: string, title: string) => thread(otherForumId, authorId, title, { isHelpRequest: true });
 
   /** Removes every member this file creates (and their rows), including ones an interrupted earlier run left behind. */
   async function sweepTestMembers() {
@@ -171,13 +171,6 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
 
     skillId = (await db.skill.create({ data: { name: `SPOT Skill ${suffix}`, slug: `spot-skill-${suffix}` } })).id;
 
-    needHelpForumId = (
-      await db.forum.upsert({
-        where: { slug: "need-help" },
-        update: { active: true },
-        create: { name: "Need help", slug: "need-help", description: "test" },
-      })
-    ).id;
     otherForumId = (
       await db.forum.create({ data: { name: `SPOT General ${suffix}`, slug: `spot-general-${suffix}`, description: "test" } })
     ).id;
@@ -231,7 +224,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     const withNudge = await member("deck-nudge", {}, { careerStage: "student", expertiseAreas: ["Fishing"] }, { skill: true });
     const noNudge = await member("deck-plain", {}, { careerStage: "student", interestAreas: ["fishing"] }, { skill: true });
     await member("deck-peer", { createdAt: new Date(Date.now() - 60 * DAY) }, { interestAreas: ["fishing"] }, { skill: true });
-    await needHelpThread(asker.id, `Deck help ${suffix}`);
+    await helpThread(asker.id, `Deck help ${suffix}`);
     await thread(otherForumId, asker.id, `Deck question ${suffix}`);
     await member("deck-newbie", {}, { interestAreas: ["fishing"] }, { skill: true });
 
@@ -258,14 +251,14 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   it("[INV:no-prompts-about-own-content] [AC:6a458de9:ac_6] a seen card never comes back; a newer request makes a new card", async () => {
     const asker = await member("seen-asker", {}, { careerStage: "student" });
     const viewer = await member("seen-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
-    const first = await needHelpThread(asker.id, `Seen first ${suffix}`);
+    const first = await helpThread(asker.id, `Seen first ${suffix}`);
     const before = (await deckFor(viewer)).find((card) => card.kind === "help");
     assert.equal(before?.key, `help:${first.id}`);
 
     await sp.recordEngagementCardAction(viewer.id, before!.key, "seen");
     assert.ok(!(await deckFor(viewer)).some((card) => card.key === before!.key), "seen card is gone");
 
-    const second = await needHelpThread(asker.id, `Seen second ${suffix}`);
+    const second = await helpThread(asker.id, `Seen second ${suffix}`);
     const after = (await deckFor(viewer)).find((card) => card.kind === "help");
     assert.equal(after?.key, `help:${second.id}`);
     assert.ok(itemIds(after).includes(second.id));
@@ -274,7 +267,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   it("[AC:a4ae71e6:ac_2] [AC:a4ae71e6:ac_4] the on-demand deck still has a seen card; the automatic deck and the pacing row don't change", async () => {
     const asker = await member("demand-asker", {}, { careerStage: "student" });
     const viewer = await member("demand-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
-    const help = await needHelpThread(asker.id, `On demand ${suffix}`);
+    const help = await helpThread(asker.id, `On demand ${suffix}`);
     const key = `help:${help.id}`;
     await sp.recordEngagementCardAction(viewer.id, key, "seen");
 
@@ -498,10 +491,10 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     const author = await member("help-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("help-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const unrelated = await member("help-unrelated", {}, { careerStage: "student", interestAreas: ["law"] });
-    const help = await needHelpThread(author.id, `Best bait? ${suffix}`);
+    const help = await helpThread(author.id, `Best bait? ${suffix}`);
     const card = await cardOf(helper, "help");
     assert.ok(itemIds(card).includes(help.id));
-    assert.equal(card?.items.find((item) => item.id === help.id)?.href, `/forums/need-help/${help.id}`);
+    assert.equal(card?.items.find((item) => item.id === help.id)?.href, `/forums/spot-general-${suffix}/${help.id}`);
     assert.ok(!itemIds(await cardOf(author, "help")).includes(help.id));
     assert.ok(!itemIds(await cardOf(unrelated, "help")).includes(help.id));
   });
@@ -509,7 +502,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   it("[INV:content-visibility-everywhere] [AC:1c958414:ac_10] error case: a removed Need help thread leaves Help wanted, the feed and everyone's help cards", async () => {
     const author = await member("removed-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("removed-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
-    const help = await needHelpThread(author.id, `Removed request ${suffix}`);
+    const help = await helpThread(author.id, `Removed request ${suffix}`);
     const inFeed = async (helpOnly: boolean) =>
       (await feed.getFeedPage({ cursor: null, ...(helpOnly ? { types: ["forum_thread" as const], helpOnly: true } : {}), viewerId: helper.id, pageSize: 50 })).items.some(
         (item) => item.id === help.id,
@@ -524,24 +517,39 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.ok(!itemIds(await cardOf(helper, "help")).includes(help.id));
   });
 
-  // --- Need help forum (1.4) ----------------------------------------------------
+  // --- Help requests (1.4; the Need help forum was retired 2026-12-13) ----------
 
-  it("[AC:1c958414:ac_1] the Need help forum is listed on /forums with no community, and members can follow it", async () => {
-    const viewer = await member("forum-follow", {}, { followsAllCommunities: false });
-    const listed = (await forums.getForumCategories(viewer.id, false)).find((forum) => forum.slug === "need-help");
-    assert.ok(listed, "Need help should be listed");
-    assert.equal(listed.communityId, null);
-    assert.deepEqual(await forums.toggleForumFollow(needHelpForumId, viewer.id), { following: true });
+  it("old /forums/need-help links find a public help request's new address, and nothing else", async () => {
+    const author = await member("retired-author");
+    const invitee = await member("retired-invitee");
+    const help = await helpThread(author.id, `Moved request ${suffix}`);
+    const plain = await thread(otherForumId, author.id, `Not a request ${suffix}`);
+    const restricted = await thread(otherForumId, author.id, `Private ${suffix}`, {
+      categoryIds: [],
+      visibility: "invited",
+      invitedUserIds: [invitee.id],
+    });
+    // A help request in a community-gated forum (created directly: the author isn't in that community).
+    const gated = await db.forumThread.create({
+      data: { forumId: gatedForumId, authorId: author.id, title: `Gated request ${suffix}`, isHelpRequest: true },
+    });
+    threadIds.push(gated.id);
+
+    assert.deepEqual(await forums.getRetiredHelpThread("need-help", help.id), { id: help.id, forumSlug: `spot-general-${suffix}` });
+    assert.equal(await forums.getRetiredHelpThread("general", help.id), null);
+    for (const hidden of [plain, restricted, gated]) assert.equal(await forums.getRetiredHelpThread("need-help", hidden.id), null);
+    assert.equal(await forums.getRetiredHelpThread("need-help", `no-such-thread-${suffix}`), null);
   });
 
-  it("[AC:1c958414:ac_3] a Need help post requires a category and can't be invite-only", async () => {
+  it("[AC:1c958414:ac_3] a help request requires a category and can't be invite-only", async () => {
     const asker = await member("nh-asker");
     const helper = await member("nh-helper");
     const base = { title: "Help", body: "Please", deidentificationConfirmed: false, visibility: "community" as const, invitedUserIds: [] };
-    await assert.rejects(forums.createForumThread(needHelpForumId, asker.id, { ...base, categoryIds: [] }), /at least one field/i);
+    await assert.rejects(forums.createForumThread(otherForumId, asker.id, { ...base, categoryIds: [], isHelpRequest: true }), /at least one field/i);
     await assert.rejects(
-      forums.createForumThread(needHelpForumId, asker.id, {
+      forums.createForumThread(otherForumId, asker.id, {
         ...base,
+        isHelpRequest: true,
         visibility: "invited",
         invitedUserIds: [helper.id],
         categoryIds: [fishingCategoryId],
@@ -550,17 +558,17 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     );
   });
 
-  it("[AC:1c958414:ac_4] [AC:1c958414:ac_5] a Need help thread is a help request in the feed; Help wanted lists only those, Forum and the full feed still include it", async () => {
+  it("[AC:1c958414:ac_4] [AC:1c958414:ac_5] a help request is one in the feed; Help wanted lists only those, Forum and the full feed still include it", async () => {
     const author = await member("feed-author");
     const viewer = await member("feed-viewer");
-    const help = await needHelpThread(author.id, `Which reel? ${suffix}`);
+    const help = await helpThread(author.id, `Which reel? ${suffix}`);
     const other = await thread(otherForumId, author.id, `Ordinary thread ${suffix}`, { categoryIds: [] });
 
     const ids = (items: { id: string }[]) => items.map((item) => item.id);
     const helpOnly = await feed.getFeedPage({ cursor: null, types: ["forum_thread"], helpOnly: true, viewerId: viewer.id, pageSize: 50 });
     assert.ok(ids(helpOnly.items).includes(help.id));
     assert.ok(!ids(helpOnly.items).includes(other.id));
-    for (const item of helpOnly.items) assert.equal(item.helpRequest, true, `${item.id} in Help wanted isn't a Need help thread`);
+    for (const item of helpOnly.items) assert.equal(item.helpRequest, true, `${item.id} in Help wanted isn't a help request`);
 
     const forumPill = await feed.getFeedPage({ cursor: null, types: ["forum_thread"], viewerId: viewer.id, pageSize: 50 });
     assert.ok(ids(forumPill.items).includes(help.id));
@@ -575,7 +583,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
   it("[INV:need-help-visible-to-all] [AC:1c958414:ac_6] Need help threads reach members who only follow their own communities", async () => {
     const author = await member("comm-author");
     const viewer = await member("comm-viewer", {}, { followsAllCommunities: false });
-    const help = await needHelpThread(author.id, `Knots? ${suffix}`);
+    const help = await helpThread(author.id, `Knots? ${suffix}`);
     const community = await db.community.create({ data: { name: `SPOT other ${suffix}`, slug: `spot-other-${suffix}` } });
     try {
       const page = await feed.getFeedPage({
@@ -591,12 +599,13 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     }
   });
 
-  it("[AC:1c958414:ac_9] error case: a Need help post naming a category that doesn't exist is refused and creates no thread", async () => {
+  it("[AC:1c958414:ac_9] error case: a help request naming a category that doesn't exist is refused and creates no thread", async () => {
     const author = await member("bad-category");
     const title = `Bad category ${suffix}`;
     await assert.rejects(
-      forums.createForumThread(needHelpForumId, author.id, {
+      forums.createForumThread(otherForumId, author.id, {
         title,
+        isHelpRequest: true,
         body: "Help?",
         deidentificationConfirmed: false,
         visibility: "community",
@@ -628,13 +637,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.ok(!itemIds(await cardOf(helper, "unanswered")).includes(flagged.id));
   });
 
-  it("[AC:b48ba892:ac_1] a Need help post is always a help request, even when the box arrives unticked", async () => {
-    const author = await member("flag-forced");
-    const created = await thread(needHelpForumId, author.id, `Forced ${suffix}`, { isHelpRequest: false });
-    assert.equal((await db.forumThread.findUniqueOrThrow({ where: { id: created.id } })).isHelpRequest, true);
-  });
-
-  it("[AC:b48ba892:ac_5] the author can turn the flag on and off when editing a thread outside Need help; omitting it keeps it", async () => {
+  it("[AC:b48ba892:ac_5] the author can turn the flag on and off when editing a thread; omitting it keeps it", async () => {
     const author = await member("flag-edit");
     const created = await thread(otherForumId, author.id, `Edit flag ${suffix}`);
     const edit = { title: `Edit flag ${suffix}`, visibility: "community" as const, invitedUserIds: [], forumId: otherForumId, categoryIds: [fishingCategoryId], deidentificationConfirmed: false };
@@ -646,12 +649,9 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     assert.equal(await flagOf(), true);
     await forums.updateForumThread(created.id, author.id, false, { ...edit, isHelpRequest: false });
     assert.equal(await flagOf(), false);
-    // Moving into Need help turns it on, whatever the box says.
-    await forums.updateForumThread(created.id, author.id, false, { ...edit, forumId: needHelpForumId, isHelpRequest: false });
-    assert.equal(await flagOf(), true);
   });
 
-  it("[AC:b48ba892:ac_7] [AC:b48ba892:ac_8] error cases: a help request with no field, or invite-only, is refused on create, on edit, and on a move into Need help", async () => {
+  it("[AC:b48ba892:ac_7] [AC:b48ba892:ac_8] error cases: a help request with no field, or invite-only, is refused on create and on edit", async () => {
     const author = await member("flag-rules");
     const invitee = await member("flag-invitee");
     const base = { title: `Rules ${suffix}`, body: "Help?", deidentificationConfirmed: false, invitedUserIds: [] as string[] };
@@ -674,7 +674,7 @@ describe("Spotlight and Need help acceptance (DB-backed)", { skip }, () => {
     const edit = { title: `Rules edit ${suffix}`, visibility: "community" as const, invitedUserIds: [] as string[], forumId: otherForumId, categoryIds: [] as string[], deidentificationConfirmed: false };
     await assert.rejects(forums.updateForumThread(created.id, author.id, false, { ...edit, isHelpRequest: true }), /at least one field/i);
     await assert.rejects(
-      forums.updateForumThread(created.id, author.id, false, { ...edit, forumId: needHelpForumId, categoryIds: [fishingCategoryId], visibility: "invited", invitedUserIds: [invitee.id] }),
+      forums.updateForumThread(created.id, author.id, false, { ...edit, categoryIds: [fishingCategoryId], visibility: "invited", invitedUserIds: [invitee.id], isHelpRequest: true }),
       /visible to every member/i,
     );
     const row = await db.forumThread.findUniqueOrThrow({ where: { id: created.id } });

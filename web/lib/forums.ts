@@ -37,13 +37,11 @@ export const FROM_THE_WEB_FORUM_SLUG = "from-the-web";
 // (inactive, so it never lists on /forums or accepts forum-composer
 // threads) by lib/inbox-groups-server.ts. ForumThread.isGroupMessage, not
 // this slug, is what every exclusion filter keys off.
-// Seeded forum slug (the "Need help" forum in prisma/seed.ts) — the public
-// way to ask the community for help (§4.13/§4.19). categoryId is null, so
-// it's open to every member regardless of "only my communities"; a thread
-// here must carry at least one Topic (ForumThreadCategory), used only to
-// match it to members with relevant interests. Feed rows and the Help
-// wanted pill key off this slug — there's no separate field.
-export const NEED_HELP_FORUM_SLUG = "need-help";
+// The retired "Need help" forum (§4.13/§4.19). Help requests are now a flag
+// on any thread (ForumThread.isHelpRequest); on 2026-12-13 this forum's
+// threads moved to General and the forum was deactivated. The slug is kept
+// only so old /forums/need-help links redirect (getRetiredHelpThread).
+export const RETIRED_NEED_HELP_FORUM_SLUG = "need-help";
 
 export const GROUP_MESSAGES_FORUM_SLUG = "group-messages";
 export const GROUP_MESSAGES_FORUM_NAME = "Group Messages";
@@ -163,7 +161,7 @@ export type ForumThreadDetail = {
   posts: ForumPostNode[];
   /** Member-Initiated Restricted Forum Threads (§4.13/§11.16). */
   visibility: ForumThreadVisibility;
-  /** "I'm asking for help" (§4.19) — always true in the Need help forum. */
+  /** "I'm asking for help" (§4.19). */
   isHelpRequest: boolean;
   /** Populated only when visibility is `invited` — empty for a `community` thread. */
   invitees: ForumThreadRosterMember[];

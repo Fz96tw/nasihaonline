@@ -81,6 +81,8 @@ I noted in PRD §11.27 that Phase 1 used these defaults. I did not mark them res
 
 ## 7. Need help forum and feed
 
+> **Superseded 2026-12-13:** the Need help forum was retired; help requests are now a flag on any thread (PRD §4.13). The rules below (category required, never invite-only, visible to everyone in General) apply to help requests.
+
 | # | Decision | Why |
 |---|---|---|
 | 7.1 | The forum is **created by the seed** (`FORUMS` in `prisma/seed.ts`, slug `need-help`, display order 10, after From the Web). The seed runs on every container start, so **prod gets it on the next deploy**, and you don't need to create it in the forum admin. | The spec said seed plus forum admin. The seed already does it. To move it up the `/forums` list, change `displayOrder` in the forum admin. The seed's upsert won't overwrite it. |

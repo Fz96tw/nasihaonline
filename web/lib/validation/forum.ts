@@ -39,7 +39,7 @@ export const createForumThreadSchema = z
     // required top-level classification.
     categoryIds: z.array(z.string()),
     // "I'm asking for help" (§4.19). Optional so other callers (MCP, group
-    // messages) needn't send it; the Need help forum forces it on server-side.
+    // messages) needn't send it.
     isHelpRequest: z.boolean().optional(),
   })
   .superRefine(requireRestrictedThreadInvariants);

@@ -278,7 +278,7 @@ export async function getFeedPage(params: {
    * for browse mode (no `q`); omit/undefined for the ordinary feed.
    */
   authorIds?: string[];
-  /** The Help wanted pill (§4.19): only forum threads in the Need help forum. Pair with types: ["forum_thread"]. */
+  /** The Help wanted pill (§4.19): only forum threads flagged as help requests. Pair with types: ["forum_thread"]. */
   helpOnly?: boolean;
 }): Promise<{
   items: FeedItem[];
@@ -286,7 +286,7 @@ export async function getFeedPage(params: {
   hasMore: boolean;
   totalCount?: number;
   countsByType?: Partial<Record<FeedItemType, number>>;
-  /** Search mode only: matching Need help threads, so the Help wanted pill shows only when it has matches. */
+  /** Search mode only: matching help requests, so the Help wanted pill shows only when it has matches. */
   helpCount?: number;
 }> {
   const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE;

@@ -1,6 +1,6 @@
 // "Asking for help?" nudge on the post form (§4.19): a cheap, deliberately
 // loose guess at whether a post in an ordinary forum is really a request for
-// help, so the form can offer to flag it (or move it to Need help). A wrong
+// help, so the form can offer to flag it. A wrong
 // guess only shows a dismissable hint, so it errs toward showing.
 
 const HELP_PHRASES = [

@@ -6,6 +6,7 @@ import { notFound, redirect } from "next/navigation";
 import { ArrowLeft, Activity, Clock, Flame, Lock, Pin } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { getForumBySlug } from "@/lib/forums-server";
+import { RETIRED_NEED_HELP_FORUM_SLUG } from "@/lib/forums";
 import { ForumThreadVisibility, Role } from "@/lib/generated/prisma/enums";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
@@ -55,7 +56,11 @@ export default async function ForumCategoryPage({
 
   const isPrivileged = user.role === Role.moderator || user.role === Role.admin;
   const result = await getForumBySlug(params.category, user.id, isPrivileged);
-  if (!result) notFound();
+  if (!result) {
+    // The retired Need help forum's help requests are under Help wanted now.
+    if (params.category === RETIRED_NEED_HELP_FORUM_SLUG) redirect("/whats-new?type=help");
+    notFound();
+  }
   const { forum } = result;
 
   const requestedSort = isThreadSort(searchParams.sort) ? searchParams.sort : cookies().get(THREAD_SORT_COOKIE)?.value;

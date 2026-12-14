@@ -23,7 +23,7 @@ export const metadata: Metadata = {
 const INTRO_TITLE = "Hello from a new member";
 const INTRO_BODY = "Hi, I'm… I work in… I'm hoping to learn about…";
 
-export default async function NewPostPage({ searchParams }: { searchParams: { forum?: string; intro?: string } }) {
+export default async function NewPostPage({ searchParams }: { searchParams: { forum?: string; intro?: string; help?: string } }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
@@ -34,10 +34,12 @@ export default async function NewPostPage({ searchParams }: { searchParams: { fo
     getAllCommunities(),
     getOrCreateProfile(user.id),
   ]);
-  // ?forum=<slug> pre-selects the "Post to" chip (e.g. Need help? → "Ask the
-  // community" links ?forum=need-help, §4.13) — only among forums the member
-  // can reach. Otherwise: General (everyone), else the first community-less
-  // forum, else whatever the member can reach.
+  // ?forum=<slug> pre-selects the "Post to" chip — only among forums the
+  // member can reach. Otherwise: General (everyone), else the first
+  // community-less forum, else whatever the member can reach. ?help=1 (Need
+  // help? → "Ask the community", §4.19) starts with "I'm asking for help"
+  // ticked; with no ?forum= that lands in General, so every member sees it.
+  // (?forum=need-help, the retired Need help forum, falls through to General.)
   const defaultForum = pickDefaultForum(forums, searchParams.forum);
   if (!defaultForum) redirect("/whats-new");
 
@@ -54,6 +56,7 @@ export default async function NewPostPage({ searchParams }: { searchParams: { fo
         myCommunityIds={profile.communities.map((c) => c.community.id)}
         initialTitle={searchParams.intro === "1" ? INTRO_TITLE : ""}
         initialBody={searchParams.intro === "1" ? INTRO_BODY : ""}
+        initialHelpRequest={searchParams.help === "1" || searchParams.forum === "need-help"}
       />
     </main>
   );
