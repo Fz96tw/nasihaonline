@@ -226,6 +226,32 @@ describe("MCP forum and comment tools (DB-backed)", { skip }, () => {
     assert.ok(!found.has(ids.removedThread));
   });
 
+  it("[AC:bd979f9b:ac_4] forum_create_thread takes optional skills, by name, for a help request", async () => {
+    const slug = `mcp-test-${suffix}`;
+    const skill = await db.skill.create({ data: { name: `MCP Help Skill ${suffix}`, slug: `mcp-help-skill-${suffix}` } });
+    try {
+      const topic = await db.knowledgeCategory.findFirstOrThrow({ select: { id: true } });
+      const args = {
+        forumSlug: slug,
+        title: "Need a hand via assistant",
+        body: "Can anyone help?",
+        topicIds: [topic.id],
+        askingForHelp: true,
+        // Case doesn't matter; an unknown name is left out.
+        skills: [skill.name.toLowerCase(), "Not a real skill"],
+      };
+      const preview = await call(forums.createThreadTool, args, users.me);
+      assert.match(preview.preview as string, new RegExp(`Skills needed: ${skill.name}\\.`));
+      const done = await call(forums.createThreadTool, { ...args, confirmationToken: preview.confirmationToken }, users.me);
+      const threadId = done.result!.threadId as string;
+      const saved = await db.forumThreadSkill.findMany({ where: { forumThreadId: threadId }, select: { skillId: true } });
+      assert.deepEqual(saved.map((row) => row.skillId), [skill.id]);
+      assert.equal((await db.forumThread.findUniqueOrThrow({ where: { id: threadId } })).isHelpRequest, true);
+    } finally {
+      await db.skill.delete({ where: { id: skill.id } });
+    }
+  });
+
   it("[AC:e935a85c:ac_5] a retried post with the same idempotency key is not duplicated", async () => {
     const args = { threadId: ids.openThread, body: "Only once please", idempotencyKey: `idem-${suffix}` };
     const preview = await call(forums.replyToThreadTool, args, users.me);

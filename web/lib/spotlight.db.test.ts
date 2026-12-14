@@ -43,6 +43,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
   let otherForumId: string;
   let gatedForumId: string;
   let skillId: string;
+  let otherSkillId: string;
   let savedLaunchedAt: Date | null = null;
   let settingsExisted = false;
 
@@ -170,6 +171,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     ).id;
 
     skillId = (await db.skill.create({ data: { name: `SPOT Skill ${suffix}`, slug: `spot-skill-${suffix}` } })).id;
+    otherSkillId = (await db.skill.create({ data: { name: `SPOT Other skill ${suffix}`, slug: `spot-other-skill-${suffix}` } })).id;
 
     otherForumId = (
       await db.forum.create({ data: { name: `SPOT General ${suffix}`, slug: `spot-general-${suffix}`, description: "test" } })
@@ -189,7 +191,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     await db.forumThread.deleteMany({ where: { forumId: { in: [otherForumId, gatedForumId] } } });
     await db.forum.deleteMany({ where: { id: { in: [otherForumId, gatedForumId] } } });
     await sweepTestMembers();
-    await db.skill.deleteMany({ where: { id: skillId } });
+    await db.skill.deleteMany({ where: { id: { in: [skillId, otherSkillId] } } });
     await db.knowledgeCategory.deleteMany({ where: { id: { in: createdCategoryIds } } });
     await db.community.deleteMany({ where: { id: { in: createdCommunityIds } } });
   });
@@ -681,6 +683,74 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.equal(row.isHelpRequest, false);
     assert.equal(row.forumId, otherForumId);
     assert.equal(row.visibility, "community");
+  });
+
+  // --- Skills on help requests (bd979f9b) -------------------------------------
+
+  const skillsOf = async (threadId: string) =>
+    (await db.forumThreadSkill.findMany({ where: { forumThreadId: threadId }, select: { skillId: true } })).map((row) => row.skillId).sort();
+
+  it("[AC:bd979f9b:ac_2] a help request saves the skills it asks for, at most 10, and its page shows them", async () => {
+    const author = await member("skills-save");
+    const created = await thread(otherForumId, author.id, `Skills save ${suffix}`, { isHelpRequest: true, skillIds: [skillId, otherSkillId] });
+    assert.deepEqual(await skillsOf(created.id), [skillId, otherSkillId].sort());
+
+    const forum = await db.forum.findUniqueOrThrow({ where: { id: otherForumId }, select: { slug: true } });
+    const detail = await forums.getForumThreadDetail(forum.slug, created.id, author.id, false);
+    assert.equal(detail?.isHelpRequest, true);
+    assert.deepEqual(detail?.skills.map((skill) => skill.id).sort(), [skillId, otherSkillId].sort());
+
+    const { createForumThreadSchema, updateForumThreadSchema } = await import("@/lib/validation/forum");
+    const eleven = Array.from({ length: 11 }, (_, i) => `skill-${i}`);
+    const body = { title: "T", body: "B", deidentificationConfirmed: false, visibility: "community", invitedUserIds: [], categoryIds: [], isHelpRequest: true };
+    assert.equal(createForumThreadSchema.safeParse({ ...body, skillIds: eleven }).success, false);
+    assert.equal(createForumThreadSchema.safeParse({ ...body, skillIds: eleven.slice(0, 10) }).success, true);
+    const edit = { title: "T", visibility: "community", invitedUserIds: [], forumId: otherForumId, categoryIds: [], deidentificationConfirmed: false, isHelpRequest: true };
+    assert.equal(updateForumThreadSchema.safeParse({ ...edit, skillIds: eleven }).success, false);
+  });
+
+  it("[AC:bd979f9b:ac_5] error case: unknown or repeated skill ids are dropped and the rest are saved", async () => {
+    const author = await member("skills-drop");
+    const created = await thread(otherForumId, author.id, `Skills drop ${suffix}`, {
+      isHelpRequest: true,
+      skillIds: [skillId, skillId, "no-such-skill"],
+    });
+    assert.deepEqual(await skillsOf(created.id), [skillId]);
+
+    const edit = { title: `Skills drop ${suffix}`, visibility: "community" as const, invitedUserIds: [], forumId: otherForumId, categoryIds: [fishingCategoryId], deidentificationConfirmed: false };
+    await forums.updateForumThread(created.id, author.id, false, { ...edit, skillIds: ["missing", otherSkillId, otherSkillId] });
+    assert.deepEqual(await skillsOf(created.id), [otherSkillId]);
+  });
+
+  it("[AC:bd979f9b:ac_6] error case: a thread that isn't a help request keeps no skills, and removing the flag clears them", async () => {
+    const author = await member("skills-clear");
+    const plain = await thread(otherForumId, author.id, `Skills plain ${suffix}`, { skillIds: [skillId] });
+    assert.deepEqual(await skillsOf(plain.id), []);
+
+    const asked = await thread(otherForumId, author.id, `Skills clear ${suffix}`, { isHelpRequest: true, skillIds: [skillId] });
+    const edit = { title: `Skills clear ${suffix}`, visibility: "community" as const, invitedUserIds: [], forumId: otherForumId, categoryIds: [fishingCategoryId], deidentificationConfirmed: false };
+    // Omitting skillIds leaves them as they are.
+    await forums.updateForumThread(asked.id, author.id, false, edit);
+    assert.deepEqual(await skillsOf(asked.id), [skillId]);
+    // Turning the flag off clears them, even if the edit still sends some.
+    await forums.updateForumThread(asked.id, author.id, false, { ...edit, isHelpRequest: false, skillIds: [skillId] });
+    assert.deepEqual(await skillsOf(asked.id), []);
+  });
+
+  it("[AC:bd979f9b:ac_3] the help card matches a help request's skills before its tags and names the skill", async () => {
+    const author = await member("skills-author");
+    // Shares both the tag (Fishing) and the asked-for skill: the skill is named.
+    const both = await member("skills-both", {}, { careerStage: "student", interestAreas: ["fishing"] }, { skill: true });
+    // Has only the skill, not the tag: still reached through the skill.
+    const skillOnly = await member("skills-only", {}, { careerStage: "student" }, { skill: true });
+    const created = await thread(otherForumId, author.id, `Skills match ${suffix}`, { isHelpRequest: true, skillIds: [skillId] });
+
+    const skillName = `SPOT Skill ${suffix}`;
+    for (const viewer of [both, skillOnly]) {
+      const item = (await cardOf(viewer, "help"))?.items.find((entry) => entry.id === created.id);
+      assert.ok(item, "the help request is on the card");
+      assert.match(item.subtitle ?? "", new RegExp(`is asking for help · ${skillName}$`));
+    }
   });
 
   it("[INV:directory-opt-out-respected] [AC:abba4bb3:ac_6] the Directory list never includes members who opted out of it", async () => {

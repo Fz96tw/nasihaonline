@@ -15,6 +15,9 @@ import { InviteePicker } from "@/components/members/invitee-picker";
 import { ForumThreadVisibility } from "@/lib/generated/prisma/enums";
 import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
 import { HelpRequestField } from "@/components/forums/help-request-field";
+import { HelpSkillsField } from "@/components/forums/help-skills-field";
+import type { TagOption } from "@/components/tag-picker";
+import { helpSkillIdsToSave } from "@/lib/help-skills";
 import type { KnowledgeCategoryOption } from "@/lib/library";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
 
@@ -45,6 +48,7 @@ export function EditThreadForm({
   communities,
   myCommunityIds,
   existingThread,
+  skills = [],
 }: {
   threadId: string;
   currentUserId: string;
@@ -61,7 +65,10 @@ export function EditThreadForm({
     forumSlug: string;
     categoryIds: string[];
     isHelpRequest: boolean;
+    skillIds: string[];
   };
+  /** The Skill catalog, for a help request's optional "Skills you need". */
+  skills?: TagOption[];
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -78,6 +85,7 @@ export function EditThreadForm({
       categoryIds: existingThread.categoryIds,
       deidentificationConfirmed: false,
       isHelpRequest: existingThread.isHelpRequest,
+      skillIds: existingThread.skillIds,
     },
     mode: "onTouched",
   });
@@ -113,7 +121,7 @@ export function EditThreadForm({
   }
 
   async function onSubmit(values: UpdateForumThreadValues) {
-    values = { ...values, isHelpRequest };
+    values = { ...values, isHelpRequest, skillIds: helpSkillIdsToSave(isHelpRequest, values.skillIds) };
     if (isHelpRequest && values.categoryIds.length === 0) {
       form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
       return;
@@ -251,6 +259,8 @@ export function EditThreadForm({
             </FormItem>
           )}
         />
+
+        <HelpSkillsField form={form} skills={skills} isHelpRequest={isHelpRequest} />
 
         {requireDeidentification && (
           <FormField

@@ -33,6 +33,7 @@ import { createNotification } from "@/lib/notifications-server";
 import { ensureCommunityMembership } from "@/lib/profile-server";
 import { unlinkSharedRecordings } from "@/lib/quick-recordings-server";
 import { sendReviewInviteEmail, sendReviewLifecycleEmail } from "@/lib/email";
+import { validSkillIds } from "@/lib/skills-server";
 import type {
   MyReviewSubmission,
   ReviewCategoryOption,
@@ -106,18 +107,6 @@ function canPreviewReviewItem(
     canViewReviewItem(item, actingUser) ||
     (item.seekingReviewers && item.status === ReviewItemStatus.open)
   );
-}
-
-/**
- * Drops unknown ids and duplicates rather than rejecting — the Skill catalog
- * is admin-curated, so a stale id from an open form (skill since removed)
- * shouldn't block the whole submission.
- */
-async function validSkillIds(skillIds: string[]): Promise<string[]> {
-  const unique = Array.from(new Set(skillIds));
-  if (unique.length === 0) return [];
-  const skills = await db.skill.findMany({ where: { id: { in: unique } }, select: { id: true } });
-  return skills.map((skill) => skill.id);
 }
 
 /**

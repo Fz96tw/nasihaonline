@@ -31,6 +31,7 @@ import {
 import { MAX_GROUP_MESSAGE_PARTICIPANTS } from "@/lib/inbox";
 import { countPastedImageReferences, linkPastedImages, MAX_PASTED_IMAGES_PER_BODY } from "@/lib/pasted-images-server";
 import { countSharedRecordingTargets, linkSharedRecording, unlinkSharedRecordings } from "@/lib/quick-recordings-server";
+import { validSkillIds } from "@/lib/skills-server";
 import type {
   ForumCategory,
   ForumThreadListItem,
@@ -549,6 +550,7 @@ export async function getForumThreadDetail(
       removed: true,
       isGroupMessage: true,
       categories: { select: { category: { select: { id: true, name: true, slug: true } } } },
+      skills: { select: { skill: { select: { id: true, name: true } } }, orderBy: { skill: { name: "asc" } } },
       // Set only for a Weekly Reflection thread — drives the hero banner.
       reflectionPost: { select: { imageFile: true, quoteText: true, quoteAttribution: true } },
       invitees: {
@@ -644,6 +646,7 @@ export async function getForumThreadDetail(
     isEditable: !thread.eventId && !thread.knowledgeItemId && !thread.externalArticleId,
     mentionAllowedIds: getThreadMentionAllowedIds(thread),
     categories: thread.categories.map((c) => c.category),
+    skills: thread.skills.map((s) => s.skill),
     reflection: thread.reflectionPost?.quoteText
       ? {
           imageUrl: thread.reflectionPost.imageFile ? reflectionImageUrl(thread.reflectionPost.imageFile) : null,
@@ -945,6 +948,8 @@ export async function createForumThread(
     categoryIds: string[];
     /** "I'm asking for help" (§4.19). */
     isHelpRequest?: boolean;
+    /** Skills a help request asks for; ignored unless isHelpRequest. */
+    skillIds?: string[];
   },
   isPrivileged = false,
 ): Promise<{ id: string }> {
@@ -973,6 +978,8 @@ export async function createForumThread(
   // for help" — see assertHelpRequestRules.
   const isHelpRequest = input.isHelpRequest === true;
   if (isHelpRequest) assertHelpRequestRules(input);
+  // Only a help request asks for skills.
+  const skillIds = isHelpRequest ? await validSkillIds(input.skillIds ?? []) : [];
 
   if (countPastedImageReferences(input.body, PastedImageOwnerType.forum_post) > MAX_PASTED_IMAGES_PER_BODY) {
     throw new ForumError(400, `A post can reference at most ${MAX_PASTED_IMAGES_PER_BODY} pasted images.`);
@@ -1016,6 +1023,7 @@ export async function createForumThread(
         },
         ...(invitees.length > 0 ? { invitees: { create: invitees.map((user) => ({ userId: user.id })) } } : {}),
         categories: { create: input.categoryIds.map((categoryId) => ({ categoryId })) },
+        ...(skillIds.length > 0 ? { skills: { create: skillIds.map((skillId) => ({ skillId })) } } : {}),
       },
       select: { id: true, title: true, posts: { select: { id: true } } },
     });
@@ -1106,6 +1114,8 @@ export async function updateForumThread(
     deidentificationConfirmed: boolean;
     /** Omitted = keep the thread's current flag. */
     isHelpRequest?: boolean;
+    /** Omitted = keep the thread's skills; always cleared when it isn't a help request. */
+    skillIds?: string[];
   },
 ): Promise<{ id: string }> {
   const thread = await db.forumThread.findUnique({
@@ -1171,6 +1181,9 @@ export async function updateForumThread(
 
   const isHelpRequest = input.isHelpRequest ?? thread.isHelpRequest;
   if (isHelpRequest) assertHelpRequestRules(input);
+  // null = leave the skills as they are. A thread that isn't a help request
+  // keeps none.
+  const skillIds = !isHelpRequest ? [] : input.skillIds === undefined ? null : await validSkillIds(input.skillIds);
 
   const isNewlyRestricted =
     thread.visibility === ForumThreadVisibility.community && input.visibility === ForumThreadVisibility.invited;
@@ -1202,6 +1215,7 @@ export async function updateForumThread(
         isHelpRequest,
         ...(isMoving ? { forumId: input.forumId } : {}),
         categories: { deleteMany: {}, create: input.categoryIds.map((categoryId) => ({ categoryId })) },
+        ...(skillIds !== null ? { skills: { deleteMany: {}, create: skillIds.map((skillId) => ({ skillId })) } } : {}),
         ...(isNewlyRestricted
           ? { visibility: ForumThreadVisibility.invited, invitees: { create: invitees.map((u) => ({ userId: u.id })) } }
           : {}),

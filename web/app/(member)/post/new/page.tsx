@@ -5,6 +5,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getForumCategories } from "@/lib/forums-server";
 import { getKnowledgeCategories } from "@/lib/library-server";
 import { getAllCommunities, getOrCreateProfile } from "@/lib/profile-server";
+import { getAllSkills } from "@/lib/skills-server";
 import { NewThreadForm } from "@/components/forums/new-thread-form";
 import { Role } from "@/lib/generated/prisma/enums";
 
@@ -28,11 +29,12 @@ export default async function NewPostPage({ searchParams }: { searchParams: { fo
   if (!user) redirect("/sign-in");
 
   const isPrivileged = user.role === Role.moderator || user.role === Role.admin;
-  const [forums, categories, communities, profile] = await Promise.all([
+  const [forums, categories, communities, profile, skills] = await Promise.all([
     getForumCategories(user.id, isPrivileged),
     getKnowledgeCategories(),
     getAllCommunities(),
     getOrCreateProfile(user.id),
+    getAllSkills(),
   ]);
   // ?forum=<slug> pre-selects the "Post to" chip — only among forums the
   // member can reach. Otherwise: General (everyone), else the first
@@ -47,6 +49,7 @@ export default async function NewPostPage({ searchParams }: { searchParams: { fo
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">
       <h1 className="text-2xl font-bold tracking-tight">Create a post</h1>
       <NewThreadForm
+        skills={skills.map(({ id, name }) => ({ id, name }))}
         variant="post"
         forumId={defaultForum.id}
         forums={forums}

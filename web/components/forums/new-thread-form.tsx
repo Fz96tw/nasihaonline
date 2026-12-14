@@ -22,6 +22,9 @@ import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "@/lib/local-dr
 import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
 import { HelpRequestField } from "@/components/forums/help-request-field";
+import { HelpSkillsField } from "@/components/forums/help-skills-field";
+import type { TagOption } from "@/components/tag-picker";
+import { helpSkillIdsToSave } from "@/lib/help-skills";
 
 const DEFAULT_VALUES: CreateForumThreadValues = {
   title: "",
@@ -31,6 +34,7 @@ const DEFAULT_VALUES: CreateForumThreadValues = {
   invitedUserIds: [],
   categoryIds: [],
   isHelpRequest: false,
+  skillIds: [],
 };
 
 const BODY_PLACEHOLDER = [
@@ -127,6 +131,7 @@ export function NewThreadForm({
   initialTitle = "",
   initialBody = "",
   initialHelpRequest = false,
+  skills = [],
 }: {
   /**
    * "post" is the feed-style composer at /post/new: no forum/thread wording,
@@ -146,6 +151,8 @@ export function NewThreadForm({
   initialBody?: string;
   /** Start with "I'm asking for help" ticked (Need help? → Ask the community). */
   initialHelpRequest?: boolean;
+  /** The Skill catalog, for a help request's optional "Skills you need". */
+  skills?: TagOption[];
 }) {
   // The destination can be changed in-form, so forum-derived values are
   // state-driven rather than props. The draft key below stays pinned to the
@@ -224,7 +231,7 @@ export function NewThreadForm({
   async function onSubmit(values: CreateForumThreadValues) {
     // Checked here rather than in the shared Zod schema, so the rule can't
     // silently block a submit when the destination changes mid-form.
-    values = { ...values, isHelpRequest };
+    values = { ...values, isHelpRequest, skillIds: helpSkillIdsToSave(isHelpRequest, values.skillIds) };
     if (isHelpRequest && values.categoryIds.length === 0) {
       form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
       return;
@@ -399,6 +406,8 @@ export function NewThreadForm({
             </FormItem>
           )}
         />
+
+        <HelpSkillsField form={form} skills={skills} isHelpRequest={isHelpRequest} />
 
         {requireDeidentification && (
           <FormField

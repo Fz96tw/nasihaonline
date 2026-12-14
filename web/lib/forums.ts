@@ -171,6 +171,8 @@ export type ForumThreadDetail = {
   mentionAllowedIds: string[] | null;
   /** Optional "Topics" (community-based-categorization initiative, objective 6) — empty for most threads. */
   categories: { id: string; name: string; slug: string }[];
+  /** Skills a help request asks for (Skill catalog), by name; empty otherwise. */
+  skills: { id: string; name: string }[];
   /** Only a Weekly Reflection thread: the hero banner's image (null = gradient) and the quote snapshot taken when it was posted. */
   reflection: { imageUrl: string | null; quote: string; attribution: string } | null;
   /**

@@ -80,8 +80,8 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
 
 /**
  * Members looking for help in your field: help requests and open review
- * calls from the last 14 days whose categories (or, for a review call, the
- * expertise it asks for) match the member's interests, expertise or skills. Never the member's own, never one they already replied
+ * calls from the last 14 days whose categories (or the skills they ask for,
+ * which are matched first) match the member's interests, expertise or skills. Never the member's own, never one they already replied
  * to, offered on or were invited to.
  */
 async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightCard | null> {
@@ -133,6 +133,7 @@ async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightC
         author: { select: { name: true } },
         forum: { select: { slug: true, category: { select: { communityId: true } } } },
         categories: { select: { category: { select: { name: true } } } },
+        skills: { select: { skill: { select: { name: true } } } },
       },
     }),
     getMemberCommunityContext(userId),
@@ -158,7 +159,11 @@ async function helpCard(user: UserModel, terms: Set<string>): Promise<SpotlightC
   for (const thread of threads) {
     // A help request in a community forum only reaches members who can open it.
     if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
-    const fields = matchingFields(thread.categories.map(({ category }) => category.name), terms);
+    // The skills the author asked for come first, so a skill match is the one the subtitle names.
+    const fields = matchingFields(
+      [...thread.skills.map(({ skill }) => skill.name), ...thread.categories.map(({ category }) => category.name)],
+      terms,
+    );
     if (fields.length === 0) continue;
     items.push({
       id: thread.id,

@@ -89,7 +89,7 @@ People cards (4, 5) only ever name Directory-listed, unsuspended members of a Di
 
 #### 3.4.1 The Need help forum and the Help wanted pill
 
-> **Changed 2026-12-13:** help requests became a flag on any thread (`ForumThread.isHelpRequest`, an "I'm asking for help" checkbox under the post text), and the Need help forum was retired: its threads moved to General, still flagged, and old `/forums/need-help` links redirect. Everything below that says "Need help thread" now means "help request". The forum description is kept for history.
+> **Changed 2026-12-13:** help requests became a flag on any thread (`ForumThread.isHelpRequest`, an "I'm asking for help" checkbox under the post text), and the Need help forum was retired: its threads moved to General, still flagged, and old `/forums/need-help` links redirect. Everything below that says "Need help thread" now means "help request". The forum description is kept for history. **2026-12-14:** a help request can also name optional skills (Skill catalog, `ForumThreadSkill`), matched before its categories on the Spotlight help card, as peer review's "Expertise you'd like from reviewers" is.
 
 Phase 1's public way to ask for help is an ordinary forum, rather than a new data type.
 

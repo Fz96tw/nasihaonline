@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getForumBySlug, getForumCategories } from "@/lib/forums-server";
 import { getKnowledgeCategories } from "@/lib/library-server";
 import { getAllCommunities, getOrCreateProfile } from "@/lib/profile-server";
+import { getAllSkills } from "@/lib/skills-server";
 import { NewThreadForm } from "@/components/forums/new-thread-form";
 import type { ForumCategory } from "@/lib/forums";
 import { Role } from "@/lib/generated/prisma/enums";
@@ -22,11 +23,12 @@ export default async function NewForumThreadPage({ params }: { params: { categor
   if (!result) notFound();
   const { forum } = result;
 
-  const [categories, communities, profile, accessibleForums] = await Promise.all([
+  const [categories, communities, profile, accessibleForums, skills] = await Promise.all([
     getKnowledgeCategories(),
     getAllCommunities(),
     getOrCreateProfile(user.id),
     getForumCategories(user.id, isPrivileged),
+    getAllSkills(),
   ]);
   // The forum in the URL may be one the picker never lists (e.g. a system
   // forum reached by direct link) — keep it selectable so the form renders.
@@ -41,6 +43,7 @@ export default async function NewForumThreadPage({ params }: { params: { categor
         <h1 className="text-2xl font-bold tracking-tight">New Thread in {forum.name}</h1>
       </div>
       <NewThreadForm
+        skills={skills.map(({ id, name }) => ({ id, name }))}
         forumId={forum.id}
         forums={forums}
         currentUserId={user.id}

@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
-import { Lock, Pin } from "lucide-react";
+import { HandHelping, Lock, Pin } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { ShareButton } from "@/components/shared/share-button";
 import { getForumThreadDetail, getRetiredHelpThread, isForumThreadPubliclyReadable } from "@/lib/forums-server";
@@ -156,6 +156,12 @@ export default async function ForumThreadPage({
               <HighlightText text={thread.title} query={q} />
             </h1>
             {isRestricted && <Badge variant={audienceBadge.variant}>{audienceBadge.label}</Badge>}
+            {thread.isHelpRequest && (
+              <Badge variant="info" className="gap-1">
+                <HandHelping className="h-3.5 w-3.5" aria-hidden="true" />
+                Help wanted
+              </Badge>
+            )}
           </div>
           {thread.canParticipate && thread.isEditable && (isAuthor || isPrivileged) && (
             <div className="flex items-center gap-1">
@@ -166,6 +172,16 @@ export default async function ForumThreadPage({
             </div>
           )}
         </div>
+        {thread.isHelpRequest && thread.skills.length > 0 && (
+          <div className="mb-2 flex flex-wrap items-center gap-1.5 text-sm">
+            <span className="text-muted-foreground">Skills needed:</span>
+            {thread.skills.map((skill) => (
+              <Badge key={skill.id} variant="neutral">
+                {skill.name}
+              </Badge>
+            ))}
+          </div>
+        )}
         <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
           <p className="text-sm text-muted-foreground">
             Started by {thread.authorName ?? "A member"} in{" "}

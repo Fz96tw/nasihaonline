@@ -262,12 +262,13 @@ model Profile {
 // only attach existing skills, not create new ones inline — anything not
 // in the seed list stays in Profile.expertiseAreas as free-text fallback.
 model Skill {
-  id          String            @id @default(cuid())
-  name        String            @unique
-  slug        String            @unique
-  createdAt   DateTime          @default(now())
-  profiles    ProfileSkill[]
-  reviewItems ReviewItemSkill[]
+  id           String             @id @default(cuid())
+  name         String             @unique
+  slug         String             @unique
+  createdAt    DateTime           @default(now())
+  profiles     ProfileSkill[]
+  reviewItems  ReviewItemSkill[]
+  forumThreads ForumThreadSkill[]
 
   @@map("skills")
 }
@@ -2626,6 +2627,8 @@ model ForumThread {
   // Event/KnowledgeItem's required community tag — the thread's forum
   // already doubles as the required top-level classification.
   categories     ForumThreadCategory[]
+  // Skills a help request asks for (optional; only when isHelpRequest).
+  skills         ForumThreadSkill[]
 
   // Set only for the auto-created thread behind an Event's optional
   // "create a discussion thread" checkbox (§4.6) — null for every
@@ -2665,6 +2668,19 @@ model ForumThreadCategory {
   @@id([forumThreadId, categoryId])
   @@index([categoryId])
   @@map("forum_thread_categories")
+}
+
+// Skills (Skill catalog) a help request asks for, matched before its
+// categories on the Spotlight "Can you help?" card. Mirrors ReviewItemSkill.
+model ForumThreadSkill {
+  forumThreadId String
+  forumThread   ForumThread @relation(fields: [forumThreadId], references: [id], onDelete: Cascade)
+  skillId       String
+  skill         Skill       @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([forumThreadId, skillId])
+  @@index([skillId])
+  @@map("forum_thread_skills")
 }
 
 // Invite list for a member-initiated restricted ForumThread
