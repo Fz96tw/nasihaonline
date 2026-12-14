@@ -447,3 +447,58 @@ export function whatsNewInitialPane(view: string | null | undefined, followsSome
 export function helloLabel(kind: SpotlightCardKind): string {
   return kind === "new-members" ? "Welcome them" : "Send a hello";
 }
+
+// --- New since last visit (1.15) --------------------------------------------
+
+/** The kinds counted for the "new" dot and the All feed's summary row, in rail order. */
+export type SpotlightRailKind = "help" | "unanswered" | "people" | "new-members";
+
+/** New items per rail kind, plus their total. */
+export type SpotlightNewCounts = Record<SpotlightRailKind, number> & { total: number };
+
+/** One item on screen in a rail, as stored in the member's seen list. */
+export type SpotlightSeenRef = { kind: SpotlightRailKind; id: string };
+
+/** A rail item's key in the member's seen set. */
+export function seenItemKey(kind: string, id: string): string {
+  return `${kind}:${id}`;
+}
+
+/**
+ * Everything a rail shows that can be "new": its threads, or for people
+ * rails its members, leaving out anyone the viewer is already talking to
+ * (there's nothing new to do there).
+ */
+export function railItemRefs(rails: SpotlightCard[]): SpotlightSeenRef[] {
+  return rails.flatMap((card) => {
+    if (!(RAIL_KINDS as string[]).includes(card.kind)) return [];
+    const kind = card.kind as SpotlightRailKind;
+    if (card.people) return card.people.filter((person) => !person.conversationHref).map((person) => ({ kind, id: person.id }));
+    return card.items.map((item) => ({ kind, id: item.id }));
+  });
+}
+
+/**
+ * The rail items the member hasn't had on screen yet, per kind, in rail
+ * order. Built from the rails, so it only ever holds what the member may see.
+ */
+export function spotlightNewItems(rails: SpotlightCard[], seen: ReadonlySet<string>): SpotlightSeenRef[] {
+  return railItemRefs(rails).filter((ref) => !seen.has(seenItemKey(ref.kind, ref.id)));
+}
+
+export function spotlightNewCounts(rails: SpotlightCard[], seen: ReadonlySet<string>): SpotlightNewCounts {
+  const counts: SpotlightNewCounts = { help: 0, unanswered: 0, people: 0, "new-members": 0, total: 0 };
+  for (const ref of spotlightNewItems(rails, seen)) {
+    counts[ref.kind] += 1;
+    counts.total += 1;
+  }
+  return counts;
+}
+
+/** The pill's dot: on only when something is new. Null (couldn't load) means no dot. */
+export function showSpotlightDot(counts: Pick<SpotlightNewCounts, "total"> | null | undefined): boolean {
+  return !!counts && counts.total > 0;
+}
+
+/** How long a seen row lasts without being on screen again before it's pruned. */
+export const SEEN_ITEM_TTL_DAYS = 90;

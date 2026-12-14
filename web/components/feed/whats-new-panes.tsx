@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { FollowingFeed } from "@/components/feed/following-feed";
 import { PaneSlider, type Pane } from "@/components/shared/pane-slider";
 import { SpotlightPane } from "@/components/spotlight/spotlight-rails";
-import { whatsNewPaneIds, type WhatsNewPaneId } from "@/lib/spotlight";
+import { showSpotlightDot, whatsNewPaneIds, type SpotlightNewCounts, type WhatsNewPaneId } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
 const PANE_LABELS: Record<WhatsNewPaneId, string> = { all: "All", following: "Following", spotlight: "Spotlight" };
@@ -15,6 +15,59 @@ const tabClassName = (selected: boolean) =>
     "rounded-full px-2.5 py-1 text-[13px] font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring sm:px-3 sm:text-sm",
     selected ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground",
   );
+
+/**
+ * The Spotlight pill's label: an orange dot when something in the Spotlight
+ * is new since the member last opened it (1.15), named for screen readers
+ * too, never by colour alone.
+ */
+function SpotlightLabel({ hasNew }: { hasNew: boolean }) {
+  return (
+    <span className="inline-flex items-center gap-1.5">
+      {PANE_LABELS.spotlight}
+      {hasNew && (
+        <>
+          <span data-spotlight-dot aria-hidden="true" className="h-2 w-2 flex-shrink-0 rounded-full bg-orange-500" />
+          <span className="sr-only">, new items</span>
+        </>
+      )}
+    </span>
+  );
+}
+
+/**
+ * Whether the Spotlight has anything new (1.15). Loaded after the feed, never
+ * holding it up; a failed load just means no dot. Opening the pane clears it
+ * here at once (the pane records the visit for the member's other devices),
+ * and a count that arrives after that is ignored.
+ */
+function useSpotlightDot(spotlightOpen: boolean): boolean {
+  const [hasNew, setHasNew] = useState(false);
+  const opened = useRef(spotlightOpen);
+  if (spotlightOpen) opened.current = true;
+
+  useEffect(() => {
+    if (opened.current) return;
+    let cancelled = false;
+    fetch("/api/me/spotlight/new", { cache: "no-store" })
+      .then((response) => (response.ok ? (response.json() as Promise<SpotlightNewCounts>) : null))
+      .then((counts) => {
+        if (!cancelled && !opened.current) setHasNew(showSpotlightDot(counts));
+      })
+      .catch(() => {
+        // No dot: the pill and the feed work as before.
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, []);
+
+  useEffect(() => {
+    if (spotlightOpen) setHasNew(false);
+  }, [spotlightOpen]);
+
+  return hasNew && !opened.current;
+}
 
 /**
  * Keeps ?view= in the address bar in step with the pane (All has none), so a
@@ -60,13 +113,20 @@ export function WhatsNewPanes({
   initialPane: WhatsNewPaneId;
 }) {
   const [active, setActive] = useState<string>(initialPane);
+  const spotlightHasNew = useSpotlightDot(active === "spotlight");
 
   const content: Record<WhatsNewPaneId, ReactNode> = {
     all: allPane,
     following: <FollowingFeed active={active === "following"} currentUserId={currentUserId} />,
     spotlight: <SpotlightPane active={active === "spotlight"} />,
   };
-  const panes: Pane[] = whatsNewPaneIds(showFollowing).map((id) => ({ id, label: PANE_LABELS[id], content: content[id] }));
+  const panes: Pane[] = whatsNewPaneIds(showFollowing).map((id) => ({
+    id,
+    label: id === "spotlight" ? <SpotlightLabel hasNew={spotlightHasNew} /> : PANE_LABELS[id],
+    // The chevrons' "Show Spotlight", whatever the pill shows.
+    ariaLabel: PANE_LABELS[id],
+    content: content[id],
+  }));
 
   return (
     <PaneSlider

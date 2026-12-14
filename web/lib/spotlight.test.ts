@@ -33,6 +33,11 @@ import {
   spotlightRails,
   whatsNewInitialPane,
   whatsNewPaneIds,
+  railItemRefs,
+  seenItemKey,
+  showSpotlightDot,
+  spotlightNewCounts,
+  spotlightNewItems,
   type EngagementCardStateLite,
   type SpotlightCard,
   type SpotlightCardKind,
@@ -435,5 +440,60 @@ describe("Spotlight tab (1.13)", () => {
   test("[AC:7689bd37:ac_4] the New here rail says Welcome them; Shared interests says Send a hello", () => {
     assert.equal(helloLabel("new-members"), "Welcome them");
     assert.equal(helloLabel("people"), "Send a hello");
+  });
+});
+
+describe("New in Spotlight (1.15)", () => {
+  function peopleRail(kind: "people" | "new-members", ids: string[], inTouch: string[] = []): SpotlightCard {
+    return {
+      ...card(kind, `${kind}:x`, 0),
+      items: ids.map((id) => ({ id, title: id, href: `/members/${id}` })),
+      people: ids.map((id) => ({
+        id,
+        name: id,
+        avatarUrl: null,
+        location: null,
+        sharedInterests: [],
+        sharedExpertise: [],
+        openTo: [],
+        profileHref: `/members/${id}`,
+        ...(inTouch.includes(id) ? { conversationHref: `/inbox?item=t-${id}` } : {}),
+      })),
+    };
+  }
+  const rails = [card("help", "help", 3), card("unanswered", "unanswered", 2), peopleRail("people", ["p1", "p2"]), peopleRail("new-members", ["n1"])];
+
+  test("[AC:45603826:ac_3] counts the rail items the member hasn't had on screen, per kind", () => {
+    const seen = new Set([seenItemKey("help", "help-0"), seenItemKey("people", "p1"), seenItemKey("unanswered", "unanswered-0"), seenItemKey("unanswered", "unanswered-1")]);
+    assert.deepEqual(spotlightNewCounts(rails, seen), { help: 2, unanswered: 0, people: 1, "new-members": 1, total: 4 });
+    assert.deepEqual(spotlightNewCounts(rails, new Set()), { help: 3, unanswered: 2, people: 2, "new-members": 1, total: 8 });
+    assert.deepEqual(
+      spotlightNewItems(rails, seen).map((ref) => `${ref.kind}:${ref.id}`),
+      ["help:help-1", "help:help-2", "people:p2", "new-members:n1"],
+    );
+  });
+
+  test("[AC:45603826:ac_3] a seen id only covers its own kind, and members already in touch never count as new", () => {
+    assert.equal(spotlightNewCounts([card("help", "help", 1)], new Set([seenItemKey("unanswered", "help-0")])).help, 1);
+    const counts = spotlightNewCounts([peopleRail("people", ["p1", "p2"], ["p2"])], new Set());
+    assert.equal(counts.people, 1);
+    assert.deepEqual(railItemRefs([peopleRail("people", ["p1", "p2"], ["p2"])]), [{ kind: "people", id: "p1" }]);
+  });
+
+  test("[AC:45603826:ac_3] only rail kinds count: onboarding and launch cards never do", () => {
+    const counts = spotlightNewCounts([card("onboarding", "onboarding:profile", 1), card("launch", "launch:help-buttons", 1)], new Set());
+    assert.equal(counts.total, 0);
+  });
+
+  test("[AC:45603826:ac_1] the dot shows when anything is new, and not otherwise", () => {
+    assert.equal(showSpotlightDot({ total: 1 }), true);
+    assert.equal(showSpotlightDot({ total: 0 }), false);
+    const allSeen = new Set(railItemRefs(rails).map((ref) => seenItemKey(ref.kind, ref.id)));
+    assert.equal(showSpotlightDot(spotlightNewCounts(rails, allSeen)), false);
+  });
+
+  test("[AC:45603826:ac_5] error case: counts that couldn't load mean no dot", () => {
+    assert.equal(showSpotlightDot(null), false);
+    assert.equal(showSpotlightDot(undefined), false);
   });
 });

@@ -23,3 +23,20 @@ export const spotlightDeckEventSchema = z.discriminatedUnion("event", [
 export const spotlightIntroduceSchema = z.object({
   recipientId: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid member"),
 });
+
+/**
+ * POST /api/me/spotlight/visit — the rail items the Spotlight tab just put on
+ * screen (1.15), so they stop counting as new on every device. Always the
+ * signed-in member's own rows: there's no user id.
+ */
+export const spotlightVisitSchema = z.object({
+  items: z
+    .array(
+      z.object({
+        kind: z.enum(["help", "unanswered", "people", "new-members"]),
+        id: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid item"),
+      }),
+    )
+    // Four rails of at most RAIL_MAX_ITEMS (12) each.
+    .max(48),
+});

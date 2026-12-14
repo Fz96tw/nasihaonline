@@ -627,3 +627,58 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(route, /status: 500/);
   });
 });
+
+describe("New in Spotlight (1.15)", () => {
+  const page = read("app/(member)/whats-new/page.tsx");
+  const panes = read("components/feed/whats-new-panes.tsx");
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+  const actions = read("components/spotlight/card-actions.ts");
+  const newRoute = read("app/api/me/spotlight/new/route.ts");
+  const visitRoute = read("app/api/me/spotlight/visit/route.ts");
+  const server = read("lib/spotlight-server.ts");
+  const validation = read("lib/validation/engagement-cards.ts");
+
+  test("[AC:45603826:ac_1] the Spotlight pill shows the dot from the member's new count", () => {
+    assert.match(panes, /fetch\("\/api\/me\/spotlight\/new", \{ cache: "no-store" \}\)/);
+    assert.match(panes, /setHasNew\(showSpotlightDot\(counts\)\)/);
+    assert.match(panes, /label: id === "spotlight" \? <SpotlightLabel hasNew=\{spotlightHasNew\} \/> : PANE_LABELS\[id\]/);
+    assert.match(panes, /\{hasNew && \([\s\S]*data-spotlight-dot/);
+  });
+
+  test("[INV:server-side-auth] [INV:api-zod-validation] [AC:45603826:ac_2] opening the pane clears the dot here at once and, by recording what it showed, on every device", () => {
+    assert.match(panes, /useSpotlightDot\(active === "spotlight"\)/);
+    assert.match(panes, /if \(spotlightOpen\) setHasNew\(false\);/);
+    // A count that lands after the pane opened can't bring the dot back.
+    assert.match(panes, /if \(!cancelled && !opened\.current\) setHasNew/);
+    assert.match(rails, /const onScreen = railItemRefs\(data\?\.rails \?\? \[\]\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
+    assert.match(actions, /post\("\/api\/me\/spotlight\/visit", \{ items \}\)/);
+    // Stored server-side against the signed-in member only, after Zod.
+    assert.match(visitRoute, /user = await requireUser\(\);/);
+    assert.match(visitRoute, /spotlightVisitSchema\.safeParse/);
+    assert.match(visitRoute, /recordSpotlightVisit\(user\.id, parsed\.data\.items\)/);
+    assert.doesNotMatch(validation.slice(validation.indexOf("spotlightVisitSchema")), /userId/);
+  });
+
+  test("[INV:server-side-auth] [AC:45603826:ac_3] the shared helper counts from the member's own rails, so only items they may see", () => {
+    assert.match(server, /export async function getSpotlightNewCounts\(user: UserModel\)/);
+    assert.match(server, /getSpotlightRails\(user\),\s*db\.spotlightSeenItem\.findMany\(\{ where: \{ userId: user\.id \}/);
+    assert.match(newRoute, /user = await requireUser\(\);/);
+    assert.match(newRoute, /getSpotlightNewCounts\(user\)/);
+    assert.doesNotMatch(newRoute, /searchParams|userId/);
+  });
+
+  test("[AC:45603826:ac_4] the dot is named for screen readers, not shown by colour alone", () => {
+    assert.match(panes, /data-spotlight-dot aria-hidden="true"/);
+    assert.match(panes, /<span className="sr-only">, new items<\/span>/);
+    // The chevrons still say "Show Spotlight".
+    assert.match(panes, /ariaLabel: PANE_LABELS\[id\]/);
+  });
+
+  test("[AC:45603826:ac_5] error case: a failed count leaves the pill without a dot and never holds up the feed", () => {
+    assert.match(panes, /\(response\.ok \? \(response\.json\(\) as Promise<SpotlightNewCounts>\) : null\)/);
+    assert.match(panes, /\.catch\(\(\) => \{/);
+    // Fetched by the client after the feed renders; the page never waits for it.
+    assert.doesNotMatch(page, /getSpotlightNewCounts|spotlight\/new/);
+    assert.match(newRoute, /status: 500/);
+  });
+});

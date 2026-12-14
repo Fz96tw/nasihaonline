@@ -1,7 +1,7 @@
 "use client";
 
 import { getCsrfToken } from "@/lib/csrf-client";
-import type { EngagementCardAction } from "@/lib/spotlight";
+import type { EngagementCardAction, SpotlightSeenRef } from "@/lib/spotlight";
 
 /**
  * Fire-and-forget POST. `keepalive` lets a write finish after a click
@@ -32,6 +32,11 @@ export function postCardAction(cardKey: string, action: EngagementCardAction): v
 /** Paces the deck: `shown` when it appears, `closed` (with whether anything was tapped) when it closes. */
 export function postDeckEvent(event: { event: "shown" } | { event: "closed"; engaged: boolean }): void {
   post("/api/me/spotlight", event);
+}
+
+/** The Spotlight tab put these rail items on screen: they stop counting as new on every device (1.15). */
+export function postSpotlightVisit(items: SpotlightSeenRef[]): void {
+  post("/api/me/spotlight/visit", { items });
 }
 
 export type IntroduceResult = "sent" | "rate-limited" | "failed";

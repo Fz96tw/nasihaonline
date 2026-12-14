@@ -78,7 +78,8 @@ The deck's discovery cards also live in a pane of their own, so members can brow
 - Cards keep their actions: Offer help / Volunteer to review / Reply (open the thread or review), Send a hello (Welcome them on New here) or See last message, and Follow, in place.
 - `/whats-new?view=spotlight` opens the pane; `#help`, `#unanswered`, `#people`, `#new-members` scroll to a rail. Switching panes keeps `?view=` in the address bar.
 - Loaded from `GET /api/me/spotlight` on first opening the pane. Read-only: it never paces the deck. Opening the pane records its cards as seen and tracks `card-viewed` with `source: tab`. Empty: "Add more interests". Failed: "Try again", inside the pane only.
-- Next (separate objectives): retire the automatic deck and ✨ button (1.14), a new-items dot on the Spotlight pill (1.15), a Spotlight summary row in the All feed (1.16).
+- **New-items dot (1.15):** the Spotlight pill gets an orange dot (screen readers hear "Spotlight, new items") while the member's rails hold anything they haven't had on screen. When the pane loads, it posts the items it shows to `POST /api/me/spotlight/visit`, stored per member in `SpotlightSeenItem` (kind + item id, `seenAt` refreshed each visit, rows unseen for 90 days pruned); that clears the dot on every device. `getSpotlightNewCounts` (counts per kind, from the member's own rails, so visibility rules hold) backs `GET /api/me/spotlight/new`, which the pill fetches after the feed renders; a failure just means no dot. Members already in an Inbox conversation never count as new.
+- Next (separate objectives): retire the automatic deck and ✨ button (1.14), a Spotlight summary row in the All feed (1.16) that reuses the 1.15 counts.
 
 ### 3.4 Need help / Can help
 

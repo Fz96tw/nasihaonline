@@ -15,6 +15,9 @@ import {
   LAUNCH_CARD_KEY,
   RAIL_MAX_ITEMS,
   LAUNCH_WINDOW_DAYS,
+  SEEN_ITEM_TTL_DAYS,
+  seenItemKey,
+  spotlightNewCounts,
   nextIgnoredStreak,
   selectDeck,
   spotlightRails,
@@ -24,7 +27,9 @@ import {
   type SpotlightData,
   type SpotlightItem,
   type SpotlightPerson,
+  type SpotlightNewCounts,
   type SpotlightRailsData,
+  type SpotlightSeenRef,
 } from "@/lib/spotlight";
 
 // Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
@@ -565,6 +570,46 @@ export async function getSpotlightRails(user: UserModel): Promise<SpotlightRails
   const profile = await getOrCreateProfile(user.id);
   const cards = await discoveryCards(user, profile, { items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS });
   return { rails: spotlightRails(cards), careerStage: profile.careerStage };
+}
+
+/**
+ * How many Spotlight tab items are new for this member, per kind (1.15): the
+ * items in their rails, built with the same visibility rules as the rails,
+ * that they haven't had on screen yet. Lights the dot on the Spotlight pill
+ * and feeds the All feed's summary row. Read-only.
+ */
+export async function getSpotlightNewCounts(user: UserModel): Promise<SpotlightNewCounts> {
+  const [{ rails }, seenRows] = await Promise.all([
+    getSpotlightRails(user),
+    db.spotlightSeenItem.findMany({ where: { userId: user.id }, select: { kind: true, itemId: true } }),
+  ]);
+  return spotlightNewCounts(rails, new Set(seenRows.map((row) => seenItemKey(row.kind, row.itemId))));
+}
+
+/**
+ * Records the rail items the Spotlight tab just put on screen for this
+ * member (1.15), so they stop counting as new on every device. Items seen
+ * again get a fresh seenAt; rows not seen for SEEN_ITEM_TTL_DAYS are pruned.
+ * Only ever the given member's own rows.
+ */
+export async function recordSpotlightVisit(userId: string, items: SpotlightSeenRef[]): Promise<void> {
+  const now = new Date();
+  const unique = Array.from(new Map(items.map((item) => [seenItemKey(item.kind, item.id), item])).values());
+  await db.$transaction([
+    db.spotlightSeenItem.deleteMany({ where: { userId, seenAt: { lt: new Date(now.getTime() - SEEN_ITEM_TTL_DAYS * DAY_MS) } } }),
+    db.spotlightSeenItem.createMany({
+      data: unique.map((item) => ({ userId, kind: item.kind, itemId: item.id, seenAt: now })),
+      skipDuplicates: true,
+    }),
+    ...(unique.length > 0
+      ? [
+          db.spotlightSeenItem.updateMany({
+            where: { userId, OR: unique.map((item) => ({ kind: item.kind, itemId: item.id })) },
+            data: { seenAt: now },
+          }),
+        ]
+      : []),
+  ]);
 }
 
 /**

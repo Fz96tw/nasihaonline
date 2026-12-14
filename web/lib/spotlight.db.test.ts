@@ -246,6 +246,76 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.equal(await db.engagementCardState.count({ where: { userId: viewer.id } }), 0);
   });
 
+  // --- 1.15 New in Spotlight ---------------------------------------------------
+
+  it("[INV:content-visibility-everywhere] [AC:45603826:ac_3] the new counts come from the member's own rails, so hidden threads never count", async () => {
+    const { railItemRefs } = await import("@/lib/spotlight");
+    const author = await member("new-author", {}, { careerStage: "student" });
+    const viewer = await member("new-viewer", {}, {
+      careerStage: "student",
+      interestAreas: ["fishing"],
+      followsAllCommunities: false,
+      communities: { create: { communityId: createdCommunityIds[0] } },
+    });
+    const help = await helpThread(author.id, `New help ${suffix}`);
+    const question = await thread(otherForumId, author.id, `New question ${suffix}`);
+    const gated = await thread(gatedForumId, author.id, `New gated ${suffix}`);
+    const invited = await thread(otherForumId, author.id, `New invite-only ${suffix}`, { visibility: "invited", invitedUserIds: [viewer.id] });
+
+    const current = await fresh(viewer);
+    const { rails } = await sp.getSpotlightRails(current);
+    const counts = await sp.getSpotlightNewCounts(current);
+    const refs = railItemRefs(rails);
+    // Nothing seen yet: every rail item is new, and nothing else is.
+    assert.equal(counts.total, refs.length);
+    for (const kind of ["help", "unanswered", "people", "new-members"] as const) {
+      assert.equal(counts[kind], refs.filter((ref) => ref.kind === kind).length, `${kind} count`);
+    }
+    const ids = refs.map((ref) => ref.id);
+    assert.ok(ids.includes(help.id) && ids.includes(question.id));
+    assert.ok(!ids.includes(gated.id) && !ids.includes(invited.id), "threads the viewer can't open are never counted");
+    assert.ok(counts.help >= 1 && counts.unanswered >= 1);
+  });
+
+  it("[INV:spotlight-manual-never-paced] [AC:45603826:ac_2] [AC:45603826:ac_1] a visit clears the count for every device, only for that member, until something new arrives", async () => {
+    const { railItemRefs } = await import("@/lib/spotlight");
+    const author = await member("visit-author", {}, { careerStage: "student" });
+    const viewer = await member("visit-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    const bystander = await member("visit-bystander", {}, { careerStage: "student", interestAreas: ["fishing"] });
+    await helpThread(author.id, `Visit help ${suffix}`);
+
+    const before = await fresh(viewer);
+    assert.ok((await sp.getSpotlightNewCounts(before)).total > 0, "the dot shows before the first visit");
+    const { rails } = await sp.getSpotlightRails(before);
+    // An old row nobody has seen in 90+ days is pruned on the next visit.
+    await db.spotlightSeenItem.create({ data: { userId: viewer.id, kind: "help", itemId: "stale-item", seenAt: new Date(Date.now() - 100 * DAY) } });
+    await sp.recordSpotlightVisit(viewer.id, railItemRefs(rails));
+    // Recording again (a second tab) is harmless.
+    await sp.recordSpotlightVisit(viewer.id, railItemRefs(rails));
+
+    // A fresh read, as any other device would make, sees nothing new.
+    assert.equal((await sp.getSpotlightNewCounts(await fresh(viewer))).total, 0, "the dot is gone everywhere");
+    assert.equal(await db.spotlightSeenItem.count({ where: { userId: viewer.id, itemId: "stale-item" } }), 0);
+    assert.ok((await sp.getSpotlightNewCounts(await fresh(bystander))).total > 0, "another member's dot is untouched");
+    assert.equal(await db.spotlightSeenItem.count({ where: { userId: bystander.id } }), 0);
+    // Recording a visit never touches the old deck's pacing.
+    const after = await fresh(viewer);
+    assert.equal(after.spotlightShownAt?.getTime() ?? null, before.spotlightShownAt?.getTime() ?? null);
+    assert.equal(after.spotlightIgnoredStreak, before.spotlightIgnoredStreak);
+
+    // Something new lights it again, counted on its own.
+    const later = await helpThread(author.id, `Visit help later ${suffix}`);
+    const counts = await sp.getSpotlightNewCounts(await fresh(viewer));
+    assert.equal(counts.help, 1);
+    assert.equal(counts.total, 1);
+    assert.deepEqual(
+      (await import("@/lib/spotlight")).spotlightNewItems((await sp.getSpotlightRails(await fresh(viewer))).rails, new Set(
+        (await db.spotlightSeenItem.findMany({ where: { userId: viewer.id } })).map((row) => `${row.kind}:${row.itemId}`),
+      )).map((ref) => ref.id),
+      [later.id],
+    );
+  });
+
   // --- 1.10 Spotlight ---------------------------------------------------------
 
   it("[AC:6a458de9:ac_1] nothing the bell already notifies becomes a card: meeting requests, review volunteers, events", async () => {

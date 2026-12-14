@@ -5,7 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, ChevronLeft, ChevronRight, Hand, Loader2, MapPin, MessageCircle, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
-import { postCardAction, postIntroduction } from "@/components/spotlight/card-actions";
+import { postCardAction, postIntroduction, postSpotlightVisit } from "@/components/spotlight/card-actions";
 import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/spotlight-conversation";
 import { trackSpotlight } from "@/lib/analytics";
 import {
@@ -13,6 +13,7 @@ import {
   cardKeyType,
   helloLabel,
   railFromHash,
+  railItemRefs,
   type SpotlightCard,
   type SpotlightItem,
   type SpotlightPerson,
@@ -265,10 +266,13 @@ export function SpotlightPane({ active }: { active: boolean }) {
   const careerStage = data?.careerStage ?? null;
 
   // Once the rails are on screen: each card counts as seen (so the deck won't
-  // repeat it), tracked by card type only, once per page view.
+  // repeat it), tracked by card type only, once per page view; and every item
+  // on them stops being "new", so the pill's dot clears on every device (1.15).
   useEffect(() => {
     if (!active || status !== "ready" || recorded.current) return;
     recorded.current = true;
+    const onScreen = railItemRefs(data?.rails ?? []);
+    if (onScreen.length > 0) postSpotlightVisit(onScreen);
     for (const card of data?.rails ?? []) {
       postCardAction(card.key, "seen");
       trackSpotlight("card-viewed", { cardType: cardKeyType(card.key), careerStage, source: "tab" });
