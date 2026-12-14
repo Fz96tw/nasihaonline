@@ -6,6 +6,8 @@ import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
   CONTENT_KIND_ORDER,
+  DISCOVERY_MIN_ITEMS,
+  withinDiscoveryWindow,
   MAX_INTRODUCTIONS_PER_HOUR,
   NO_NUDGE,
   cardKeyType,
@@ -425,5 +427,25 @@ describe("Spotlight summary row (1.16)", () => {
   test("[AC:c2a563ab:ac_7] error case: a summary that couldn't load means no row", () => {
     assert.equal(showSpotlightSummary(null), false);
     assert.equal(showSpotlightSummary(undefined), false);
+  });
+});
+
+describe("discovery window (1.17)", () => {
+  const now = Date.UTC(2026, 11, 14);
+  const day = 24 * 60 * 60 * 1000;
+  const aged = (...days: number[]) => days.map((d, i) => ({ id: `i${i}`, at: now - d * day }));
+
+  test("[AC:97d75ab4:ac_1] fewer than 10 inside 14 days: older items fill up to 10, newest first", () => {
+    const items = aged(1, 3, 20, 40, 60, 90, 120, 150, 200, 250, 300, 400);
+    assert.deepEqual(withinDiscoveryWindow(items, now).map((i) => i.id), items.slice(0, DISCOVERY_MIN_ITEMS).map((i) => i.id));
+    assert.deepEqual(withinDiscoveryWindow(aged(100), now).length, 1, "a single old item still shows");
+    assert.deepEqual(withinDiscoveryWindow([], now), []);
+  });
+
+  test("[AC:97d75ab4:ac_2] 10 or more inside 14 days: all of them and nothing older", () => {
+    const recent = aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13.9);
+    const items = [...recent, ...aged(15, 30)];
+    assert.equal(withinDiscoveryWindow(items, now).length, recent.length);
+    assert.equal(withinDiscoveryWindow(aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15), now).length, 10);
   });
 });

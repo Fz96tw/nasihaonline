@@ -29,6 +29,22 @@ export const CARD_MAX_ITEMS = 3;
 export const CARD_MAX_PEOPLE = 5;
 /** At most this many items or members on one Spotlight tab rail (1.13). */
 export const RAIL_MAX_ITEMS = 12;
+/** Discovery items stay "recent" for this many days (help and unanswered rails). */
+export const DISCOVERY_WINDOW_DAYS = 14;
+/** A quiet window is topped up with older, still-open items to this many (1.17). */
+export const DISCOVERY_MIN_ITEMS = 10;
+
+/**
+ * The help and unanswered rails' window (1.17): every item from the last
+ * DISCOVERY_WINDOW_DAYS, and when that's fewer than DISCOVERY_MIN_ITEMS, older
+ * ones (newest first) until there are that many. `items` must already be
+ * filtered to what the member may see and sorted newest first.
+ */
+export function withinDiscoveryWindow<T extends { at: number }>(items: T[], now: number): T[] {
+  const since = now - DISCOVERY_WINDOW_DAYS * 24 * 60 * 60 * 1000;
+  const recent = items.filter((item) => item.at >= since).length;
+  return items.slice(0, Math.max(recent, DISCOVERY_MIN_ITEMS));
+}
 
 export type SpotlightItem = {
   id: string;

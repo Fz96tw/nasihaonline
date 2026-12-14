@@ -622,6 +622,85 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     for (const excluded of [closed, inviteOnly, own, volunteered]) assert.ok(!ids.includes(excluded.id), `${excluded.id} should be excluded`);
   });
 
+  // --- 1.17 open review calls of any age --------------------------------------
+
+  const railIds = async (user: Member, kind: Card["kind"]) =>
+    ((await sp.getSpotlightRails(await fresh(user))).rails.find((rail) => rail.kind === kind)?.items ?? []).map((item) => item.id);
+
+  // Each window test gets a field of its own, so other tests' items never fill its rail.
+  async function windowField(key: string) {
+    const name = `SPOT Window ${key} ${suffix}`;
+    const category = await db.knowledgeCategory.create({
+      data: { name, slug: `spot-window-${key}-${suffix}`.toLowerCase(), communityId: createdCommunityIds[0] },
+    });
+    createdCategoryIds.push(category.id);
+    return { name, categoryId: category.id };
+  }
+  const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
+
+  it("[AC:97d75ab4:ac_1] [AC:97d75ab4:ac_2] a quiet help rail fills up to 10 with older open review calls and help requests; a busy one keeps to 14 days", async () => {
+    const field = await windowField("help");
+    const submitter = await member("win-help-submitter", {}, { careerStage: "student" });
+    const viewer = await member("win-help-viewer", {}, { careerStage: "expert", expertiseAreas: [field.name] });
+    const call = (days: number) =>
+      reviewCall(submitter.id, { categories: { create: { categoryId: field.categoryId } }, lastActivityAt: daysAgo(days) });
+
+    // Quiet: one recent help request; a 4-month-old review call and a 30-day-old help request still fill the rail.
+    const recentHelp = await thread(otherForumId, submitter.id, `Win recent help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
+    const oldHelp = await thread(otherForumId, submitter.id, `Win old help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
+    await db.forumThread.update({ where: { id: oldHelp.id }, data: { createdAt: daysAgo(30), lastActivityAt: daysAgo(30) } });
+    const oldCall = await call(120);
+    assert.deepEqual(await railIds(viewer, "help"), [recentHelp.id, oldHelp.id, oldCall.id], "newest first, older ones fill in");
+
+    // Busy: ten recent items inside 14 days, so nothing older shows (the rail would hold 12).
+    const recentCalls = [];
+    for (let i = 0; i < 9; i++) recentCalls.push(await call(i + 1));
+    const ids = await railIds(viewer, "help");
+    assert.equal(ids.length, 10, ids.join(", "));
+    assert.ok(ids.includes(recentHelp.id) && recentCalls.every((c) => ids.includes(c.id)));
+    assert.ok(!ids.includes(oldHelp.id) && !ids.includes(oldCall.id), "older ones drop off once 14 days hold 10");
+  });
+
+  it("[AC:97d75ab4:ac_1] [AC:97d75ab4:ac_2] a quiet unanswered rail fills up to 10 with older unanswered questions; a busy one keeps to 14 days", async () => {
+    const field = await windowField("unanswered");
+    const author = await member("win-q-author", {}, { careerStage: "student" });
+    const viewer = await member("win-q-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const question = async (title: string, days: number) => {
+      const created = await thread(otherForumId, author.id, `${title} ${suffix}`, { categoryIds: [field.categoryId] });
+      await db.forumThread.update({ where: { id: created.id }, data: { createdAt: daysAgo(days), lastActivityAt: daysAgo(days) } });
+      return created;
+    };
+
+    const old = await question("Win old question", 40);
+    const recent = await question("Win recent question", 1);
+    assert.deepEqual(await railIds(viewer, "unanswered"), [recent.id, old.id]);
+
+    for (let i = 0; i < 9; i++) await question(`Win busy question ${i}`, i + 2);
+    const ids = await railIds(viewer, "unanswered");
+    assert.equal(ids.length, 10, ids.join(", "));
+    assert.ok(!ids.includes(old.id), "the 40-day-old question drops off once 14 days hold 10");
+  });
+
+  it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:97d75ab4:ac_3] error case: closed, not-seeking, own, volunteered and invited review calls stay off the rail, however old or recent", async () => {
+    const field = await windowField("excluded");
+    const submitter = await member("rc17-submitter", {}, { careerStage: "student" });
+    const viewer = await member("rc17-viewer", {}, { careerStage: "expert", expertiseAreas: [field.name] });
+    const call = (submitterId: string, extra: Record<string, unknown> = {}, days = 0) =>
+      reviewCall(submitterId, { categories: { create: { categoryId: field.categoryId } }, lastActivityAt: daysAgo(days), ...extra });
+    // A quiet rail, so old ones would be backfilled if they qualified.
+    const closed = await call(submitter.id, { status: "closed" }, 60);
+    const notSeeking = await call(submitter.id, { seekingReviewers: false });
+    const own = await call(viewer.id, {}, 60);
+    const volunteered = await call(submitter.id, {}, 60);
+    await db.reviewVolunteerOffer.create({ data: { reviewItemId: volunteered.id, userId: viewer.id } });
+    const invited = await call(submitter.id, { invitees: { create: { userId: viewer.id } } });
+    const open = await call(submitter.id, {}, 60);
+
+    const ids = await railIds(viewer, "help");
+    assert.ok(ids.includes(open.id), ids.join(", "));
+    for (const excluded of [closed, notSeeking, own, volunteered, invited]) assert.ok(!ids.includes(excluded.id), `${excluded.id} should be excluded`);
+  });
+
   it("[INV:no-prompts-about-own-content] [AC:1c958414:ac_7] a matching member gets the help card for a new Need help thread; its author and unrelated members never do", async () => {
     const author = await member("help-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("help-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });

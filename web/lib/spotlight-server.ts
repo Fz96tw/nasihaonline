@@ -15,6 +15,7 @@ import {
   LAUNCH_CARD_KEY,
   RAIL_MAX_ITEMS,
   LAUNCH_WINDOW_DAYS,
+  withinDiscoveryWindow,
   SEEN_ITEM_TTL_DAYS,
   seenItemKey,
   spotlightNewCounts,
@@ -96,14 +97,16 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
 
 /**
  * Members looking for help in your field: help requests and open review
- * calls from the last 14 days whose categories (or the skills they ask for,
+ * calls from the last 14 days, topped up with older still-open ones when
+ * that's fewer than 10 (withinDiscoveryWindow, 1.17), whose categories (or the skills they ask for,
  * which are matched first) match the member's interests, expertise or skills. Never the member's own, never one they already replied
  * to, offered on or were invited to.
  */
 async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
   if (terms.size === 0) return null;
   const userId = user.id;
-  const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
+  // No date filter in the queries: withinDiscoveryWindow keeps the last 14 days,
+  // reaching back further only to fill a quiet rail (1.17).
   const [reviewCalls, threads, member] = await Promise.all([
     db.reviewItem.findMany({
       where: {
@@ -111,12 +114,11 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         status: ReviewItemStatus.open,
         submitterId: { not: userId },
         submitter: { suspended: false },
-        lastActivityAt: { gte: since },
         volunteerOffers: { none: { userId } },
         invitees: { none: { userId } },
       },
       orderBy: { lastActivityAt: "desc" },
-      take: 30,
+      take: 100,
       select: {
         id: true,
         title: true,
@@ -137,11 +139,10 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         visibility: ForumThreadVisibility.community,
         authorId: { not: userId },
         author: { suspended: false },
-        createdAt: { gte: since },
         posts: { none: { authorId: userId } },
       },
       orderBy: { createdAt: "desc" },
-      take: 30,
+      take: 100,
       select: {
         id: true,
         title: true,
@@ -193,9 +194,10 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
       at: thread.createdAt.getTime(),
     });
   }
-  if (items.length === 0) return null;
   items.sort((a, b) => b.at - a.at);
-  const shown: SpotlightItem[] = items
+  const windowed = withinDiscoveryWindow(items, Date.now());
+  if (windowed.length === 0) return null;
+  const shown: SpotlightItem[] = windowed
     .slice(0, limit)
     .map(({ id, title, subtitle, href, actionLabel, author }) => ({ id, title, subtitle, href, actionLabel, author }));
   return {
@@ -204,9 +206,9 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
     kind: "help",
     eyebrow: "Can you help?",
     title:
-      items.length === 1
+      windowed.length === 1
         ? "Someone in your field could use a hand. Do you know the answer?"
-        : `${items.length} members in your field could use a hand. Can you help one of them?`,
+        : `${windowed.length} members in your field could use a hand. Can you help one of them?`,
     items: shown,
     seeAll: { label: "See all help requests", href: "/whats-new?type=help" },
   };
@@ -214,14 +216,13 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
 
 /**
  * Unanswered questions in your field: forum threads from the last 14 days
- * that nobody but their author has posted in, whose categories (or forum's
+ * (topped up with older ones when that's fewer than 10, 1.17) that nobody but their author has posted in, whose categories (or forum's
  * category) match the member. Never help requests (the help card has
  * those), never removed, invite-only or group-message threads, never one in a
  * community forum the member can't open, never the member's own.
  */
 async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
   if (terms.size === 0) return null;
-  const since = new Date(Date.now() - DISCOVERY_WINDOW_MS);
   const [threads, member] = await Promise.all([
     db.forumThread.findMany({
       where: {
@@ -236,10 +237,9 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         externalArticleId: null,
         authorId: { not: user.id },
         author: { suspended: false },
-        createdAt: { gte: since },
       },
       orderBy: { createdAt: "desc" },
-      take: 60,
+      take: 150,
       select: {
         id: true,
         title: true,
@@ -255,7 +255,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
   ]);
   const isPrivileged = user.role === Role.admin || user.role === Role.moderator;
 
-  const items: SpotlightItem[] = [];
+  const items: (SpotlightItem & { at: number })[] = [];
   for (const thread of threads) {
     if (thread.posts.some((post) => post.authorId !== thread.authorId)) continue;
     if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
@@ -269,18 +269,23 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
       href: `/forums/${thread.forum.slug}/${thread.id}`,
       actionLabel: "Reply",
       author: authorOf(thread.author),
+      at: thread.createdAt.getTime(),
     });
   }
-  if (items.length === 0) return null;
-  const shown = items.slice(0, limit);
+  // Already newest first (the query's order).
+  const windowed = withinDiscoveryWindow(items, Date.now());
+  if (windowed.length === 0) return null;
+  const shown: SpotlightItem[] = windowed
+    .slice(0, limit)
+    .map(({ id, title, subtitle, href, actionLabel, author }) => ({ id, title, subtitle, href, actionLabel, author }));
   return {
     key: `unanswered:${shown[0].id}`,
     kind: "unanswered",
     eyebrow: "No replies yet",
     title:
-      items.length === 1
+      windowed.length === 1
         ? "This question in your field hasn't had a reply yet."
-        : `${items.length} questions in your field haven't had a reply yet.`,
+        : `${windowed.length} questions in your field haven't had a reply yet.`,
     body: "Yours could be the first.",
     items: shown,
     seeAll: { label: "Browse forums", href: "/forums" },
