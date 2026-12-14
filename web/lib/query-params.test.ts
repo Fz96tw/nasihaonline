@@ -42,7 +42,7 @@ describe("pickDefaultForum", () => {
     assert.equal(pickDefaultForum(forums, "community-x")?.slug, "community-x");
   });
 
-  test("[AC:1c958414:ac_8] error case: the retired Need help forum isn't on offer, so ?forum=need-help falls back to General", () => {
+  test("[AC:1c958414:ac_8] [AC:a9a9ec42:ac_1] error case: the retired Need help forum isn't on offer, so ?forum=need-help falls back to General", () => {
     assert.equal(pickDefaultForum(forums, "need-help")?.slug, "general");
   });
 

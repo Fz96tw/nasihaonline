@@ -373,22 +373,22 @@ describe("Help requests (1.4; Need help forum retired 2026-12-13)", () => {
     assert.match(read("lib/feed.ts"), /export const HELP_FEED_FILTER_LABEL = "Help wanted";/);
   });
 
-  test("the Need help forum is retired: not seeded, its threads move to General still flagged, and the forum is switched off", () => {
+  test("[AC:a9a9ec42:ac_2] [AC:a9a9ec42:ac_3] the Need help forum is retired: not seeded, its threads move to General still flagged, and the forum is switched off", () => {
     assert.doesNotMatch(read("prisma/seed.ts"), /name: "Need help"/);
     const migration = read("prisma/migrations/20261213140000_retire_need_help_forum/migration.sql");
     assert.match(migration, /SET "forumId" = g\."id", "isHelpRequest" = true/);
     assert.match(migration, /nh\."slug" = 'need-help'\s+AND g\."slug" = 'general'/);
-    assert.match(migration, /SET "active" = false\s+WHERE "slug" = 'need-help'/);
+    assert.match(migration, /SET "active" = false\s+WHERE "slug" = 'need-help'\s+AND EXISTS \(SELECT 1 FROM "forums" WHERE "slug" = 'general'\)/);
   });
 
-  test("Need help? → Ask the community opens the post form with \"I'm asking for help\" ticked, landing in General", () => {
+  test("[AC:a9a9ec42:ac_1] Need help? → Ask the community opens the post form with \"I'm asking for help\" ticked, landing in General", () => {
     assert.match(read("lib/help-choices.ts"), /label: "Ask the community", [^}]*href: "\/post\/new\?help=1"/);
     const page = read("app/(member)/post/new/page.tsx");
     assert.match(page, /initialHelpRequest=\{searchParams\.help === "1" \|\| searchParams\.forum === "need-help"\}/);
     assert.match(read("components/forums/new-thread-form.tsx"), /isHelpRequest: initialHelpRequest/);
   });
 
-  test("old /forums/need-help links redirect: the forum page to Help wanted, a thread to its new address", () => {
+  test("[AC:a9a9ec42:ac_4] old /forums/need-help links redirect: the forum page to Help wanted, a thread to its new address", () => {
     assert.match(read("app/(member)/forums/[category]/page.tsx"), /if \(params\.category === RETIRED_NEED_HELP_FORUM_SLUG\) redirect\("\/whats-new\?type=help"\)/);
     assert.match(read("app/(member)/forums/[category]/[threadId]/page.tsx"), /const movedTo = thread \? null : await getRetiredHelpThread\(params\.category, params\.threadId\);\s+if \(movedTo\) redirect\(`\/forums\/\$\{movedTo\.forumSlug\}\/\$\{movedTo\.id\}`\);\s+if \(!thread\) notFound\(\);/);
   });

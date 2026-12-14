@@ -519,7 +519,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
 
   // --- Help requests (1.4; the Need help forum was retired 2026-12-13) ----------
 
-  it("old /forums/need-help links find a public help request's new address, and nothing else", async () => {
+  it("[AC:a9a9ec42:ac_4] [AC:a9a9ec42:ac_5] old /forums/need-help links find a public help request's new address, and nothing else", async () => {
     const author = await member("retired-author");
     const invitee = await member("retired-invitee");
     const help = await helpThread(author.id, `Moved request ${suffix}`);
