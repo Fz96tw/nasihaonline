@@ -21,6 +21,7 @@ const FIXTURES = ["web/lib/test-support/verify-fixtures/sample.test.ts", "web/li
 const INVARIANTS = [
   "accounts-only-via-approval",
   "analytics-no-personal-data",
+  "any-sideways-scrolling-row-inside",
   "api-zod-validation",
   "applications-never-deleted",
   "board-sender-anonymous",
@@ -56,6 +57,7 @@ const INVARIANTS = [
   "secrets-server-only",
   "sent-surveys-immutable",
   "server-side-auth",
+  "spotlight-manual-never-paced",
   "uploaded-documents-download-only",
   "user-content-images-same-origin",
   "web-no-existence-leak",

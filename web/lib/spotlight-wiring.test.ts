@@ -763,3 +763,28 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(row, /if \(!visible \|\| !context \|\| !summary\) return null;/);
   });
 });
+
+describe("sideways rows inside the What's New panes", () => {
+  // Rendered only inside the Spotlight deck's dialog (a portal, outside the panes), so no pane swipe can start there.
+  const OUTSIDE_PANES = new Set(["components/spotlight/spotlight-conversation.tsx"]);
+
+  test("[INV:any-sideways-scrolling-row-inside] every sideways-scrolling row in feed and Spotlight components carries data-no-swipe", () => {
+    const files = [...sourceFiles("components/feed"), ...sourceFiles("components/spotlight")].filter(
+      (path) => !OUTSIDE_PANES.has(path.split("\\").join("/")),
+    );
+    let rows = 0;
+    for (const path of files) {
+      const source = read(path);
+      for (const match of source.matchAll(/overflow-x-(?:auto|scroll)/g)) {
+        rows += 1;
+        // The JSX opening tag the class belongs to: from its "<" up to the class.
+        const tag = source.slice(source.lastIndexOf("<", match.index), match.index);
+        assert.match(tag, /data-no-swipe/, `${path}: a sideways-scrolling row without data-no-swipe`);
+      }
+    }
+    assert.ok(rows >= 4, "found the known rows (photo gallery, articles, this week, rails)");
+    // The All feed's summary row wraps its chips instead of scrolling sideways.
+    assert.doesNotMatch(read("components/spotlight/spotlight-summary-row.tsx"), /overflow-x-/);
+    assert.match(read("components/shared/pane-slider.tsx"), /closest\("\[data-no-swipe\]"\)\) return;/);
+  });
+});
