@@ -11,12 +11,19 @@ import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/
 import { trackSpotlight } from "@/lib/analytics";
 import {
   RAIL_ANCHORS,
+  RAIL_PARAM,
+  activeRailFilter,
   cardKeyType,
   helloLabel,
-  railFromHash,
+  railFilterPills,
+  railFromLocation,
   railItemRefs,
+  visibleRails,
+  type RailFilterPill,
   type SpotlightCard,
+  type SpotlightCardKind,
   type SpotlightItem,
+  type SpotlightNewCounts,
   type SpotlightPerson,
   type SpotlightRailsData,
 } from "@/lib/spotlight";
@@ -206,17 +213,90 @@ function Rail({
 }
 
 /**
- * The Spotlight pane. `active` is whether it's the pane showing; it loads on
- * first activation. `railRequest` changes each time the All feed's summary
- * row opens the pane (1.16), which then scrolls to the rail the URL hash
- * names, even if the pane was already loaded.
+ * The filter pills above the list (1.19): All, then one per kind on screen,
+ * the same look as the Following pane's member pills. The row wraps instead
+ * of scrolling sideways, so a swipe across it still switches What's New panes.
  */
-export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; railRequest?: number }) {
+function RailFilters({
+  pills,
+  selected,
+  onSelect,
+}: {
+  pills: RailFilterPill[];
+  selected: SpotlightCardKind | null;
+  onSelect: (kind: SpotlightCardKind | null) => void;
+}) {
+  return (
+    <div data-spotlight-filters role="group" aria-label="Filter Spotlight" className="flex flex-wrap gap-2">
+      {pills.map((pill) => {
+        const isSelected = pill.kind === selected;
+        return (
+          <button
+            key={pill.kind ?? "all"}
+            type="button"
+            data-spotlight-filter={pill.kind ?? "all"}
+            aria-pressed={isSelected}
+            onClick={() => onSelect(pill.kind)}
+            className={cn(
+              "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isSelected
+                ? "border-primary bg-primary text-primary-foreground"
+                : "border-input text-muted-foreground [@media(hover:hover)]:hover:bg-accent/50 [@media(hover:hover)]:hover:text-foreground",
+            )}
+          >
+            {pill.label}
+            {pill.hasNew && (
+              <>
+                <span data-spotlight-filter-dot aria-hidden="true" className="h-2 w-2 flex-shrink-0 rounded-full bg-orange-500" />
+                <span className="sr-only">, new items</span>
+              </>
+            )}
+          </button>
+        );
+      })}
+    </div>
+  );
+}
+
+/** Keeps ?rail= in the address bar in step with the chosen pill (All has none); drops an older #help-style hash. */
+function syncRailParam(kind: SpotlightCardKind | null) {
+  try {
+    const url = new URL(window.location.href);
+    if (kind) url.searchParams.set(RAIL_PARAM, RAIL_ANCHORS[kind]);
+    else url.searchParams.delete(RAIL_PARAM);
+    url.hash = "";
+    window.history.replaceState(window.history.state, "", url);
+  } catch {
+    // Only a convenience: the filter still applies.
+  }
+}
+
+/**
+ * The Spotlight pane. `active` is whether it's the pane showing; it loads on
+ * first activation. The filter comes from the URL (?rail=, or an older
+ * #help-style hash) each time the pane is shown, and again each time
+ * `railRequest` changes, i.e. each time the All feed's summary row opens the
+ * pane at a kind (1.16, 1.19), even if the pane was already loaded.
+ * `newCounts` is the summary's per-kind new counts from before the pane was
+ * opened, which put a dot on those kinds' pills.
+ */
+export function SpotlightPane({
+  active,
+  railRequest = 0,
+  newCounts,
+}: {
+  active: boolean;
+  railRequest?: number;
+  newCounts?: SpotlightNewCounts | null;
+}) {
   const [status, setStatus] = useState<Status>("idle");
   const [data, setData] = useState<SpotlightRailsData | null>(null);
   const [intros, setIntros] = useState<Record<string, IntroState>>({});
-  const recorded = useRef(false);
-  const scrolledToHash = useRef(false);
+  // Rail kinds already counted as seen this page view.
+  const recorded = useRef<Set<string>>(new Set());
+  const [requestedRail, setRequestedRail] = useState<SpotlightCardKind | null>(null);
+  // Kinds whose pill the member has chosen: their dot is gone.
+  const [clearedDots, setClearedDots] = useState<ReadonlySet<string>>(() => new Set());
 
   const load = useCallback(() => {
     setStatus("loading");
@@ -239,37 +319,38 @@ export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; ra
   const rails = data?.rails ?? [];
   const careerStage = data?.careerStage ?? null;
 
-  // Once the rails are on screen: each card counts as seen, tracked by card type only, once per page view; and every item
-  // on them stops being "new", so the pill's dot clears on every device (1.15).
+
+  // /whats-new?view=spotlight&rail=people (or #people): read the filter whenever the pane is shown or the summary row asks again.
   useEffect(() => {
-    if (!active || status !== "ready" || recorded.current) return;
-    recorded.current = true;
-    const onScreen = railItemRefs(data?.rails ?? []);
+    if (!active) return;
+    setRequestedRail(railFromLocation(window.location.search, window.location.hash));
+  }, [active, railRequest]);
+
+  // An unknown kind, or one with nothing on screen, falls back to All.
+  const railFilter = activeRailFilter(requestedRail, rails);
+  const pills = railFilterPills(rails, newCounts, clearedDots);
+
+  // Once a rail is on screen (all of them under All, one under a filter): its card counts as seen, tracked by card type
+  // only, once per page view; and every item on it stops being "new", so the pill's dot clears on every device (1.15).
+  // A rail hidden by a filter stays new until its pill (or All) is chosen.
+  useEffect(() => {
+    if (!active || status !== "ready") return;
+    const shown = visibleRails(data?.rails ?? [], railFilter).filter((card) => !recorded.current.has(card.kind));
+    if (shown.length === 0) return;
+    for (const card of shown) recorded.current.add(card.kind);
+    const onScreen = railItemRefs(shown);
     if (onScreen.length > 0) postSpotlightVisit(onScreen);
-    for (const card of data?.rails ?? []) {
+    for (const card of shown) {
       postCardAction(card.key, "seen");
       trackSpotlight("card-viewed", { cardType: cardKeyType(card.key), careerStage, source: "tab" });
     }
-  }, [active, status, data, careerStage]);
+  }, [active, status, data, railFilter, careerStage]);
 
-  // A new request from the summary row: honour the hash it set, once more.
-  useEffect(() => {
-    if (railRequest > 0) scrolledToHash.current = false;
-  }, [railRequest]);
-
-  // /whats-new?view=spotlight#people: scroll to that rail once it exists.
-  useEffect(() => {
-    if (!active || status !== "ready" || scrolledToHash.current) return;
-    const kind = railFromHash(window.location.hash);
-    if (!kind) return;
-    // The pane slider sizes its container to the active pane with a ResizeObserver,
-    // so the page isn't tall enough to reach a lower rail until after that runs.
-    const timer = setTimeout(() => {
-      scrolledToHash.current = true;
-      document.getElementById(RAIL_ANCHORS[kind])?.scrollIntoView({ block: "start" });
-    }, 350);
-    return () => clearTimeout(timer);
-  }, [active, status, railRequest]);
+  function chooseRail(kind: SpotlightCardKind | null) {
+    setRequestedRail(kind);
+    syncRailParam(kind);
+    if (kind) setClearedDots((prev) => new Set(prev).add(kind));
+  }
 
   function onEngage(card: SpotlightCard) {
     postCardAction(card.key, "acted");
@@ -344,11 +425,14 @@ export function SpotlightPane({ active, railRequest = 0 }: { active: boolean; ra
   }
 
   return (
-    // One bordered list like the What's New feed; each kind's section is split from the next by the feed's thick divider.
-    <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border">
-      {rails.map((card) => (
-        <Rail key={card.key} card={card} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
-      ))}
+    <div className="flex flex-col gap-3">
+      {pills.length > 0 && <RailFilters pills={pills} selected={railFilter} onSelect={chooseRail} />}
+      {/* One bordered list like the What's New feed; each kind's section is split from the next by the feed's thick divider. */}
+      <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border">
+        {visibleRails(rails, railFilter).map((card) => (
+          <Rail key={card.key} card={card} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
+        ))}
+      </div>
     </div>
   );
 }

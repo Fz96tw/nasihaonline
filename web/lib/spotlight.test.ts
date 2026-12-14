@@ -22,6 +22,11 @@ import {
   RAIL_ANCHORS,
   helloLabel,
   railFromHash,
+  railFromLocation,
+  activeRailFilter,
+  visibleRails,
+  railFilterPills,
+  spotlightHref,
   spotlightRails,
   whatsNewInitialPane,
   whatsNewPaneIds,
@@ -378,9 +383,9 @@ describe("Spotlight summary row (1.16)", () => {
     // New members first, then people, capped at three.
     assert.deepEqual(avatars.map((face) => face.name), ["Member n1", "Member p1", "Member p2"]);
     assert.deepEqual(summaryChips(counts(2, 1, 0, 3)), [
-      { kind: "help", label: "2 need help", href: "/whats-new?view=spotlight#help" },
-      { kind: "unanswered", label: "1 unanswered", href: "/whats-new?view=spotlight#unanswered" },
-      { kind: "new-members", label: "3 new", href: "/whats-new?view=spotlight#new-members" },
+      { kind: "help", label: "2 need help", href: "/whats-new?view=spotlight&rail=help" },
+      { kind: "unanswered", label: "1 unanswered", href: "/whats-new?view=spotlight&rail=unanswered" },
+      { kind: "new-members", label: "3 new", href: "/whats-new?view=spotlight&rail=new-members" },
     ]);
     assert.equal(summaryChips(counts(0, 0, 4, 0))[0].label, "4 share your interests");
   });
@@ -485,5 +490,101 @@ describe("your field first (1.18)", () => {
     assert.equal(helpRailTitle(1, 1), "Someone in your field could use a hand. Do you know the answer?");
     assert.equal(unansweredRailTitle(4, 1), "4 questions haven't had a reply yet, 1 in your field.");
     assert.equal(unansweredRailTitle(2, 2), "2 questions in your field haven't had a reply yet.");
+  });
+});
+
+describe("Spotlight filter pills (1.19)", () => {
+  const headed = (kind: SpotlightCardKind, eyebrow: string): SpotlightCard => ({ ...card(kind, `${kind}:k`), eyebrow });
+  const allFour = [
+    headed("help", "Can you help?"),
+    headed("unanswered", "No replies yet"),
+    headed("people", "Shared interests"),
+    headed("new-members", "New here"),
+  ];
+  const newCounts = (help: number, unanswered: number, people: number, newMembers: number): SpotlightNewCounts => ({
+    help,
+    unanswered,
+    people,
+    "new-members": newMembers,
+    total: help + unanswered + people + newMembers,
+  });
+
+  test("[AC:db89a296:ac_1] All, then one pill per rail on screen, in rail order, labelled with its heading", () => {
+    assert.deepEqual(
+      railFilterPills(allFour, null).map((pill) => [pill.kind, pill.label]),
+      [
+        [null, "All"],
+        ["help", "Can you help?"],
+        ["unanswered", "No replies yet"],
+        ["people", "Shared interests"],
+        ["new-members", "New here"],
+      ],
+    );
+    // Only kinds with a rail get a pill.
+    assert.deepEqual(
+      railFilterPills([allFour[0], allFour[3]], null).map((pill) => pill.kind),
+      [null, "help", "new-members"],
+    );
+  });
+
+  test("[AC:db89a296:ac_2] a kind's pill shows only that rail; All shows every rail", () => {
+    assert.deepEqual(visibleRails(allFour, "people").map((rail) => rail.kind), ["people"]);
+    assert.deepEqual(visibleRails(allFour, null).map((rail) => rail.kind), ["help", "unanswered", "people", "new-members"]);
+    assert.equal(activeRailFilter("unanswered", allFour), "unanswered");
+  });
+
+  test("[AC:db89a296:ac_2] [AC:db89a296:ac_3] ?rail= and older #help-style links name a kind; summary chips link to the filtered pane", () => {
+    assert.equal(railFromLocation("?view=spotlight&rail=help", ""), "help");
+    assert.equal(railFromLocation("?view=spotlight&rail=new-members", ""), "new-members");
+    assert.equal(railFromLocation("?view=spotlight", "#people"), "people");
+    assert.equal(railFromLocation("?view=spotlight", "#unanswered"), "unanswered");
+    // ?rail= wins over a hash.
+    assert.equal(railFromLocation("?rail=people", "#help"), "people");
+    assert.equal(railFromLocation("?view=spotlight", ""), null);
+    assert.equal(spotlightHref("help"), "/whats-new?view=spotlight&rail=help");
+    assert.equal(spotlightHref(null), "/whats-new?view=spotlight");
+    assert.deepEqual(summaryChips(newCounts(0, 2, 0, 1)).map((chip) => chip.href), [
+      "/whats-new?view=spotlight&rail=unanswered",
+      "/whats-new?view=spotlight&rail=new-members",
+    ]);
+  });
+
+  test("[AC:db89a296:ac_4] a pill has a dot when its kind had new items, until the member chooses it", () => {
+    const dots = (cleared?: Set<string>) =>
+      railFilterPills(allFour, newCounts(2, 0, 1, 0), cleared).map((pill) => [pill.kind, pill.hasNew]);
+    assert.deepEqual(dots(), [
+      [null, false],
+      ["help", true],
+      ["unanswered", false],
+      ["people", true],
+      ["new-members", false],
+    ]);
+    assert.deepEqual(dots(new Set(["help"])), [
+      [null, false],
+      ["help", false],
+      ["unanswered", false],
+      ["people", true],
+      ["new-members", false],
+    ]);
+    // No summary (it failed or hasn't loaded): pills, no dots.
+    assert.ok(railFilterPills(allFour, null).every((pill) => !pill.hasNew));
+  });
+
+  test("[AC:db89a296:ac_5] fewer than two rails: no pill row, and nothing to filter", () => {
+    assert.deepEqual(railFilterPills([], null), []);
+    assert.deepEqual(railFilterPills([allFour[2]], newCounts(0, 0, 3, 0)), []);
+    assert.equal(activeRailFilter("people", [allFour[2]]), null);
+  });
+
+  test("[AC:db89a296:ac_6] an unknown kind, a non-rail kind or a kind with no rail falls back to All", () => {
+    assert.equal(railFromLocation("?rail=bogus", ""), null);
+    assert.equal(railFromLocation("?rail=onboarding", ""), null);
+    assert.equal(railFromLocation("?rail=", "#help"), null, "an empty ?rail= means All, not the hash");
+    assert.equal(railFromLocation("", "#launch"), null);
+    // help is asked for but has no rail on screen.
+    const noHelp = allFour.slice(1);
+    assert.equal(activeRailFilter("help", noHelp), null);
+    assert.deepEqual(visibleRails(noHelp, activeRailFilter("help", noHelp)).length, 3);
+    assert.equal(activeRailFilter(null, allFour), null);
   });
 });

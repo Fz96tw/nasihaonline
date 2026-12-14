@@ -11,6 +11,7 @@ import {
 } from "@/components/spotlight/spotlight-summary-context";
 import {
   RAIL_ANCHORS,
+  RAIL_PARAM,
   showSpotlightDot,
   whatsNewPaneIds,
   type SpotlightRailKind,
@@ -81,15 +82,19 @@ function useSpotlightSummaryData(spotlightOpen: boolean): { summary: SpotlightSu
 
 /**
  * Keeps ?view= in the address bar in step with the pane (All has none), so a
- * reload or Back from a card's link lands on the same pane. The hash only
- * means something on the Spotlight pane, so switching away drops it.
+ * reload or Back from a card's link lands on the same pane. ?rail= (and an
+ * older #help-style hash) only means something on the Spotlight pane, so
+ * switching away drops it.
  */
 function syncViewParam(id: WhatsNewPaneId) {
   try {
     const url = new URL(window.location.href);
     if (id === "all") url.searchParams.delete("view");
     else url.searchParams.set("view", id);
-    if (id !== "spotlight") url.hash = "";
+    if (id !== "spotlight") {
+      url.hash = "";
+      url.searchParams.delete(RAIL_PARAM);
+    }
     window.history.replaceState(window.history.state, "", url);
   } catch {
     // Only a convenience: the pane still switches.
@@ -126,7 +131,7 @@ export function WhatsNewPanes({
   const { summary, opened: spotlightOpened } = useSpotlightSummaryData(active === "spotlight");
   const spotlightHasNew = !spotlightOpened && showSpotlightDot(summary?.counts);
   const [summaryDismissed, setSummaryDismissed] = useState(false);
-  // Bumped each time the summary row opens the pane, so it scrolls to the asked-for rail even if already loaded.
+  // Bumped each time the summary row opens the pane, so it applies the asked-for filter even if already loaded.
   const [railRequest, setRailRequest] = useState(0);
 
   const switchTo = useCallback((id: WhatsNewPaneId) => {
@@ -134,12 +139,14 @@ export function WhatsNewPanes({
     syncViewParam(id);
   }, []);
 
-  /** The summary row's chips (at a rail, via the same #help… hash a link would use) and Open Spotlight (at the top). */
+  /** The summary row's chips (filtered to their kind, via the same ?rail= a link would use, 1.19) and Open Spotlight (unfiltered). */
   const openSpotlight = useCallback(
     (kind?: SpotlightRailKind) => {
       try {
         const url = new URL(window.location.href);
-        url.hash = kind ? RAIL_ANCHORS[kind] : "";
+        url.hash = "";
+        if (kind) url.searchParams.set(RAIL_PARAM, RAIL_ANCHORS[kind]);
+        else url.searchParams.delete(RAIL_PARAM);
         window.history.replaceState(window.history.state, "", url);
       } catch {
         // The pane still opens, just without the rail.
@@ -168,7 +175,7 @@ export function WhatsNewPanes({
   const content: Record<WhatsNewPaneId, ReactNode> = {
     all: allPane,
     following: <FollowingFeed active={active === "following"} currentUserId={currentUserId} />,
-    spotlight: <SpotlightPane active={active === "spotlight"} railRequest={railRequest} />,
+    spotlight: <SpotlightPane active={active === "spotlight"} railRequest={railRequest} newCounts={summary?.counts} />,
   };
   const panes: Pane[] = whatsNewPaneIds(showFollowing).map((id) => ({
     id,

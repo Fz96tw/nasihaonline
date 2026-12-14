@@ -329,6 +329,71 @@ export function railFromHash(hash: string | null | undefined): SpotlightCardKind
   return kind ?? null;
 }
 
+// --- Filter pills (1.19) ------------------------------------------------------
+
+/** The query parameter that keeps the Spotlight filter in the address bar: ?view=spotlight&rail=help. */
+export const RAIL_PARAM = "rail";
+
+/** The Spotlight link that opens the pane filtered to one kind, or unfiltered. */
+export function spotlightHref(kind?: SpotlightCardKind | null): string {
+  return kind ? `/whats-new?view=spotlight&${RAIL_PARAM}=${RAIL_ANCHORS[kind]}` : "/whats-new?view=spotlight";
+}
+
+/**
+ * The kind a Spotlight URL asks to filter to: ?rail= first, then an older
+ * #help-style hash. Null for neither, or for a name that isn't a rail kind.
+ */
+export function railFromLocation(search: string | null | undefined, hash: string | null | undefined): SpotlightCardKind | null {
+  let param: string | null = null;
+  try {
+    param = new URLSearchParams(search ?? "").get(RAIL_PARAM);
+  } catch {
+    param = null;
+  }
+  if (param !== null) return railFromHash(param);
+  return railFromHash(hash);
+}
+
+/**
+ * The filter actually applied: the requested kind if it has a rail on screen,
+ * otherwise null (All), so an unknown or empty kind never shows an empty list.
+ * With fewer than two rails there are no pills, so there's nothing to filter.
+ */
+export function activeRailFilter(requested: SpotlightCardKind | null, rails: SpotlightCard[]): SpotlightCardKind | null {
+  if (!requested || rails.length < 2) return null;
+  return rails.some((card) => card.kind === requested) ? requested : null;
+}
+
+/** The rails a filter shows: just that kind's, or all of them for All. */
+export function visibleRails(rails: SpotlightCard[], filter: SpotlightCardKind | null): SpotlightCard[] {
+  return filter ? rails.filter((card) => card.kind === filter) : rails;
+}
+
+export type RailFilterPill = { kind: SpotlightCardKind | null; label: string; hasNew: boolean };
+
+/**
+ * The pill row above the Spotlight list: All, then one pill per rail on
+ * screen, in rail order, labelled with the rail's heading. A kind's pill has
+ * a dot when that kind had new items when the pane opened (`newCounts`) and
+ * the member hasn't chosen it since (`cleared`). No row (empty) with fewer
+ * than two rails: a single kind needs no filter.
+ */
+export function railFilterPills(
+  rails: SpotlightCard[],
+  newCounts: SpotlightNewCounts | null | undefined,
+  cleared: ReadonlySet<string> = new Set(),
+): RailFilterPill[] {
+  if (rails.length < 2) return [];
+  return [
+    { kind: null, label: "All", hasNew: false },
+    ...rails.map((card) => ({
+      kind: card.kind,
+      label: card.eyebrow,
+      hasNew: !cleared.has(card.kind) && (newCounts?.[card.kind as SpotlightRailKind] ?? 0) > 0,
+    })),
+  ];
+}
+
 /** What's New's panes: All, Following (only for members who follow someone), Spotlight. */
 export type WhatsNewPaneId = "all" | "following" | "spotlight";
 
@@ -511,11 +576,11 @@ const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
   "new-members": (count) => `${count} new`,
 };
 
-/** One chip per kind with new items, in rail order; each opens the Spotlight pane at its rail. */
+/** One chip per kind with new items, in rail order; each opens the Spotlight pane filtered to its kind (1.19). */
 export function summaryChips(counts: SpotlightNewCounts): { kind: SpotlightRailKind; label: string; href: string }[] {
   return (RAIL_KINDS as SpotlightRailKind[])
     .filter((kind) => counts[kind] > 0)
-    .map((kind) => ({ kind, label: CHIP_LABELS[kind](counts[kind]), href: `/whats-new?view=spotlight#${RAIL_ANCHORS[kind]}` }));
+    .map((kind) => ({ kind, label: CHIP_LABELS[kind](counts[kind]), href: spotlightHref(kind) }));
 }
 
 /**

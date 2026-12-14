@@ -318,12 +318,12 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(read("components/shared/pane-slider.tsx"), /if \(\(event\.target as Element\)\.closest\("\[data-no-swipe\]"\)\) return;/);
   });
 
-  test("[AC:7689bd37:ac_6] ?view= picks the first pane and stays in the address bar; the hash scrolls to its rail once loaded", () => {
+  test("[AC:7689bd37:ac_6] ?view= picks the first pane and stays in the address bar; ?rail= or the hash picks its rail once loaded", () => {
     assert.match(page, /initialPane=\{whatsNewInitialPane\(searchParams\.view, followsSomeone\)\}/);
     assert.match(panes, /useState<string>\(initialPane\)/);
     assert.match(panes, /url\.searchParams\.set\("view", id\)/);
-    assert.match(rails, /const kind = railFromHash\(window\.location\.hash\);/);
-    assert.match(rails, /document\.getElementById\(RAIL_ANCHORS\[kind\]\)\?\.scrollIntoView/);
+    // Since 1.19 a named rail is shown on its own (filtered) instead of scrolled to.
+    assert.match(rails, /setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);/);
     assert.match(rails, /<section id=\{anchor\}/);
   });
 
@@ -374,7 +374,9 @@ describe("New in Spotlight (1.15)", () => {
     assert.match(panes, /const spotlightHasNew = !spotlightOpened && /);
     // A count that lands after the pane opened can't bring the dot back.
     assert.match(panes, /if \(!cancelled && !opened\.current\) setSummary\(result\);/);
-    assert.match(rails, /const onScreen = railItemRefs\(data\?\.rails \?\? \[\]\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
+    // What's on screen: every rail under All, one under a filter (1.19), each recorded once per page view.
+    assert.match(rails, /const shown = visibleRails\(data\?\.rails \?\? \[\], railFilter\)\.filter\(\(card\) => !recorded\.current\.has\(card\.kind\)\);/);
+    assert.match(rails, /const onScreen = railItemRefs\(shown\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
     assert.match(actions, /post\("\/api\/me\/spotlight\/visit", \{ items \}\)/);
     // Stored server-side against the signed-in member only, after Zod.
     assert.match(visitRoute, /user = await requireUser\(\);/);
@@ -446,15 +448,14 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(row, /if \(!visible \|\| !context \|\| !summary\) return null;/);
   });
 
-  test("[AC:c2a563ab:ac_4] a chip opens the pane at its rail, Open Spotlight at the top", () => {
+  test("[AC:c2a563ab:ac_4] [AC:db89a296:ac_3] a chip opens the pane filtered to its kind, Open Spotlight unfiltered", () => {
     assert.match(row, /context\.openSpotlight\(chip\.kind\);/);
     assert.match(row, /context\.openSpotlight\(\);/);
-    assert.match(panes, /url\.hash = kind \? RAIL_ANCHORS\[kind\] : "";/);
+    assert.match(panes, /if \(kind\) url\.searchParams\.set\(RAIL_PARAM, RAIL_ANCHORS\[kind\]\);\s*else url\.searchParams\.delete\(RAIL_PARAM\);/);
     assert.match(panes, /switchTo\("spotlight"\);\s*setRailRequest\(\(count\) => count \+ 1\);\s*window\.scrollTo\(\{ top: 0 \}\);/);
-    assert.match(panes, /<SpotlightPane active=\{active === "spotlight"\} railRequest=\{railRequest\} \/>/);
-    // The pane honours a fresh request's hash even if it had already loaded.
-    assert.match(rails, /if \(railRequest > 0\) scrolledToHash\.current = false;/);
-    assert.match(rails, /\}, \[active, status, railRequest\]\);/);
+    assert.match(panes, /<SpotlightPane active=\{active === "spotlight"\} railRequest=\{railRequest\} newCounts=\{summary\?\.counts\} \/>/);
+    // The pane re-reads the URL for a fresh request even if it had already loaded.
+    assert.match(rails, /setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);\s*\}, \[active, railRequest\]\);/);
   });
 
   test("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] dismissing records the member's own opted_out state for these counts, which the summary reads back", () => {
@@ -586,5 +587,38 @@ describe("the Spotlight pop-up retired; onboarding inline (1.14)", () => {
   test("[INV:analytics-no-personal-data] the onboarding card is tracked by card type, career stage and source only", () => {
     for (const call of nudge.match(/trackSpotlight\([^)]*\)/g) ?? []) assert.doesNotMatch(call, /title|name|href|\.key\b|\bid\b/);
     assert.match(nudge, /trackSpotlight\("card-later", \{ cardType, careerStage, source: "feed" \}\);/);
+  });
+});
+
+describe("Spotlight filter pills (1.19)", () => {
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+  const panes = read("components/feed/whats-new-panes.tsx");
+
+  test("[AC:db89a296:ac_1] [INV:any-sideways-scrolling-row-inside] the pill row sits above the list and wraps; it never scrolls sideways", () => {
+    assert.match(rails, /\{pills\.length > 0 && <RailFilters pills=\{pills\} selected=\{railFilter\} onSelect=\{chooseRail\} \/>\}\s*\{\/\*[^*]*\*\/\}\s*<div data-spotlight-rails/);
+    assert.match(rails, /<div data-spotlight-filters role="group" aria-label="Filter Spotlight" className="flex flex-wrap gap-2">/);
+    assert.match(rails, /aria-pressed=\{isSelected\}/);
+    assert.doesNotMatch(rails, /overflow-x-/);
+  });
+
+  test("[AC:db89a296:ac_2] a pill shows only its kind and keeps ?rail= in the address bar; leaving the Spotlight pane drops it", () => {
+    assert.match(rails, /\{visibleRails\(rails, railFilter\)\.map\(\(card\) => \(/);
+    assert.match(rails, /function chooseRail\(kind: SpotlightCardKind \| null\) \{\s*setRequestedRail\(kind\);\s*syncRailParam\(kind\);/);
+    assert.match(rails, /if \(kind\) url\.searchParams\.set\(RAIL_PARAM, RAIL_ANCHORS\[kind\]\);\s*else url\.searchParams\.delete\(RAIL_PARAM\);\s*url\.hash = "";\s*window\.history\.replaceState/);
+    // Reload / Back: read back from the URL whenever the pane is shown.
+    assert.match(rails, /if \(!active\) return;\s*setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);/);
+    assert.match(panes, /if \(id !== "spotlight"\) \{\s*url\.hash = "";\s*url\.searchParams\.delete\(RAIL_PARAM\);/);
+  });
+
+  test("[AC:db89a296:ac_4] pill dots come from the summary's counts from before the pane opened, and go once a pill is chosen", () => {
+    assert.match(panes, /<SpotlightPane active=\{active === "spotlight"\} railRequest=\{railRequest\} newCounts=\{summary\?\.counts\} \/>/);
+    assert.match(rails, /const pills = railFilterPills\(rails, newCounts, clearedDots\);/);
+    assert.match(rails, /if \(kind\) setClearedDots\(\(prev\) => new Set\(prev\)\.add\(kind\)\);/);
+    // Named for screen readers too, never by colour alone.
+    assert.match(rails, /data-spotlight-filter-dot[\s\S]{0,200}<span className="sr-only">, new items<\/span>/);
+  });
+
+  test("[AC:db89a296:ac_6] the pane applies the requested kind only through activeRailFilter, which falls back to All", () => {
+    assert.match(rails, /const railFilter = activeRailFilter\(requestedRail, rails\);/);
   });
 });
