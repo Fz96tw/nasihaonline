@@ -624,8 +624,12 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
 
   // --- 1.17 open review calls of any age --------------------------------------
 
-  const railIds = async (user: Member, kind: Card["kind"]) =>
-    ((await sp.getSpotlightRails(await fresh(user))).rails.find((rail) => rail.kind === kind)?.items ?? []).map((item) => item.id);
+  const railItems = async (user: Member, kind: Card["kind"]) =>
+    (await sp.getSpotlightRails(await fresh(user))).rails.find((rail) => rail.kind === kind)?.items ?? [];
+  const railIds = async (user: Member, kind: Card["kind"]) => (await railItems(user, kind)).map((item) => item.id);
+  // The in-field group only (1.18): other tests' items fill the rest of the rail.
+  const fieldIds = async (user: Member, kind: Card["kind"]) =>
+    (await railItems(user, kind)).filter((item) => item.inField).map((item) => item.id);
 
   // Each window test gets a field of its own, so other tests' items never fill its rail.
   async function windowField(key: string) {
@@ -650,12 +654,12 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const oldHelp = await thread(otherForumId, submitter.id, `Win old help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
     await db.forumThread.update({ where: { id: oldHelp.id }, data: { createdAt: daysAgo(30), lastActivityAt: daysAgo(30) } });
     const oldCall = await call(120);
-    assert.deepEqual(await railIds(viewer, "help"), [recentHelp.id, oldHelp.id, oldCall.id], "newest first, older ones fill in");
+    assert.deepEqual(await fieldIds(viewer, "help"), [recentHelp.id, oldHelp.id, oldCall.id], "newest first, older ones fill in");
 
     // Busy: ten recent items inside 14 days, so nothing older shows (the rail would hold 12).
     const recentCalls = [];
     for (let i = 0; i < 9; i++) recentCalls.push(await call(i + 1));
-    const ids = await railIds(viewer, "help");
+    const ids = await fieldIds(viewer, "help");
     assert.equal(ids.length, 10, ids.join(", "));
     assert.ok(ids.includes(recentHelp.id) && recentCalls.every((c) => ids.includes(c.id)));
     assert.ok(!ids.includes(oldHelp.id) && !ids.includes(oldCall.id), "older ones drop off once 14 days hold 10");
@@ -673,10 +677,10 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
 
     const old = await question("Win old question", 40);
     const recent = await question("Win recent question", 1);
-    assert.deepEqual(await railIds(viewer, "unanswered"), [recent.id, old.id]);
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [recent.id, old.id]);
 
     for (let i = 0; i < 9; i++) await question(`Win busy question ${i}`, i + 2);
-    const ids = await railIds(viewer, "unanswered");
+    const ids = await fieldIds(viewer, "unanswered");
     assert.equal(ids.length, 10, ids.join(", "));
     assert.ok(!ids.includes(old.id), "the 40-day-old question drops off once 14 days hold 10");
   });
@@ -701,16 +705,111 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     for (const excluded of [closed, notSeeking, own, volunteered, invited]) assert.ok(!ids.includes(excluded.id), `${excluded.id} should be excluded`);
   });
 
-  it("[INV:no-prompts-about-own-content] [AC:1c958414:ac_7] a matching member gets the help card for a new Need help thread; its author and unrelated members never do", async () => {
+  // --- 1.18 your field first, then everything else ---------------------------
+
+  it("[AC:c582f42e:ac_1] help and unanswered rails: the member's field first, naming it, then everything else without a field", async () => {
+    const mine = await windowField("first-mine");
+    const other = await windowField("first-other");
+    const author = await member("first-author", {}, { careerStage: "student" });
+    const viewer = await member("first-viewer", {}, { careerStage: "expert", expertiseAreas: [mine.name] });
+    const tagged = (categoryId: string, days: number) =>
+      reviewCall(author.id, { categories: { create: { categoryId } }, lastActivityAt: daysAgo(days) });
+    const question = async (title: string, categoryId: string) => thread(otherForumId, author.id, `${title} ${suffix}`, { categoryIds: [categoryId] });
+
+    // Created last in the run, so other tests' items never push these two off the 12-card rail.
+    const otherOlder = await tagged(other.categoryId, 0);
+    const otherNew = await tagged(other.categoryId, 0);
+    const mineOld = await tagged(mine.categoryId, 30);
+    const mineHelp = await thread(otherForumId, author.id, `First help ${suffix}`, { isHelpRequest: true, categoryIds: [mine.categoryId] });
+    const otherQuestion = await question("First other question", other.categoryId);
+    const mineQuestion = await question("First my question", mine.categoryId);
+
+    const help = await railItems(viewer, "help");
+    const at = (id: string) => help.findIndex((item) => item.id === id);
+    assert.deepEqual(help.filter((item) => item.inField).map((item) => item.id), [mineHelp.id, mineOld.id], "in-field group, newest first");
+    assert.ok(help.slice(0, 2).every((item) => item.inField), "the field's items lead the rail");
+    assert.ok(at(otherNew.id) > at(mineOld.id) && at(otherOlder.id) > at(otherNew.id), "then the others, newest first");
+    assert.match(help[at(mineOld.id)].subtitle ?? "", new RegExp(`wants reviewers · ${mine.name}$`));
+    assert.equal(help[at(otherNew.id)].subtitle, `${author.name} wants reviewers`);
+
+    const unanswered = await railItems(viewer, "unanswered");
+    const q = (id: string) => unanswered.findIndex((item) => item.id === id);
+    assert.equal(q(mineQuestion.id), 0);
+    assert.ok(q(otherQuestion.id) > 0 && unanswered[q(otherQuestion.id)].inField === false);
+    assert.ok(unanswered[0].subtitle?.endsWith(` · ${mine.name}`));
+    assert.ok(!unanswered[q(otherQuestion.id)].subtitle?.includes(" · "));
+  });
+
+  it("[AC:c582f42e:ac_2] a member with no interests, expertise or skills still sees others' open review calls, help requests and questions", async () => {
+    const field = await windowField("blank");
+    const author = await member("blank-author", {}, { careerStage: "student" });
+    const viewer = await member("blank-viewer", {}, { careerStage: "student" });
+    const call = await reviewCall(author.id, { categories: { create: { categoryId: field.categoryId } } });
+    const help = await thread(otherForumId, author.id, `Blank help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
+    const question = await thread(otherForumId, author.id, `Blank question ${suffix}`, { categoryIds: [field.categoryId] });
+
+    const helpRail = await railItems(viewer, "help");
+    const ids = helpRail.map((item) => item.id);
+    assert.ok(ids.includes(help.id), ids.join(", "));
+    assert.ok(ids.includes(call.id), ids.join(", "));
+    assert.ok(helpRail.every((item) => !item.inField), "nothing is in a field they don't have");
+    assert.ok((await railIds(viewer, "unanswered")).includes(question.id));
+    const card = await cardOf(viewer, "help");
+    assert.ok(card?.title && !card.title.includes("in your field"), card?.title);
+  });
+
+  it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:c582f42e:ac_4] error case: own, closed, not-seeking, volunteered, invited, replied, removed, invite-only and gated items stay out of both groups", async () => {
+    const field = await windowField("hidden");
+    const author = await member("hidden-author", {}, { careerStage: "student" });
+    // One viewer in the field (in-field group), one with no field (others group); neither follows the gated community.
+    const notFollowing = { followsAllCommunities: false, communities: { create: { communityId: createdCommunityIds[0] } } };
+    const inField = await member("hidden-in", {}, { careerStage: "expert", expertiseAreas: [field.name], ...notFollowing });
+    const blank = await member("hidden-blank", {}, { careerStage: "student", ...notFollowing });
+    const call = (submitterId: string, extra: Record<string, unknown> = {}) =>
+      reviewCall(submitterId, { categories: { create: { categoryId: field.categoryId } }, ...extra });
+    const tagged = { categoryIds: [field.categoryId] };
+
+    for (const viewer of [inField, blank]) {
+      const hidden = [
+        await call(viewer.id),
+        await call(author.id, { status: "closed" }),
+        await call(author.id, { seekingReviewers: false }),
+        await call(author.id, { invitees: { create: { userId: viewer.id } } }),
+      ];
+      const volunteered = await call(author.id);
+      await db.reviewVolunteerOffer.create({ data: { reviewItemId: volunteered.id, userId: viewer.id } });
+      hidden.push(volunteered);
+      const ownHelp = await thread(otherForumId, viewer.id, `Hidden own help ${viewer.id}`, { isHelpRequest: true, ...tagged });
+      const replied = await thread(otherForumId, author.id, `Hidden replied ${viewer.id}`, { isHelpRequest: true, ...tagged });
+      await db.forumPost.create({ data: { threadId: replied.id, authorId: viewer.id, body: "Try this" } });
+      const removed = await thread(otherForumId, author.id, `Hidden removed ${viewer.id}`, tagged);
+      await db.forumThread.update({ where: { id: removed.id }, data: { removed: true } });
+      const inviteOnly = await thread(otherForumId, author.id, `Hidden invite-only ${viewer.id}`, { visibility: "invited", invitedUserIds: [viewer.id], ...tagged });
+      const gated = await thread(gatedForumId, author.id, `Hidden gated ${viewer.id}`, tagged);
+      const ownQuestion = await thread(otherForumId, viewer.id, `Hidden own question ${viewer.id}`, tagged);
+      const visible = await call(author.id);
+
+      const ids = [...(await railIds(viewer, "help")), ...(await railIds(viewer, "unanswered"))];
+      assert.ok(ids.includes(visible.id), "an open call from someone else does show");
+      for (const item of [...hidden, ownHelp, replied, removed, inviteOnly, gated, ownQuestion]) {
+        assert.ok(!ids.includes(item.id), `${item.id} must stay off the rails`);
+      }
+    }
+  });
+
+  it("[INV:no-prompts-about-own-content] [AC:1c958414:ac_7] a matching member gets a new Need help thread in their field; its author never does; others see it outside their field (1.18)", async () => {
     const author = await member("help-author", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const helper = await member("help-helper", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const unrelated = await member("help-unrelated", {}, { careerStage: "student", interestAreas: ["law"] });
     const help = await helpThread(author.id, `Best bait? ${suffix}`);
     const card = await cardOf(helper, "help");
     assert.ok(itemIds(card).includes(help.id));
-    assert.equal(card?.items.find((item) => item.id === help.id)?.href, `/forums/spot-general-${suffix}/${help.id}`);
-    assert.ok(!itemIds(await cardOf(author, "help")).includes(help.id));
-    assert.ok(!itemIds(await cardOf(unrelated, "help")).includes(help.id));
+    const shown = card?.items.find((item) => item.id === help.id);
+    assert.equal(shown?.href, `/forums/spot-general-${suffix}/${help.id}`);
+    assert.equal(shown?.inField, true);
+    assert.ok(!(await railIds(author, "help")).includes(help.id));
+    const forUnrelated = (await railItems(unrelated, "help")).find((item) => item.id === help.id);
+    assert.equal(forUnrelated?.inField, false, "an unrelated member sees it among the others, not as their field");
   });
 
   it("[INV:content-visibility-everywhere] [AC:1c958414:ac_10] error case: a removed Need help thread leaves Help wanted, the feed and everyone's help cards", async () => {

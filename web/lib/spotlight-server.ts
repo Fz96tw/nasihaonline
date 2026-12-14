@@ -15,7 +15,9 @@ import {
   LAUNCH_CARD_KEY,
   RAIL_MAX_ITEMS,
   LAUNCH_WINDOW_DAYS,
-  withinDiscoveryWindow,
+  fieldFirst,
+  helpRailTitle,
+  unansweredRailTitle,
   SEEN_ITEM_TTL_DAYS,
   seenItemKey,
   spotlightNewCounts,
@@ -95,15 +97,25 @@ function matchingFields(names: string[], terms: Set<string>): string[] {
   return names.filter((name) => terms.has(name.toLowerCase()));
 }
 
+/** A rail item without its sort time, which stays on the server. */
+function withoutAt({ id, title, subtitle, href, actionLabel, author, inField }: SpotlightItem & { at: number }): SpotlightItem {
+  return { id, title, subtitle, href, actionLabel, author, inField };
+}
+
+/** "Who is asking · Field" for an item in the member's field; just who is asking otherwise (1.18). */
+function withField(line: string, fields: string[]): string {
+  return fields.length > 0 ? `${line} · ${fields[0]}` : line;
+}
+
 /**
- * Members looking for help in your field: help requests and open review
- * calls from the last 14 days, topped up with older still-open ones when
- * that's fewer than 10 (withinDiscoveryWindow, 1.17), whose categories (or the skills they ask for,
- * which are matched first) match the member's interests, expertise or skills. Never the member's own, never one they already replied
- * to, offered on or were invited to.
+ * Members looking for help: help requests and open review calls. Those whose
+ * categories (or the skills they ask for, which are matched first) match the
+ * member's interests, expertise or skills come first, naming the field; then
+ * every other one (1.18). Each group keeps the last 14 days, topped up with
+ * older still-open ones to 10 (fieldFirst, 1.17). Never the member's own,
+ * never one they already replied to, offered on or were invited to.
  */
 async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
-  if (terms.size === 0) return null;
   const userId = user.id;
   // No date filter in the queries: withinDiscoveryWindow keeps the last 14 days,
   // reaching back further only to fill a quiet rail (1.17).
@@ -164,11 +176,11 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
       [...item.skills.map(({ skill }) => skill.name), ...item.categories.map(({ category }) => category.name)],
       terms,
     );
-    if (fields.length === 0) continue;
     items.push({
       id: item.id,
       title: item.title,
-      subtitle: `${displayName(item.submitter.name)} wants reviewers · ${fields[0]}`,
+      subtitle: withField(`${displayName(item.submitter.name)} wants reviewers`, fields),
+      inField: fields.length > 0,
       href: `/review-feedback/${item.id}`,
       actionLabel: "Volunteer to review",
       author: authorOf(item.submitter),
@@ -183,46 +195,40 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
       [...thread.skills.map(({ skill }) => skill.name), ...thread.categories.map(({ category }) => category.name)],
       terms,
     );
-    if (fields.length === 0) continue;
     items.push({
       id: thread.id,
       title: thread.title,
-      subtitle: `${displayName(thread.author.name)} is asking for help · ${fields[0]}`,
+      subtitle: withField(`${displayName(thread.author.name)} is asking for help`, fields),
+      inField: fields.length > 0,
       href: `/forums/${thread.forum.slug}/${thread.id}`,
       actionLabel: "Offer help",
       author: authorOf(thread.author),
       at: thread.createdAt.getTime(),
     });
   }
-  items.sort((a, b) => b.at - a.at);
-  const windowed = withinDiscoveryWindow(items, Date.now());
-  if (windowed.length === 0) return null;
-  const shown: SpotlightItem[] = windowed
-    .slice(0, limit)
-    .map(({ id, title, subtitle, href, actionLabel, author }) => ({ id, title, subtitle, href, actionLabel, author }));
+  const ordered = fieldFirst(items, Date.now());
+  if (ordered.length === 0) return null;
+  const shown: SpotlightItem[] = ordered.slice(0, limit).map(withoutAt);
   return {
-    // The newest item keys the card: a new request makes a new card.
+    // The first item keys the card: a new request makes a new card.
     key: `help:${shown[0].id}`,
     kind: "help",
     eyebrow: "Can you help?",
-    title:
-      windowed.length === 1
-        ? "Someone in your field could use a hand. Do you know the answer?"
-        : `${windowed.length} members in your field could use a hand. Can you help one of them?`,
+    title: helpRailTitle(ordered.length, ordered.filter((item) => item.inField).length),
     items: shown,
     seeAll: { label: "See all help requests", href: "/whats-new?type=help" },
   };
 }
 
 /**
- * Unanswered questions in your field: forum threads from the last 14 days
- * (topped up with older ones when that's fewer than 10, 1.17) that nobody but their author has posted in, whose categories (or forum's
- * category) match the member. Never help requests (the help card has
+ * Unanswered questions: forum threads that nobody but their author has
+ * posted in. Those whose categories (or forum's category) match the member
+ * come first, naming the field, then every other one (1.18); each group keeps
+ * the last 14 days, topped up with older ones to 10 (fieldFirst, 1.17). Never help requests (the help card has
  * those), never removed, invite-only or group-message threads, never one in a
  * community forum the member can't open, never the member's own.
  */
 async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
-  if (terms.size === 0) return null;
   const [threads, member] = await Promise.all([
     db.forumThread.findMany({
       where: {
@@ -261,31 +267,25 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
     if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
     const names = [...thread.categories.map(({ category }) => category.name), ...(thread.forum.category ? [thread.forum.category.name] : [])];
     const fields = matchingFields(names, terms);
-    if (fields.length === 0) continue;
     items.push({
       id: thread.id,
       title: thread.title,
-      subtitle: `${displayName(thread.author.name)} in ${thread.forum.name} · ${fields[0]}`,
+      subtitle: withField(`${displayName(thread.author.name)} in ${thread.forum.name}`, fields),
+      inField: fields.length > 0,
       href: `/forums/${thread.forum.slug}/${thread.id}`,
       actionLabel: "Reply",
       author: authorOf(thread.author),
       at: thread.createdAt.getTime(),
     });
   }
-  // Already newest first (the query's order).
-  const windowed = withinDiscoveryWindow(items, Date.now());
-  if (windowed.length === 0) return null;
-  const shown: SpotlightItem[] = windowed
-    .slice(0, limit)
-    .map(({ id, title, subtitle, href, actionLabel, author }) => ({ id, title, subtitle, href, actionLabel, author }));
+  const ordered = fieldFirst(items, Date.now());
+  if (ordered.length === 0) return null;
+  const shown: SpotlightItem[] = ordered.slice(0, limit).map(withoutAt);
   return {
     key: `unanswered:${shown[0].id}`,
     kind: "unanswered",
     eyebrow: "No replies yet",
-    title:
-      windowed.length === 1
-        ? "This question in your field hasn't had a reply yet."
-        : `${windowed.length} questions in your field haven't had a reply yet.`,
+    title: unansweredRailTitle(ordered.length, ordered.filter((item) => item.inField).length),
     body: "Yours could be the first.",
     items: shown,
     seeAll: { label: "Browse forums", href: "/forums" },

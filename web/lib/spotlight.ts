@@ -46,6 +46,42 @@ export function withinDiscoveryWindow<T extends { at: number }>(items: T[], now:
   return items.slice(0, Math.max(recent, DISCOVERY_MIN_ITEMS));
 }
 
+/**
+ * The help and unanswered rails' order (1.18): items in the member's field
+ * first, then every other one, each group newest first and each kept to its
+ * own discovery window (withinDiscoveryWindow), so a member with no matching
+ * field still sees everything open.
+ */
+export function fieldFirst<T extends { at: number; inField?: boolean }>(items: T[], now: number): T[] {
+  const newest = [...items].sort((a, b) => b.at - a.at);
+  return [
+    ...withinDiscoveryWindow(newest.filter((item) => item.inField), now),
+    ...withinDiscoveryWindow(newest.filter((item) => !item.inField), now),
+  ];
+}
+
+/** The help rail's line under "Can you help?": only says "in your field" about items that are (1.18). */
+export function helpRailTitle(total: number, inField: number): string {
+  if (total === 1) {
+    return inField === 1
+      ? "Someone in your field could use a hand. Do you know the answer?"
+      : "Someone could use a hand. Do you know the answer?";
+  }
+  if (inField === total) return `${total} members in your field could use a hand. Can you help one of them?`;
+  if (inField === 0) return `${total} members could use a hand. Can you help one of them?`;
+  return `${total} members could use a hand, ${inField} in your field. Can you help one of them?`;
+}
+
+/** The unanswered rail's line under "No replies yet" (1.18), worded like helpRailTitle. */
+export function unansweredRailTitle(total: number, inField: number): string {
+  if (total === 1) {
+    return inField === 1 ? "This question in your field hasn't had a reply yet." : "This question hasn't had a reply yet.";
+  }
+  if (inField === total) return `${total} questions in your field haven't had a reply yet.`;
+  if (inField === 0) return `${total} questions haven't had a reply yet.`;
+  return `${total} questions haven't had a reply yet, ${inField} in your field.`;
+}
+
 export type SpotlightItem = {
   id: string;
   title: string;
@@ -55,6 +91,8 @@ export type SpotlightItem = {
   actionLabel?: string;
   /** Who asked (help requests, review calls, questions), for the All feed's summary row (1.16). */
   author?: { name: string; avatarUrl: string | null };
+  /** In the member's field (help and unanswered rails, 1.18): these come first, and the subtitle names the field. */
+  inField?: boolean;
 };
 
 /**

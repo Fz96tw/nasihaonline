@@ -7,6 +7,9 @@ import { describe, test } from "node:test";
 import {
   CONTENT_KIND_ORDER,
   DISCOVERY_MIN_ITEMS,
+  fieldFirst,
+  helpRailTitle,
+  unansweredRailTitle,
   withinDiscoveryWindow,
   MAX_INTRODUCTIONS_PER_HOUR,
   NO_NUDGE,
@@ -447,5 +450,40 @@ describe("discovery window (1.17)", () => {
     const items = [...recent, ...aged(15, 30)];
     assert.equal(withinDiscoveryWindow(items, now).length, recent.length);
     assert.equal(withinDiscoveryWindow(aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15), now).length, 10);
+  });
+});
+
+describe("your field first (1.18)", () => {
+  const now = Date.UTC(2026, 11, 14);
+  const day = 24 * 60 * 60 * 1000;
+  const item = (id: string, days: number, inField: boolean) => ({ id, at: now - days * day, inField });
+
+  test("[AC:c582f42e:ac_1] in-field items come first, then the rest, each newest first", () => {
+    const items = [item("o-old", 5, false), item("f-old", 9, true), item("o-new", 1, false), item("f-new", 2, true)];
+    assert.deepEqual(fieldFirst(items, now).map((i) => i.id), ["f-new", "f-old", "o-new", "o-old"]);
+  });
+
+  test("[AC:c582f42e:ac_2] with nothing in the member's field, everything else still shows", () => {
+    const items = [item("a", 1, false), item("b", 30, false)];
+    assert.deepEqual(fieldFirst(items, now).map((i) => i.id), ["a", "b"]);
+    assert.equal(helpRailTitle(2, 0), "2 members could use a hand. Can you help one of them?");
+    assert.equal(unansweredRailTitle(1, 0), "This question hasn't had a reply yet.");
+  });
+
+  test("[AC:c582f42e:ac_3] each group keeps its own 14-day window, topped up to 10", () => {
+    // 10 recent in-field items: the old in-field one drops; the others group has 1 recent so its old ones fill in.
+    const inField = [...Array.from({ length: 10 }, (_, i) => item(`f${i}`, i, true)), item("f-old", 40, true)];
+    const others = [item("o-recent", 1, false), item("o-old1", 50, false), item("o-old2", 90, false)];
+    const ids = fieldFirst([...others, ...inField], now).map((i) => i.id);
+    assert.ok(!ids.includes("f-old"), "a busy group keeps to 14 days");
+    assert.deepEqual(ids.slice(10), ["o-recent", "o-old1", "o-old2"], "a quiet group fills in with older items");
+  });
+
+  test("[AC:c582f42e:ac_1] rail titles only say 'in your field' about items that are", () => {
+    assert.equal(helpRailTitle(3, 3), "3 members in your field could use a hand. Can you help one of them?");
+    assert.equal(helpRailTitle(5, 2), "5 members could use a hand, 2 in your field. Can you help one of them?");
+    assert.equal(helpRailTitle(1, 1), "Someone in your field could use a hand. Do you know the answer?");
+    assert.equal(unansweredRailTitle(4, 1), "4 questions haven't had a reply yet, 1 in your field.");
+    assert.equal(unansweredRailTitle(2, 2), "2 questions in your field haven't had a reply yet.");
   });
 });
