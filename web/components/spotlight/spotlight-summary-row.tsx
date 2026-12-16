@@ -4,6 +4,7 @@ import { useEffect, useRef } from "react";
 import Link from "next/link";
 import { Sparkles, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { chipClassName } from "@/components/ui/chip";
 import { useSpotlightSummary } from "@/components/spotlight/spotlight-summary-context";
 import { trackSpotlight } from "@/lib/analytics";
 import { showSpotlightSummary, summaryChips } from "@/lib/spotlight";
@@ -15,7 +16,7 @@ import { showSpotlightSummary, summaryChips } from "@/lib/spotlight";
 // nothing new, the summary couldn't load, the member dismissed these counts,
 // or the pane was already opened on this page view.
 
-const chipClassName =
+const countChipClassName =
   "inline-flex items-center rounded-full border border-primary/40 bg-background px-3 py-1 text-sm font-medium text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-primary/10";
 
 export function SpotlightSummaryRow() {
@@ -83,7 +84,7 @@ export function SpotlightSummaryRow() {
               trackSpotlight("summary-chip", { cardType: chip.kind });
               context.openSpotlight(chip.kind);
             }}
-            className={chipClassName}
+            className={countChipClassName}
           >
             {chip.label}
           </a>
@@ -95,7 +96,7 @@ export function SpotlightSummaryRow() {
             trackSpotlight("summary-opened", { cardType: "spotlight-summary" });
             context.openSpotlight();
           }}
-          className="ml-auto inline-flex items-center gap-1.5 rounded-full bg-primary px-3.5 py-1.5 text-sm font-medium text-primary-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-primary/90"
+          className={chipClassName("primary", "ml-auto")}
         >
           <Sparkles className="h-4 w-4" aria-hidden="true" />
           Open Spotlight

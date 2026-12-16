@@ -122,7 +122,7 @@ export function FeedEventFooter({ item }: { item: FeedItem }) {
       <div className="flex flex-wrap items-center gap-2">
         {action}
         {/* A label, not a button: the same pill size as the RSVP chip beside it so the pair reads as one row; tinted fill, no border, so it doesn't look clickable. */}
-        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-medium text-primary">
+        <span className="inline-flex h-7 items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-3 text-sm font-medium text-primary">
           <Mic className="h-4 w-4" aria-hidden />
           {actions.isHost ? <>You&apos;re hosting</> : <>You&apos;re co-hosting</>}
         </span>

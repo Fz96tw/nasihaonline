@@ -5,6 +5,7 @@ import Link from "next/link";
 import { ArrowRight, Check, Loader2, MapPin, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
+import { chipClassName } from "@/components/ui/chip";
 import { postCardAction, postIntroduction, postSpotlightVisit } from "@/components/spotlight/card-actions";
 import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/spotlight-conversation";
 import { trackSpotlight } from "@/lib/analytics";
@@ -460,7 +461,7 @@ export function SpotlightPane({
         <button
           type="button"
           onClick={load}
-          className="inline-flex items-center gap-1.5 rounded-full border border-primary/40 px-3.5 py-1.5 text-sm font-medium text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-primary/10"
+          className={chipClassName("outline")}
         >
           <RotateCw className="h-4 w-4" aria-hidden="true" />
           Try again
