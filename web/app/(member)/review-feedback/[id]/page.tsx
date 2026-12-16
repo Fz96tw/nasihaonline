@@ -80,6 +80,8 @@ export default async function ReviewItemDetailPage({
           </div>
         )}
 
+        <HeroBanner url={item.heroImageUrl} alt={item.title} />
+
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{FEED_TYPE_LABELS.peer_review}</p>
 
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -166,6 +168,8 @@ export default async function ReviewItemDetailPage({
           </span>
         </div>
       )}
+
+      <HeroBanner url={item.heroImageUrl} alt={item.title} />
 
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{FEED_TYPE_LABELS.peer_review}</p>
 
@@ -278,5 +282,16 @@ export default async function ReviewItemDetailPage({
         />
       </div>
     </main>
+  );
+}
+
+/** The item's hero image, the same banner as the Library detail page; the What's New row shows it too. */
+function HeroBanner({ url, alt }: { url: string | null; alt: string }) {
+  if (!url) return null;
+  return (
+    <div className="mb-6 flex h-72 w-full items-center justify-center overflow-hidden rounded-lg bg-muted">
+      {/* eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, not a next/image-eligible local asset */}
+      <img src={url} alt={alt} className="h-full w-full object-cover" />
+    </div>
   );
 }
