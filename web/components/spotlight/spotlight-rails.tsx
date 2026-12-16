@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils";
 type Status = "idle" | "loading" | "ready" | "error";
 
 /** What the member in a row says in their speech bubble, by section. */
-const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
+export const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
   help: "Can you help?",
   unanswered: "Please share your thoughts",
   people: "We like the same things!",
@@ -77,7 +77,7 @@ const TAIL_FILL = "M24 0 Q14 3 1 2 Q12 9 24 14 Z";
 const TAIL_EDGE = "M24 0.5 Q14 3 1 2 Q12 9 24 14";
 
 /** A speech bubble whose tail points left at the row's avatar. As wide as its text (long titles wrap at the row's width), not the full row. */
-function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; children: ReactNode; className?: string }) {
+export function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; children: ReactNode; className?: string }) {
   const tone = BUBBLE_TONES[kind] ?? BUBBLE_TONE_DEFAULT;
   return (
     <div data-spotlight-bubble className={cn("relative max-w-full self-start rounded-2xl border px-3.5 py-2.5", tone.box, className)}>

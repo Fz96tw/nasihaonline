@@ -470,31 +470,57 @@ export function showSpotlightDot(counts: Pick<SpotlightNewCounts, "total"> | nul
 /** How long a seen row lasts without being on screen again before it's pruned. */
 export const SEEN_ITEM_TTL_DAYS = 90;
 
-// --- Spotlight summary row in the All feed (1.16) ---------------------------
+// --- Spotlight summary row in the All feed (1.16, carousel since 1.20) ------
 
-/** One face in the summary row's avatar stack. */
-export type SummaryAvatar = { name: string; avatarUrl: string | null };
+/**
+ * One slide of the summary row's carousel (1.20): one person from one
+ * Spotlight category, shown the way the pane shows them.
+ */
+export type SummarySlide = {
+  kind: SpotlightRailKind;
+  /** The category's heading, as on its rail (e.g. "Can you help?"). */
+  eyebrow: string;
+  /** Who: the member (people kinds) or who asked (thread kinds); "A member" when unknown. */
+  name: string;
+  avatarUrl: string | null;
+  /** Thread kinds: the question's title. People kinds: null. */
+  title: string | null;
+  /** The question, or the member's profile. */
+  href: string;
+  /** Whether this item is new to the member (not yet on screen in the pane). */
+  isNew: boolean;
+};
 
-/** What the All feed's summary row shows: new counts, the most relevant new item, a few faces. */
+/** What the All feed's summary row shows. */
 export type SpotlightSummary = {
+  /** New items per kind (also lights the Spotlight pill's dot, 1.15). */
   counts: SpotlightNewCounts;
-  /** The single most relevant new item, in words. Null when nothing is new. */
-  top: { kind: SpotlightRailKind; title: string; byline: string | null; href: string } | null;
-  /** Up to SUMMARY_MAX_AVATARS faces: new members first, then who asked the new items. */
-  avatars: SummaryAvatar[];
-  /** The dismiss key: it names the counts and which items are new, so anything new brings the row back. */
+  /** Everything each rail holds, new or not, for the chips when nothing is new. */
+  totals: Record<SpotlightRailKind, number>;
+  /** One slide per category with anything to show: categories with something new first, each group in rail order. */
+  slides: SummarySlide[];
+  /** Spotlight has nothing in any category: the row asks the member to add interests instead. */
+  empty: boolean;
+  /** The dismiss key: it names which items are new, so anything new brings the row back. */
   key: string;
-  /** The member dismissed the row for exactly these counts (on any device). */
+  /** The member dismissed the row in the last SUMMARY_DISMISS_DAYS days and nothing new has arrived since (on any device). */
   dismissed: boolean;
 };
 
-export const SUMMARY_MAX_AVATARS = 3;
 /** The row goes after about this many All feed items (or after the last, if there are fewer). */
 export const SUMMARY_AFTER_ITEMS = 5;
+/** How long each slide stays on screen before the next fades in. */
+export const SUMMARY_SLIDE_MS = 3000;
+/** How long the × hides the row (unless something new arrives first). */
+export const SUMMARY_DISMISS_DAYS = 3;
+/** Every summary-row dismissal's card key starts with this. */
+export const SUMMARY_KEY_PREFIX = "spotlight-summary:";
+/** Where the row's add-interests slide (empty Spotlight) and the pane's empty state send the member. */
+export const ADD_INTERESTS_HREF = "/profile#interest-areas";
 
 /**
  * The summary row's dismiss key, e.g. "spotlight-summary:3-2-4-2-k1x9q":
- * the counts (help, unanswered, people, new-members) plus a short hash of
+ * the new counts (help, unanswered, people, new-members) plus a short hash of
  * which items are new. Rails are capped, so a new item can replace an old one
  * without changing a count; the hash still changes, and the row comes back.
  */
@@ -506,70 +532,77 @@ export function summaryKey(counts: SpotlightNewCounts, newRefs: SpotlightSeenRef
       hash = Math.imul(hash, 16777619);
     }
   }
-  return `spotlight-summary:${counts.help}-${counts.unanswered}-${counts.people}-${counts["new-members"]}-${(hash >>> 0).toString(36)}`;
+  return `${SUMMARY_KEY_PREFIX}${counts.help}-${counts.unanswered}-${counts.people}-${counts["new-members"]}-${(hash >>> 0).toString(36)}`;
 }
 
-/** Which new item the row names first: someone asking for help, then an unanswered question, then new members, then shared interests. */
-const SUMMARY_TOP_ORDER: SpotlightRailKind[] = ["help", "unanswered", "new-members", "people"];
+/**
+ * Whether the × still hides the row: only dismissals from the last
+ * SUMMARY_DISMISS_DAYS count. With something new, only a dismissal of exactly
+ * these new items does (anything that arrived since changes the key); with
+ * nothing new, any recent dismissal does, so opening the pane after
+ * dismissing doesn't bring the row straight back.
+ */
+export function summaryDismissed(
+  key: string,
+  newTotal: number,
+  dismissals: { cardKey: string; updatedAt: Date | string }[],
+  now: Date = new Date(),
+): boolean {
+  const since = now.getTime() - SUMMARY_DISMISS_DAYS * DAY_MS;
+  const recent = dismissals.filter(
+    (row) => row.cardKey.startsWith(SUMMARY_KEY_PREFIX) && new Date(row.updatedAt).getTime() >= since,
+  );
+  return recent.some((row) => row.cardKey === key) || (newTotal === 0 && recent.length > 0);
+}
 
 /**
- * The summary row's content from the member's rails and the new items in
- * them (spotlightNewItems): the most relevant new item and a few faces.
+ * The summary row's slides from the member's rails and the new items in
+ * them (spotlightNewItems): one per rail with anything in it, showing its top
+ * new item, or its top item when nothing in it is new. Categories with
+ * something new come first; each group keeps rail order.
  */
 export function summaryContent(
   rails: SpotlightCard[],
   newRefs: SpotlightSeenRef[],
-): Pick<SpotlightSummary, "top" | "avatars"> {
+): Pick<SpotlightSummary, "slides" | "totals" | "empty"> {
   const isNew = new Set(newRefs.map((ref) => seenItemKey(ref.kind, ref.id)));
-  const railOf = (kind: SpotlightRailKind) => rails.find((card) => card.kind === kind);
+  const totals: Record<SpotlightRailKind, number> = { help: 0, unanswered: 0, people: 0, "new-members": 0 };
+  const slides: SummarySlide[] = [];
 
-  let top: SpotlightSummary["top"] = null;
-  for (const kind of SUMMARY_TOP_ORDER) {
-    const card = railOf(kind);
+  for (const kind of RAIL_KINDS as SpotlightRailKind[]) {
+    const card = rails.find((candidate) => candidate.kind === kind);
     if (!card) continue;
     if (card.people) {
-      const person = card.people.find((candidate) => isNew.has(seenItemKey(kind, candidate.id)));
-      if (person) {
-        top = {
-          kind,
-          title: person.name,
-          byline: kind === "new-members" ? "just joined" : "shares your interests",
-          href: person.profileHref,
-        };
-        break;
-      }
+      totals[kind] = card.people.length;
+      const person = card.people.find((candidate) => isNew.has(seenItemKey(kind, candidate.id))) ?? card.people[0];
+      if (!person) continue;
+      slides.push({
+        kind,
+        eyebrow: card.eyebrow,
+        name: person.name || "A member",
+        avatarUrl: person.avatarUrl,
+        title: null,
+        href: person.profileHref,
+        isNew: isNew.has(seenItemKey(kind, person.id)),
+      });
       continue;
     }
-    const item = card.items.find((candidate) => isNew.has(seenItemKey(kind, candidate.id)));
-    if (item) {
-      top = {
-        kind,
-        title: item.title,
-        byline: item.author ? (kind === "help" ? `${item.author.name} is asking for help` : `asked by ${item.author.name}`) : null,
-        href: item.href,
-      };
-      break;
-    }
+    totals[kind] = card.items.length;
+    const item = card.items.find((candidate) => isNew.has(seenItemKey(kind, candidate.id))) ?? card.items[0];
+    if (!item) continue;
+    slides.push({
+      kind,
+      eyebrow: card.eyebrow,
+      name: item.author?.name || "A member",
+      avatarUrl: item.author?.avatarUrl ?? null,
+      title: item.title,
+      href: item.href,
+      isNew: isNew.has(seenItemKey(kind, item.id)),
+    });
   }
 
-  const avatars: SummaryAvatar[] = [];
-  const seenNames = new Set<string>();
-  const add = (face: SummaryAvatar) => {
-    if (avatars.length >= SUMMARY_MAX_AVATARS || seenNames.has(face.name)) return;
-    seenNames.add(face.name);
-    avatars.push(face);
-  };
-  for (const kind of ["new-members", "people"] as const) {
-    for (const person of railOf(kind)?.people ?? []) {
-      if (isNew.has(seenItemKey(kind, person.id))) add({ name: person.name, avatarUrl: person.avatarUrl });
-    }
-  }
-  for (const kind of ["help", "unanswered"] as const) {
-    for (const item of railOf(kind)?.items ?? []) {
-      if (item.author && isNew.has(seenItemKey(kind, item.id))) add(item.author);
-    }
-  }
-  return { top, avatars };
+  const ordered = [...slides.filter((slide) => slide.isNew), ...slides.filter((slide) => !slide.isNew)];
+  return { slides: ordered, totals, empty: ordered.length === 0 };
 }
 
 const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
@@ -579,11 +612,39 @@ const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
   "new-members": (count) => `${count} new`,
 };
 
-/** One chip per kind with new items, in rail order; each opens the Spotlight pane filtered to its kind (1.19). */
-export function summaryChips(counts: SpotlightNewCounts): { kind: SpotlightRailKind; label: string; href: string }[] {
-  return (RAIL_KINDS as SpotlightRailKind[])
-    .filter((kind) => counts[kind] > 0)
-    .map((kind) => ({ kind, label: CHIP_LABELS[kind](counts[kind]), href: spotlightHref(kind) }));
+export type SummaryChip = { kind: SpotlightRailKind; label: string; href: string; hasNew: boolean };
+
+/**
+ * One chip per slide, in slide order, so the highlighted chip walks along
+ * with the carousel. A kind with something new counts its new items and
+ * carries the new dot; otherwise it counts everything in its rail. Each
+ * opens the Spotlight pane filtered to its kind (1.19).
+ */
+export function summaryChips(summary: Pick<SpotlightSummary, "slides" | "counts" | "totals">): SummaryChip[] {
+  return summary.slides.map(({ kind }) => {
+    const hasNew = summary.counts[kind] > 0;
+    return { kind, label: CHIP_LABELS[kind](hasNew ? summary.counts[kind] : summary.totals[kind]), href: spotlightHref(kind), hasNew };
+  });
+}
+
+/** The slide after `index`, looping; a single slide (or none) stays put. */
+export function nextSlideIndex(index: number, slideCount: number): number {
+  return slideCount <= 1 ? 0 : (index + 1) % slideCount;
+}
+
+/**
+ * Whether the carousel moves on its own: only with two or more slides, never
+ * with reduced motion, and not while the member hovers it, has focus inside
+ * it, or has scrolled it off screen.
+ */
+export function carouselRotates(state: {
+  slideCount: number;
+  reducedMotion: boolean;
+  hovered: boolean;
+  focused: boolean;
+  onScreen: boolean;
+}): boolean {
+  return state.slideCount > 1 && !state.reducedMotion && !state.hovered && !state.focused && state.onScreen;
 }
 
 /**
@@ -596,11 +657,12 @@ export function summaryRowAllowed(q: string | null | undefined, activeType: stri
 }
 
 /**
- * Whether the row shows: only with something new, and not after the member
- * dismissed these counts. Null (couldn't load) means no row.
+ * Whether the row shows (1.20): whenever the summary loaded, whether or not
+ * anything is new (an empty Spotlight gets the add-interests slide), unless
+ * the member dismissed it recently. Null (couldn't load) means no row.
  */
 export function showSpotlightSummary(summary: SpotlightSummary | null | undefined): boolean {
-  return !!summary && summary.counts.total > 0 && !summary.dismissed;
+  return !!summary && !summary.dismissed && (summary.slides.length > 0 || summary.empty);
 }
 
 /** Where the row goes in the feed: after the 5th item, or after the last when there are fewer. */

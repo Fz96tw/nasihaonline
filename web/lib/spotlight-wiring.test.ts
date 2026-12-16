@@ -388,8 +388,8 @@ describe("New in Spotlight (1.15)", () => {
     assert.match(panes, /useSpotlightSummaryData\(active === "spotlight"\)/);
     assert.match(panes, /if \(spotlightOpen\) opened\.current = true;/);
     assert.match(panes, /const spotlightHasNew = !spotlightOpened && /);
-    // A count that lands after the pane opened can't bring the dot back.
-    assert.match(panes, /if \(!cancelled && !opened\.current\) setSummary\(result\);/);
+    // A count that lands after the pane opened can't bring the dot back: the dot is gated on the opened ref, not the summary.
+    assert.match(panes, /return \{ summary, opened: opened\.current \};/);
     // What's on screen: every rail under All, one under a filter (1.19), each recorded once per page view.
     assert.match(rails, /const shown = visibleRails\(data\?\.rails \?\? \[\], railFilter\)\.filter\(\(card\) => !recorded\.current\.has\(card\.kind\)\);/);
     assert.match(rails, /const onScreen = railItemRefs\(shown\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
@@ -436,21 +436,23 @@ describe("Spotlight summary row (1.16)", () => {
   const analytics = read("lib/analytics.ts");
   const admin = read("app/admin/community-engagement/page.tsx");
 
-  test("[AC:c2a563ab:ac_1] the row shows the title, stacked faces, the top new item and a chip per kind, from the shared summary", () => {
-    assert.match(row, /Spotlight for you/);
-    assert.match(row, /-space-x-2[\s\S]*summary\.avatars\.map/);
-    assert.match(row, /data-spotlight-summary-top[\s\S]*\{summary\.top\.title\}[\s\S]*\{summary\.top\.byline\}/);
-    assert.match(row, /const chips = summaryChips\(summary\.counts\);/);
-    assert.match(row, /data-spotlight-summary-chip=\{chip\.kind\}/);
+  test("[AC:3c6da9e8:ac_12] each slide shows one person the way the pane does: avatar, name, the category's bubble line and the question title", () => {
+    assert.match(row, /import \{ BUBBLE_LINE, SpeechBubble \} from "@\/components\/spotlight\/spotlight-rails";/);
+    assert.match(row, /slides\.map\(\(item, slideIndex\) =>/);
+    assert.match(row, /<Avatar name=\{item\.name\} src=\{item\.avatarUrl\}/);
+    assert.match(row, /<SpeechBubble kind=\{item\.kind\}>[\s\S]*\{BUBBLE_LINE\[item\.kind\]\}[\s\S]*\{item\.title && /);
+    assert.match(rails, /export const BUBBLE_LINE/);
+    assert.match(rails, /export function SpeechBubble/);
     // Same request as the pill's dot: one fetch, shared through context.
     assert.match(panes, /<SpotlightSummaryContext\.Provider value=\{summaryContext\}>/);
     assert.match(server, /export async function getSpotlightSummary\(user: UserModel\): Promise<SpotlightSummary>/);
+    assert.match(server, /\.\.\.summaryContent\(rails, newRefs\),/);
     assert.match(read("app/api/me/spotlight/new/route.ts"), /getSpotlightSummary\(user\)/);
     // Not a feed row.
     assert.doesNotMatch(row, /data-feed-row/);
   });
 
-  test("[AC:c2a563ab:ac_2] the feed places the row once, at a fixed index, so loading more never repeats it", () => {
+  test("[AC:c2a563ab:ac_2] [AC:3c6da9e8:ac_1] the feed places the row once, at a fixed index, so loading more never repeats it", () => {
     assert.match(list, /const slotAfter = summaryRowIndex\(items\.length\);/);
     assert.match(list, /\{insertAfter && index === slotAfter - 1 && insertAfter\}/);
     assert.equal((list.match(/insertAfter &&/g) ?? []).length, 1);
@@ -458,15 +460,57 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(row, /if \(!visible \|\| tracked\.current\) return;\s*tracked\.current = true;/);
   });
 
-  test("[AC:c2a563ab:ac_3] no row during a search or a type filter, nor without something new, nor once the pane was opened", () => {
-    assert.match(page, /insertAfter=\{summaryRowAllowed\(q, activeType\) \? <SpotlightSummaryRow \/> : undefined\}/);
-    assert.match(row, /const visible = !!context && !context\.spotlightOpened && showSpotlightSummary\(summary\);/);
-    assert.match(row, /if \(!visible \|\| !context \|\| !summary\) return null;/);
+  test("[AC:3c6da9e8:ac_11] the row stays in the feed after the pane has been opened, without its new dots", () => {
+    assert.match(row, /const visible = !!context && showSpotlightSummary\(summary\);/);
+    assert.doesNotMatch(row, /visible = [^;]*spotlightOpened/);
+    // The summary loads whichever pane opened first, and a late answer is still used.
+    assert.match(panes, /useEffect\(\(\) => \{\s*let cancelled = false;\s*fetch\("\/api\/me\/spotlight\/new"/);
+    assert.match(panes, /if \(!cancelled\) setSummary\(result\);/);
+    assert.match(row, /const showNew = !context\.spotlightOpened;/);
   });
 
-  test("[AC:c2a563ab:ac_4] [AC:db89a296:ac_3] a chip opens the pane filtered to its kind, Open Spotlight unfiltered", () => {
+  test("[AC:3c6da9e8:ac_16] no row during a search or a type filter", () => {
+    assert.match(page, /insertAfter=\{summaryRowAllowed\(q, activeType\) \? <SpotlightSummaryRow \/> : undefined\}/);
+  });
+
+  test("[AC:3c6da9e8:ac_2] the heading names the category on screen", () => {
+    assert.match(row, /Spotlight <span data-spotlight-summary-eyebrow[^>]*>· \{slide\.eyebrow\}<\/span>/);
+    assert.match(row, /const slide = slides\[current\] \?\? null;/);
+  });
+
+  test("[AC:3c6da9e8:ac_3] [AC:3c6da9e8:ac_4] slides crossfade every SUMMARY_SLIDE_MS, looping, and hold while hovered, focused or off screen", () => {
+    assert.match(row, /window\.setInterval\(\(\) => setIndex\(\(current\) => nextSlideIndex\(current, slideCount\)\), SUMMARY_SLIDE_MS\)/);
+    assert.match(row, /const rotating = visible && carouselRotates\(\{ slideCount, reducedMotion, hovered, focused, onScreen \}\);/);
+    // Crossfade in one grid cell, never a sideways slide.
+    assert.match(row, /transition-opacity duration-500[^"]*\[grid-area:1\/1\]/);
+    assert.match(row, /slideIndex === current \? "opacity-100" : "pointer-events-none opacity-0"/);
+    assert.doesNotMatch(row, /translate-x|overflow-x-/);
+    // Mouse hover only (a tap on a phone mustn't hold it for good), focus within, and on screen.
+    assert.match(row, /if \(event\.pointerType === "mouse"\) setHovered\(true\);/);
+    assert.match(row, /onPointerLeave=\{\(\) => setHovered\(false\)\}/);
+    assert.match(row, /onFocus=\{\(\) => setFocused\(true\)\}/);
+    assert.match(row, /if \(!event\.currentTarget\.contains\(event\.relatedTarget as Node \| null\)\) setFocused\(false\);/);
+    assert.match(row, /new IntersectionObserver\(\(\[entry\]\) => setOnScreen\(entry\.isIntersecting\)/);
+  });
+
+  test("[AC:3c6da9e8:ac_5] with reduced motion the first slide stays put", () => {
+    assert.match(row, /window\.matchMedia\("\(prefers-reduced-motion: reduce\)"\)/);
+    assert.match(row, /const current = reducedMotion \|\| slideCount === 0 \? 0 : index % slideCount;/);
+    assert.match(row, /motion-reduce:transition-none/);
+  });
+
+  test("[AC:3c6da9e8:ac_6] [AC:3c6da9e8:ac_13] the chips mark the slide on screen, and carry the new dot for kinds with something new", () => {
+    assert.match(row, /const chips = summaryChips\(summary\);/);
+    assert.match(row, /const active = chip\.kind === slide\.kind;/);
+    assert.match(row, /aria-current=\{active \? "true" : undefined\}/);
+    assert.match(row, /className=\{cn\(countChipClassName, active \? countChipActive : countChipIdle\)\}/);
+    assert.match(row, /\{showNew && chip\.hasNew && \([\s\S]*data-spotlight-summary-new[\s\S]*bg-orange-500/);
+  });
+
+  test("[AC:3c6da9e8:ac_7] [AC:db89a296:ac_3] the slide and each chip open the pane filtered to their kind; no Open Spotlight button", () => {
+    assert.match(row, /href=\{spotlightHref\(slide\.kind\)\}[\s\S]*context\.openSpotlight\(slide\.kind\);/);
     assert.match(row, /context\.openSpotlight\(chip\.kind\);/);
-    assert.match(row, /context\.openSpotlight\(\);/);
+    assert.doesNotMatch(row, /Open Spotlight<|openSpotlight\(\)/);
     assert.match(panes, /if \(kind\) url\.searchParams\.set\(RAIL_PARAM, RAIL_ANCHORS\[kind\]\);\s*else url\.searchParams\.delete\(RAIL_PARAM\);/);
     assert.match(panes, /switchTo\("spotlight"\);\s*setRailRequest\(\(count\) => count \+ 1\);\s*window\.scrollTo\(\{ top: 0 \}\);/);
     assert.match(panes, /<SpotlightPane active=\{active === "spotlight"\} railRequest=\{railRequest\} newCounts=\{summary\?\.counts\} \/>/);
@@ -474,11 +518,15 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(rails, /setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);\s*\}, \[active, railRequest\]\);/);
   });
 
-  test("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] dismissing records the member's own opted_out state for these counts, which the summary reads back", () => {
+  test("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] [AC:3c6da9e8:ac_14] dismissing records the member's own opted_out state, which the summary honours for 3 days or until something new", () => {
     assert.match(panes, /setSummaryDismissed\(true\);[\s\S]*postCardAction\(summary\.key, "opted_out"\)/);
     assert.match(server, /const key = summaryKey\(counts, newRefs\);/);
-    assert.match(server, /where: \{ userId_cardKey: \{ userId: user\.id, cardKey: key \} \}/);
-    assert.match(server, /dismissed: dismissedRow\?\.outcome === EngagementCardOutcome\.opted_out/);
+    assert.match(server, /userId: user\.id,\s*cardKey: \{ startsWith: SUMMARY_KEY_PREFIX \},\s*outcome: EngagementCardOutcome\.opted_out,\s*updatedAt: \{ gte: new Date\(Date\.now\(\) - SUMMARY_DISMISS_DAYS \* DAY_MS\) \},/);
+    assert.match(server, /dismissed: summaryDismissed\(key, counts\.total, dismissals\),/);
+  });
+
+  test("[AC:3c6da9e8:ac_15] an empty Spotlight gets one static slide asking for interests", () => {
+    assert.match(row, /if \(!slide\) \{[\s\S]*data-spotlight-summary-empty[\s\S]*Add your interests to see who you can help and meet\.[\s\S]*href=\{ADD_INTERESTS_HREF\}/);
   });
 
   test("[INV:analytics-no-personal-data] [AC:c2a563ab:ac_6] shown, opened, chip (by kind) and dismissed are tracked with types only, and listed for admins", () => {
@@ -487,7 +535,7 @@ describe("Spotlight summary row (1.16)", () => {
       assert.match(analytics, new RegExp(`event: "${event}"`));
     }
     assert.match(row, /trackSpotlight\("summary-shown", \{ cardType: "spotlight-summary" \}\)/);
-    assert.match(row, /trackSpotlight\("summary-opened", \{ cardType: "spotlight-summary" \}\)/);
+    assert.match(row, /trackSpotlight\("summary-opened", \{ cardType: slide\.kind \}\)/);
     assert.match(row, /trackSpotlight\("summary-chip", \{ cardType: chip\.kind \}\)/);
     assert.match(row, /trackSpotlight\("summary-dismissed", \{ cardType: "spotlight-summary" \}\)/);
     // Never a title, name, href or id.
@@ -496,7 +544,7 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(admin, /spotlight-\{event\}/);
   });
 
-  test("[AC:c2a563ab:ac_7] error case: a summary that fails to load leaves the row out; the feed never waits on it", () => {
+  test("[AC:c2a563ab:ac_7] [AC:3c6da9e8:ac_17] error case: a summary that fails to load leaves the row out; the feed never waits on it", () => {
     assert.match(panes, /\(response\.ok \? \(response\.json\(\) as Promise<SpotlightSummary>\) : null\)/);
     assert.match(panes, /\/\/ No dot and no row: the pill and the feed work as before\./);
     assert.doesNotMatch(page, /getSpotlightSummary/);

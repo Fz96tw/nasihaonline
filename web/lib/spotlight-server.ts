@@ -23,7 +23,10 @@ import {
   seenItemKey,
   spotlightNewCounts,
   spotlightNewItems,
+  SUMMARY_DISMISS_DAYS,
+  SUMMARY_KEY_PREFIX,
   summaryContent,
+  summaryDismissed,
   summaryKey,
   selectNudge,
   spotlightRails,
@@ -635,11 +638,12 @@ export async function getSpotlightNewCounts(user: UserModel): Promise<SpotlightN
 }
 
 /**
- * The All feed's Spotlight summary row (1.16), built on the same new counts
- * as the pill's dot: per-kind counts, the most relevant new item, up to three
- * faces, and whether the member dismissed the row for exactly these new items
- * (an opted_out card state on a key naming the counts and the items, so it
- * holds on every device and anything new brings the row back). Read-only.
+ * The All feed's Spotlight summary row (1.16; a carousel since 1.20), built
+ * on the same new counts as the pill's dot: per-kind new counts and totals,
+ * one slide per category with anything in it, and whether the member's ×
+ * still hides it (an opted_out card state on a key naming the new items, so
+ * it holds on every device; it lapses after SUMMARY_DISMISS_DAYS, and
+ * anything new brings the row back sooner). Read-only.
  */
 export async function getSpotlightSummary(user: UserModel): Promise<SpotlightSummary> {
   const [{ rails }, seenRows] = await Promise.all([
@@ -650,18 +654,20 @@ export async function getSpotlightSummary(user: UserModel): Promise<SpotlightSum
   const counts = spotlightNewCounts(rails, seen);
   const newRefs = spotlightNewItems(rails, seen);
   const key = summaryKey(counts, newRefs);
-  const dismissedRow =
-    counts.total > 0
-      ? await db.engagementCardState.findUnique({
-          where: { userId_cardKey: { userId: user.id, cardKey: key } },
-          select: { outcome: true },
-        })
-      : null;
+  const dismissals = await db.engagementCardState.findMany({
+    where: {
+      userId: user.id,
+      cardKey: { startsWith: SUMMARY_KEY_PREFIX },
+      outcome: EngagementCardOutcome.opted_out,
+      updatedAt: { gte: new Date(Date.now() - SUMMARY_DISMISS_DAYS * DAY_MS) },
+    },
+    select: { cardKey: true, updatedAt: true },
+  });
   return {
     counts,
     ...summaryContent(rails, newRefs),
     key,
-    dismissed: dismissedRow?.outcome === EngagementCardOutcome.opted_out,
+    dismissed: summaryDismissed(key, counts.total, dismissals),
   };
 }
 

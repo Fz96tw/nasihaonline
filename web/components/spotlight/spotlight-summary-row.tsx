@@ -1,29 +1,65 @@
 "use client";
 
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Sparkles, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { chipClassName } from "@/components/ui/chip";
 import { useSpotlightSummary } from "@/components/spotlight/spotlight-summary-context";
+import { BUBBLE_LINE, SpeechBubble } from "@/components/spotlight/spotlight-rails";
 import { trackSpotlight } from "@/lib/analytics";
-import { showSpotlightSummary, summaryChips } from "@/lib/spotlight";
+import {
+  ADD_INTERESTS_HREF,
+  SUMMARY_SLIDE_MS,
+  carouselRotates,
+  nextSlideIndex,
+  showSpotlightSummary,
+  spotlightHref,
+  summaryChips,
+} from "@/lib/spotlight";
+import { cn } from "@/lib/utils";
 
-// The All feed's Spotlight summary row (PRD §4.19, 1.16): one row, placed once
-// after about the 5th feed item, that names the most relevant new Spotlight
-// item and counts what's new per kind. Each chip opens the Spotlight pane at
-// its rail; Open Spotlight opens it at the top. Renders nothing when there's
-// nothing new, the summary couldn't load, the member dismissed these counts,
-// or the pane was already opened on this page view.
+// The All feed's Spotlight summary row (PRD §4.19, 1.16; a carousel since
+// 1.20): one row, placed once after about the 5th feed item, that cycles
+// through one person per Spotlight category every SUMMARY_SLIDE_MS. The
+// count chips under it double as the carousel's position: the chip for the
+// slide on screen is highlighted. Tapping the slide or a chip opens the
+// Spotlight pane filtered to that category. It shows whenever the summary
+// loaded (new or not; an empty Spotlight gets an add-interests slide) unless
+// the member dismissed it recently, and renders nothing if it couldn't load.
 
 const countChipClassName =
-  "inline-flex items-center rounded-full border border-primary/40 bg-background px-3 py-1 text-sm font-medium text-primary focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-primary/10";
+  "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
+const countChipIdle = "border-primary/40 bg-background text-primary [@media(hover:hover)]:hover:bg-primary/10";
+const countChipActive = "border-primary bg-primary text-primary-foreground";
+
+/** True while the member's system asks for reduced motion (live, so changing the setting applies at once). */
+function usePrefersReducedMotion(): boolean {
+  const [reduced, setReduced] = useState(false);
+  useEffect(() => {
+    const query = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReduced(query.matches);
+    update();
+    query.addEventListener("change", update);
+    return () => query.removeEventListener("change", update);
+  }, []);
+  return reduced;
+}
 
 export function SpotlightSummaryRow() {
   const context = useSpotlightSummary();
   const summary = context?.summary ?? null;
-  const visible = !!context && !context.spotlightOpened && showSpotlightSummary(summary);
+  const visible = !!context && showSpotlightSummary(summary);
   const tracked = useRef(false);
+  const rowRef = useRef<HTMLLIElement>(null);
+  const [index, setIndex] = useState(0);
+  const [hovered, setHovered] = useState(false);
+  const [focused, setFocused] = useState(false);
+  const [onScreen, setOnScreen] = useState(false);
+  const reducedMotion = usePrefersReducedMotion();
+  const slides = summary?.slides ?? [];
+  const slideCount = slides.length;
+  const rotating = visible && carouselRotates({ slideCount, reducedMotion, hovered, focused, onScreen });
 
   // Shown: once per page view, by nothing but the event itself (no ids or content).
   useEffect(() => {
@@ -32,75 +68,161 @@ export function SpotlightSummaryRow() {
     trackSpotlight("summary-shown", { cardType: "spotlight-summary" });
   }, [visible]);
 
+  // Off screen, the carousel holds still (and resumes where it was).
+  useEffect(() => {
+    const row = rowRef.current;
+    if (!visible || !row) return;
+    if (typeof IntersectionObserver === "undefined") {
+      setOnScreen(true);
+      return;
+    }
+    const observer = new IntersectionObserver(([entry]) => setOnScreen(entry.isIntersecting), { threshold: 0.5 });
+    observer.observe(row);
+    return () => observer.disconnect();
+  }, [visible]);
+
+  useEffect(() => {
+    if (!rotating) return;
+    const timer = window.setInterval(() => setIndex((current) => nextSlideIndex(current, slideCount)), SUMMARY_SLIDE_MS);
+    return () => window.clearInterval(timer);
+  }, [rotating, slideCount]);
+
   if (!visible || !context || !summary) return null;
-  const chips = summaryChips(summary.counts);
+
+  // With reduced motion, always the first slide.
+  const current = reducedMotion || slideCount === 0 ? 0 : index % slideCount;
+  const slide = slides[current] ?? null;
+  // Once the pane has been opened on this page view, nothing in it is new any more.
+  const showNew = !context.spotlightOpened;
+  const chips = summaryChips(summary);
+
+  const dismiss = (
+    <button
+      type="button"
+      aria-label="Dismiss Spotlight for you"
+      onClick={() => {
+        context.dismissSummary();
+        trackSpotlight("summary-dismissed", { cardType: "spotlight-summary" });
+      }}
+      className="relative z-[2] -m-1 flex-shrink-0 rounded-full p-1 text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
+    >
+      <X className="h-4 w-4" aria-hidden="true" />
+    </button>
+  );
+
+  if (!slide) {
+    // Nothing in any category: ask for interests instead (1.20).
+    return (
+      <li data-spotlight-summary data-spotlight-summary-empty aria-labelledby="spotlight-summary-title" className="flex flex-col gap-3 bg-primary/[0.03] p-4">
+        <div className="flex items-center gap-3">
+          <Sparkles className="h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
+          <h2 id="spotlight-summary-title" className="min-w-0 flex-1 text-base font-semibold">
+            Spotlight
+          </h2>
+          {dismiss}
+        </div>
+        <p className="text-sm text-muted-foreground">Add your interests to see who you can help and meet.</p>
+        <div>
+          <Link href={ADD_INTERESTS_HREF} className={chipClassName("primary")}>
+            Add interests
+          </Link>
+        </div>
+      </li>
+    );
+  }
+
+  const slideLabel = `${slide.eyebrow}: ${slide.name}${slide.title ? `, ${slide.title}` : ""}. Open in Spotlight`;
 
   return (
-    <li data-spotlight-summary aria-labelledby="spotlight-summary-title" className="flex flex-col gap-3 bg-primary/[0.03] p-4">
+    <li
+      ref={rowRef}
+      data-spotlight-summary
+      aria-labelledby="spotlight-summary-title"
+      aria-roledescription="carousel"
+      className="flex flex-col gap-3 bg-primary/[0.03] p-4"
+      onPointerEnter={(event) => {
+        // Mouse only: a tap on a phone fires pointerenter too, and would hold the carousel for good.
+        if (event.pointerType === "mouse") setHovered(true);
+      }}
+      onPointerLeave={() => setHovered(false)}
+      onFocus={() => setFocused(true)}
+      onBlur={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
+      }}
+    >
       <div className="flex items-center gap-3">
-        {summary.avatars.length > 0 ? (
-          <div className="flex flex-shrink-0 -space-x-2" aria-hidden="true">
-            {summary.avatars.map((face) => (
-              <Avatar key={face.name} name={face.name} src={face.avatarUrl} size="sm" className="ring-2 ring-background" />
-            ))}
-          </div>
-        ) : (
-          <Sparkles className="h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
-        )}
-        <h2 id="spotlight-summary-title" className="min-w-0 flex-1 text-base font-semibold">
-          Spotlight for you
+        <Sparkles className="h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
+        <h2 id="spotlight-summary-title" className="min-w-0 flex-1 truncate text-base font-semibold">
+          Spotlight <span data-spotlight-summary-eyebrow className="font-normal text-muted-foreground">· {slide.eyebrow}</span>
         </h2>
-        <button
-          type="button"
-          aria-label="Dismiss Spotlight for you"
-          onClick={() => {
-            context.dismissSummary();
-            trackSpotlight("summary-dismissed", { cardType: "spotlight-summary" });
-          }}
-          className="-m-1 flex-shrink-0 rounded-full p-1 text-muted-foreground focus:outline-none focus-visible:ring-2 focus-visible:ring-ring [@media(hover:hover)]:hover:bg-accent [@media(hover:hover)]:hover:text-foreground"
-        >
-          <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        {dismiss}
       </div>
 
-      {summary.top && (
-        <p data-spotlight-summary-top className="text-sm">
-          <Link href={summary.top.href} className="font-medium [@media(hover:hover)]:hover:text-primary">
-            {summary.top.title}
-          </Link>
-          {summary.top.byline && <span className="text-muted-foreground"> · {summary.top.byline}</span>}
-        </p>
-      )}
-
-      {/* Wraps instead of scrolling sideways, so a swipe here still switches panes. */}
-      <div className="flex flex-wrap items-center gap-2">
-        {chips.map((chip) => (
-          <a
-            key={chip.kind}
-            data-spotlight-summary-chip={chip.kind}
-            href={chip.href}
-            onClick={(event) => {
-              event.preventDefault();
-              trackSpotlight("summary-chip", { cardType: chip.kind });
-              context.openSpotlight(chip.kind);
-            }}
-            className={countChipClassName}
+      {/* Slides stacked in one grid cell and crossfaded (never slid sideways, so a swipe here still switches panes). */}
+      <div className="relative grid">
+        {slides.map((item, slideIndex) => (
+          <div
+            key={item.kind}
+            data-spotlight-summary-slide={item.kind}
+            data-active={slideIndex === current ? "true" : undefined}
+            aria-hidden="true"
+            className={cn(
+              "flex gap-7 transition-opacity duration-500 ease-in-out [grid-area:1/1] motion-reduce:transition-none",
+              slideIndex === current ? "opacity-100" : "pointer-events-none opacity-0",
+            )}
           >
-            {chip.label}
-          </a>
+            <Avatar name={item.name} src={item.avatarUrl} size="lg" className="mt-3 h-14 w-14 flex-shrink-0 text-lg" />
+            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+              <span className="truncate text-sm font-semibold">{item.name}</span>
+              <SpeechBubble kind={item.kind}>
+                <p className="text-sm font-medium text-muted-foreground">{BUBBLE_LINE[item.kind]}</p>
+                {item.title && <p className="line-clamp-2 text-base font-bold leading-snug">{item.title}</p>}
+              </SpeechBubble>
+            </div>
+          </div>
         ))}
-        <button
-          type="button"
+        {/* The whole slide opens the pane at the category on screen. */}
+        <a
           data-spotlight-summary-open
-          onClick={() => {
-            trackSpotlight("summary-opened", { cardType: "spotlight-summary" });
-            context.openSpotlight();
+          href={spotlightHref(slide.kind)}
+          aria-label={slideLabel}
+          onClick={(event) => {
+            event.preventDefault();
+            trackSpotlight("summary-opened", { cardType: slide.kind });
+            context.openSpotlight(slide.kind);
           }}
-          className={chipClassName("primary", "ml-auto")}
-        >
-          <Sparkles className="h-4 w-4" aria-hidden="true" />
-          Open Spotlight
-        </button>
+          className="absolute inset-0 z-[1] rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        />
+      </div>
+
+      {/* The chips: counts, and the carousel's position. Wraps instead of scrolling sideways, so a swipe here still switches panes. */}
+      <div className="flex flex-wrap items-center gap-2">
+        {chips.map((chip) => {
+          const active = chip.kind === slide.kind;
+          return (
+            <a
+              key={chip.kind}
+              data-spotlight-summary-chip={chip.kind}
+              data-active={active ? "true" : undefined}
+              aria-current={active ? "true" : undefined}
+              href={chip.href}
+              onClick={(event) => {
+                event.preventDefault();
+                trackSpotlight("summary-chip", { cardType: chip.kind });
+                context.openSpotlight(chip.kind);
+              }}
+              className={cn(countChipClassName, active ? countChipActive : countChipIdle)}
+            >
+              {chip.label}
+              {showNew && chip.hasNew && (
+                <>
+                  <span data-spotlight-summary-new aria-hidden="true" className="h-2 w-2 flex-shrink-0 rounded-full bg-orange-500" />
+                  <span className="sr-only">, new</span>
+                </>
+              )}
+            </a>
+          );
+        })}
       </div>
     </li>
   );

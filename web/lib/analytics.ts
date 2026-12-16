@@ -64,7 +64,7 @@ export const SPOTLIGHT_EVENTS: { event: SpotlightEvent; meaning: string }[] = [
   { event: "introduced", meaning: "Send a hello / Welcome them sent (by card type)" },
   { event: "followed", meaning: "Follow tapped on a people card (by card type)" },
   { event: "summary-shown", meaning: "The All feed's Spotlight summary row was shown" },
-  { event: "summary-opened", meaning: "Open Spotlight tapped on the summary row" },
+  { event: "summary-opened", meaning: "A summary row slide was tapped (by rail kind: help, unanswered, people, new-members)" },
   { event: "summary-chip", meaning: "A summary row chip was tapped (by rail kind: help, unanswered, people, new-members)" },
   { event: "summary-dismissed", meaning: "The summary row was dismissed" },
 ];

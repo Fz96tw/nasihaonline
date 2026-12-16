@@ -49,12 +49,12 @@ function SpotlightLabel({ hasNew }: { hasNew: boolean }) {
 }
 
 /**
- * The Spotlight summary (1.15 / 1.16): what's new per kind, which lights the
- * pill's dot, and what the All feed's summary row shows. Loaded once after
- * the feed, never holding it up; a failed load just means no dot and no row.
- * Once the pane has been opened on this page view the dot and the row are
- * gone (the pane records the visit for the member's other devices), and a
- * summary that arrives after that is ignored.
+ * The Spotlight summary (1.15 / 1.16 / 1.20): what's new per kind, which
+ * lights the pill's dot, and what the All feed's summary row shows. Loaded
+ * once after the feed, never holding it up; a failed load just means no dot
+ * and no row. Once the pane has been opened on this page view the dot is gone
+ * (the pane records the visit for the member's other devices), but the row
+ * stays, as a reminder (1.20), without its new dots.
  */
 function useSpotlightSummaryData(spotlightOpen: boolean): { summary: SpotlightSummary | null; opened: boolean } {
   const [summary, setSummary] = useState<SpotlightSummary | null>(null);
@@ -62,12 +62,11 @@ function useSpotlightSummaryData(spotlightOpen: boolean): { summary: SpotlightSu
   if (spotlightOpen) opened.current = true;
 
   useEffect(() => {
-    if (opened.current) return;
     let cancelled = false;
     fetch("/api/me/spotlight/new", { cache: "no-store" })
       .then((response) => (response.ok ? (response.json() as Promise<SpotlightSummary>) : null))
       .then((result) => {
-        if (!cancelled && !opened.current) setSummary(result);
+        if (!cancelled) setSummary(result);
       })
       .catch(() => {
         // No dot and no row: the pill and the feed work as before.
@@ -139,7 +138,7 @@ export function WhatsNewPanes({
     syncViewParam(id);
   }, []);
 
-  /** The summary row's chips (filtered to their kind, via the same ?rail= a link would use, 1.19) and Open Spotlight (unfiltered). */
+  /** The summary row's slides and chips: the pane filtered to their kind, via the same ?rail= a link would use (1.19). */
   const openSpotlight = useCallback(
     (kind?: SpotlightRailKind) => {
       try {
@@ -165,7 +164,7 @@ export function WhatsNewPanes({
       openSpotlight,
       dismissSummary: () => {
         setSummaryDismissed(true);
-        // On every device, until the counts (and so the key) change: the member's own card state.
+        // On every device, for SUMMARY_DISMISS_DAYS or until something new arrives: the member's own card state.
         if (summary) postCardAction(summary.key, "opted_out");
       },
     }),

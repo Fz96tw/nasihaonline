@@ -315,9 +315,9 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     );
   });
 
-  // --- 1.16 Spotlight summary row -----------------------------------------------
+  // --- 1.16 / 1.20 Spotlight summary row ------------------------------------------
 
-  it("[INV:content-visibility-everywhere] [AC:c2a563ab:ac_1] the summary names a real new help request and who asked, never one the viewer can't open", async () => {
+  it("[INV:content-visibility-everywhere] [AC:3c6da9e8:ac_12] the summary's help slide is a real help request and who asked, never one the viewer can't open", async () => {
     const author = await member("sum-author", {}, { careerStage: "student" });
     const viewer = await member("sum-viewer", {}, {
       careerStage: "student",
@@ -331,20 +331,27 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
 
     const summary = await sp.getSpotlightSummary(await fresh(viewer));
     assert.ok(summary.counts.help >= 1);
-    assert.equal(summary.top?.kind, "help");
-    // Other help requests in the scratch DB may be newer; the top one is always a help request from the rails.
+    // New categories lead, so the help slide (new) comes before any category with nothing new.
+    const help = summary.slides.find((slide) => slide.kind === "help");
+    assert.ok(help);
+    assert.equal(help.isNew, true);
+    // Other help requests in the scratch DB may be newer; the slide is always one of the rail's own items.
     const { rails } = await sp.getSpotlightRails(await fresh(viewer));
-    const helpIds = rails.find((rail) => rail.kind === "help")?.items.map((item) => item.id) ?? [];
-    assert.ok(helpIds.includes(asked.id));
-    assert.notEqual(summary.top?.href, `/forums/${gatedForumId}/${gated.id}`);
-    const ownRow = rails.find((rail) => rail.kind === "help")?.items.find((item) => item.id === asked.id);
+    const helpRail = rails.find((rail) => rail.kind === "help");
+    const helpHrefs = helpRail?.items.map((item) => item.href) ?? [];
+    assert.ok(helpRail?.items.some((item) => item.id === asked.id));
+    assert.ok(helpHrefs.includes(help.href));
+    assert.equal(help.eyebrow, helpRail?.eyebrow);
+    assert.ok(summary.slides.every((slide) => !slide.href.includes(gated.id)));
+    const ownRow = helpRail?.items.find((item) => item.id === asked.id);
     assert.equal(ownRow?.author?.name, `SPOT sum-author ${suffix}`);
-    assert.ok(summary.avatars.length >= 1 && summary.avatars.length <= 3);
+    // One slide per rail, never more.
+    assert.equal(summary.slides.length, rails.length);
     assert.ok(summary.key.startsWith(`spotlight-summary:${summary.counts.help}-${summary.counts.unanswered}-${summary.counts.people}-${summary.counts["new-members"]}-`));
     assert.equal(summary.dismissed, false);
   });
 
-  it("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] a dismissal holds on every device until the counts change, and only for that member", async () => {
+  it("[INV:engagement-state-own-row] [AC:c2a563ab:ac_5] [AC:3c6da9e8:ac_14] a dismissal holds on every device for 3 days or until something new arrives, and only for that member", async () => {
     const author = await member("dismiss-author", {}, { careerStage: "student" });
     const viewer = await member("dismiss-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
     const bystander = await member("dismiss-bystander", {}, { careerStage: "student", interestAreas: ["fishing"] });
@@ -357,24 +364,45 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.equal((await sp.getSpotlightSummary(await fresh(viewer))).dismissed, true);
     assert.equal((await sp.getSpotlightSummary(await fresh(bystander))).dismissed, false, "another member's row is untouched");
 
-    // Something new changes the key (even when a full rail keeps its count), so the row comes back.
+    // Opening the pane afterwards (nothing new any more) doesn't bring it back.
+    const { railItemRefs } = await import("@/lib/spotlight");
+    await sp.recordSpotlightVisit(viewer.id, railItemRefs((await sp.getSpotlightRails(await fresh(viewer))).rails));
+    const quiet = await sp.getSpotlightSummary(await fresh(viewer));
+    assert.equal(quiet.counts.total, 0);
+    assert.equal(quiet.dismissed, true);
+
+    // Three days on, it's back even with nothing new.
+    await db.engagementCardState.updateMany({
+      where: { userId: viewer.id, cardKey: first.key },
+      data: { updatedAt: new Date(Date.now() - 4 * 24 * 60 * 60 * 1000) },
+    });
+    assert.equal((await sp.getSpotlightSummary(await fresh(viewer))).dismissed, false);
+
+    // Dismissed again, then something new changes the key (even when a full rail keeps its count): back at once.
+    const again = await sp.getSpotlightSummary(await fresh(viewer));
+    await sp.recordEngagementCardAction(viewer.id, again.key, "opted_out");
+    assert.equal((await sp.getSpotlightSummary(await fresh(viewer))).dismissed, true);
     await helpThread(author.id, `Dismiss help later ${suffix}`);
     const later = await sp.getSpotlightSummary(await fresh(viewer));
-    assert.notEqual(later.key, first.key);
+    assert.notEqual(later.key, again.key);
     assert.equal(later.dismissed, false);
   });
 
-  it("[AC:c2a563ab:ac_3] with nothing new there is nothing to show", async () => {
+  it("[AC:3c6da9e8:ac_1] with nothing new, the row still shows Spotlight's existing items", async () => {
     const { railItemRefs, showSpotlightSummary } = await import("@/lib/spotlight");
     const author = await member("quiet-author", {}, { careerStage: "student" });
     const viewer = await member("quiet-viewer", {}, { careerStage: "student", interestAreas: ["fishing"] });
-    await helpThread(author.id, `Quiet help ${suffix}`);
+    const asked = await helpThread(author.id, `Quiet help ${suffix}`);
     const { rails } = await sp.getSpotlightRails(await fresh(viewer));
     await sp.recordSpotlightVisit(viewer.id, railItemRefs(rails));
     const summary = await sp.getSpotlightSummary(await fresh(viewer));
     assert.equal(summary.counts.total, 0);
-    assert.equal(summary.top, null);
-    assert.equal(showSpotlightSummary(summary), false);
+    assert.ok(summary.slides.length > 0);
+    assert.ok(summary.slides.every((slide) => !slide.isNew));
+    assert.ok(summary.totals.help >= 1);
+    assert.ok(rails.find((rail) => rail.kind === "help")?.items.some((item) => item.id === asked.id));
+    assert.equal(summary.empty, false);
+    assert.equal(showSpotlightSummary(summary), true);
   });
 
   // --- 1.10 Spotlight ---------------------------------------------------------

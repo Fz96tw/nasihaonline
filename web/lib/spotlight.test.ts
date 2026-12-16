@@ -38,8 +38,14 @@ import {
   showSpotlightSummary,
   summaryChips,
   summaryContent,
+  summaryDismissed,
   summaryKey,
   summaryRowAllowed,
+  nextSlideIndex,
+  carouselRotates,
+  ADD_INTERESTS_HREF,
+  SUMMARY_DISMISS_DAYS,
+  SUMMARY_SLIDE_MS,
   summaryRowIndex,
   type SpotlightNewCounts,
   type SpotlightSummary,
@@ -336,7 +342,7 @@ describe("New in Spotlight (1.15)", () => {
   });
 });
 
-describe("Spotlight summary row (1.16)", () => {
+describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
   const counts = (help: number, unanswered: number, people: number, newMembers: number): SpotlightNewCounts => ({
     help,
     unanswered,
@@ -346,21 +352,26 @@ describe("Spotlight summary row (1.16)", () => {
   });
   const summary = (overrides: Partial<SpotlightSummary> = {}): SpotlightSummary => ({
     counts: counts(1, 0, 0, 0),
-    top: { kind: "help", title: "Help me", byline: "Sara is asking for help", href: "/forums/x/1" },
-    avatars: [],
+    totals: { help: 1, unanswered: 0, people: 0, "new-members": 0 },
+    slides: [
+      { kind: "help", eyebrow: "Can you help?", name: "Sara", avatarUrl: null, title: "Help me", href: "/forums/x/1", isNew: true },
+    ],
+    empty: false,
     key: "spotlight-summary:1-0-0-0-x",
     dismissed: false,
     ...overrides,
   });
-  function railWithAuthors(kind: "help" | "unanswered", ids: string[]): SpotlightCard {
+  function railWithAuthors(kind: "help" | "unanswered", ids: string[], eyebrow: string = kind): SpotlightCard {
     return {
       ...card(kind, `${kind}:x`, 0),
-      items: ids.map((id) => ({ id, title: `Title ${id}`, href: `/forums/f/${id}`, author: { name: `Author ${id}`, avatarUrl: null } })),
+      eyebrow,
+      items: ids.map((id) => ({ id, title: `Title ${id}`, href: `/forums/f/${id}`, author: { name: `Author ${id}`, avatarUrl: `/avatars/a-${id}` } })),
     };
   }
-  function people(kind: "people" | "new-members", ids: string[]): SpotlightCard {
+  function people(kind: "people" | "new-members", ids: string[], eyebrow: string = kind): SpotlightCard {
     return {
       ...card(kind, `${kind}:x`, 0),
+      eyebrow,
       people: ids.map((id) => ({
         id,
         name: `Member ${id}`,
@@ -373,48 +384,173 @@ describe("Spotlight summary row (1.16)", () => {
       })),
     };
   }
+  const allRails = () => [
+    railWithAuthors("help", ["h1", "h2"], "Can you help?"),
+    railWithAuthors("unanswered", ["u1"], "Waiting to hear from you"),
+    people("people", ["p1", "p2"], "Start a conversation"),
+    people("new-members", ["n1"], "New here"),
+  ];
+  const everythingSeen = (rails: SpotlightCard[]) => new Set(railItemRefs(rails).map((ref) => seenItemKey(ref.kind, ref.id)));
 
-  test("[AC:c2a563ab:ac_1] the row names the most relevant new item with its author, a chip per kind with something new, and up to three faces", () => {
-    const rails = [railWithAuthors("help", ["h1", "h2"]), railWithAuthors("unanswered", ["u1"]), people("people", ["p1", "p2"]), people("new-members", ["n1"])];
-    const seen = new Set([seenItemKey("help", "h1")]);
-    const { top, avatars } = summaryContent(rails, spotlightNewItems(rails, seen));
-    // h1 was seen, so the newest unseen help request leads, with who asked.
-    assert.deepEqual(top, { kind: "help", title: "Title h2", byline: "Author h2 is asking for help", href: "/forums/f/h2" });
-    // New members first, then people, capped at three.
-    assert.deepEqual(avatars.map((face) => face.name), ["Member n1", "Member p1", "Member p2"]);
-    assert.deepEqual(summaryChips(counts(2, 1, 0, 3)), [
-      { kind: "help", label: "2 need help", href: "/whats-new?view=spotlight&rail=help" },
-      { kind: "unanswered", label: "1 unanswered", href: "/whats-new?view=spotlight&rail=unanswered" },
-      { kind: "new-members", label: "3 new", href: "/whats-new?view=spotlight&rail=new-members" },
-    ]);
-    assert.equal(summaryChips(counts(0, 0, 4, 0))[0].label, "4 share your interests");
-  });
-
-  test("[AC:c2a563ab:ac_1] with no new help request the row names a question, then a new member; authors fill the faces", () => {
-    const rails = [railWithAuthors("help", ["h1"]), railWithAuthors("unanswered", ["u1"]), people("new-members", ["n1"])];
-    const allButQuestion = new Set([seenItemKey("help", "h1"), seenItemKey("new-members", "n1")]);
-    const question = summaryContent(rails, spotlightNewItems(rails, allButQuestion));
-    assert.deepEqual(question.top, { kind: "unanswered", title: "Title u1", byline: "asked by Author u1", href: "/forums/f/u1" });
-    assert.deepEqual(question.avatars, [{ name: "Author u1", avatarUrl: null }]);
-    const onlyMember = summaryContent(rails, spotlightNewItems(rails, new Set([seenItemKey("help", "h1"), seenItemKey("unanswered", "u1")])));
-    assert.equal(onlyMember.top?.title, "Member n1");
-    assert.equal(onlyMember.top?.byline, "just joined");
-  });
-
-  test("[AC:c2a563ab:ac_2] the row has one fixed place: after the 5th item, or the last when there are fewer", () => {
+  test("[AC:3c6da9e8:ac_1] the row shows whenever Spotlight has anything, new or not, at one fixed place after the 5th item", () => {
+    const rails = allRails();
+    const seen = everythingSeen(rails);
+    const nothingNew = summary({ counts: counts(0, 0, 0, 0), ...summaryContent(rails, spotlightNewItems(rails, seen)) });
+    assert.equal(nothingNew.slides.length, 4);
+    assert.equal(showSpotlightSummary(nothingNew), true, "shown with nothing new");
+    assert.equal(showSpotlightSummary(summary()), true, "shown with something new");
     assert.equal(summaryRowIndex(20), 5);
     assert.equal(summaryRowIndex(40), 5, "loading more never moves or repeats it");
     assert.equal(summaryRowIndex(3), 3);
     assert.equal(summaryRowIndex(0), 0);
   });
 
-  test("[AC:c2a563ab:ac_3] no row without something new, during a search or with a type filter", () => {
+  test("[AC:3c6da9e8:ac_12] one slide per category in pane order, each a person with the category's heading; the top new item, else the top item", () => {
+    const rails = allRails();
+    const { slides } = summaryContent(rails, spotlightNewItems(rails, everythingSeen(rails)));
+    assert.deepEqual(
+      slides.map((slide) => [slide.kind, slide.eyebrow]),
+      [
+        ["help", "Can you help?"],
+        ["unanswered", "Waiting to hear from you"],
+        ["people", "Start a conversation"],
+        ["new-members", "New here"],
+      ],
+    );
+    // Nothing new: each category's top item, with who asked and the question's title.
+    assert.deepEqual(slides[0], {
+      kind: "help",
+      eyebrow: "Can you help?",
+      name: "Author h1",
+      avatarUrl: "/avatars/a-h1",
+      title: "Title h1",
+      href: "/forums/f/h1",
+      isNew: false,
+    });
+    // People: the member, no title, their profile.
+    assert.deepEqual(slides[2], {
+      kind: "people",
+      eyebrow: "Start a conversation",
+      name: "Member p1",
+      avatarUrl: "/avatars/p1",
+      title: null,
+      href: "/members/p1",
+      isNew: false,
+    });
+    // h1 seen, h2 new: the help slide shows h2.
+    const seen = new Set([seenItemKey("help", "h1")]);
+    const withNew = summaryContent(rails, spotlightNewItems(rails, seen)).slides;
+    assert.equal(withNew.find((slide) => slide.kind === "help")?.title, "Title h2");
+    // Empty rails get no slide.
+    const sparse = [railWithAuthors("help", []), people("people", ["p1"])];
+    assert.deepEqual(summaryContent(sparse, []).slides.map((slide) => slide.kind), ["people"]);
+  });
+
+  test("[AC:3c6da9e8:ac_13] categories with something new lead the rotation and their chips carry the new dot; with nothing new, no dots", () => {
+    const rails = allRails();
+    const seen = everythingSeen(rails);
+    seen.delete(seenItemKey("new-members", "n1"));
+    seen.delete(seenItemKey("unanswered", "u1"));
+    const newRefs = spotlightNewItems(rails, seen);
+    const content = summaryContent(rails, newRefs);
+    assert.deepEqual(content.slides.map((slide) => slide.kind), ["unanswered", "new-members", "help", "people"]);
+    const chips = summaryChips({ ...content, counts: spotlightNewCounts(rails, seen) });
+    assert.deepEqual(chips.map((chip) => [chip.kind, chip.hasNew]), [
+      ["unanswered", true],
+      ["new-members", true],
+      ["help", false],
+      ["people", false],
+    ]);
+    const quiet = summaryContent(rails, []);
+    assert.ok(summaryChips({ ...quiet, counts: counts(0, 0, 0, 0) }).every((chip) => !chip.hasNew));
+  });
+
+  test("[AC:3c6da9e8:ac_3] the carousel steps to the next slide, looping", () => {
+    assert.equal(SUMMARY_SLIDE_MS, 3000);
+    assert.equal(nextSlideIndex(0, 4), 1);
+    assert.equal(nextSlideIndex(3, 4), 0, "loops back to the first");
+    assert.equal(carouselRotates({ slideCount: 2, reducedMotion: false, hovered: false, focused: false, onScreen: true }), true);
+  });
+
+  test("[AC:3c6da9e8:ac_4] rotation pauses while hovered, focused or off screen", () => {
+    const base = { slideCount: 3, reducedMotion: false, hovered: false, focused: false, onScreen: true };
+    assert.equal(carouselRotates(base), true);
+    assert.equal(carouselRotates({ ...base, hovered: true }), false);
+    assert.equal(carouselRotates({ ...base, focused: true }), false);
+    assert.equal(carouselRotates({ ...base, onScreen: false }), false);
+  });
+
+  test("[AC:3c6da9e8:ac_5] reduced motion or a single category: one static slide", () => {
+    const base = { slideCount: 3, reducedMotion: false, hovered: false, focused: false, onScreen: true };
+    assert.equal(carouselRotates({ ...base, reducedMotion: true }), false);
+    assert.equal(carouselRotates({ ...base, slideCount: 1 }), false);
+    assert.equal(nextSlideIndex(0, 1), 0);
+    assert.equal(nextSlideIndex(0, 0), 0);
+  });
+
+  test("[AC:3c6da9e8:ac_6] one chip per slide, in slide order; new kinds count new items, others count everything", () => {
+    const rails = allRails();
+    const seen = everythingSeen(rails);
+    seen.delete(seenItemKey("help", "h2"));
+    const content = summaryContent(rails, spotlightNewItems(rails, seen));
+    const chips = summaryChips({ ...content, counts: spotlightNewCounts(rails, seen) });
+    assert.deepEqual(chips.map((chip) => chip.kind), content.slides.map((slide) => slide.kind));
+    assert.deepEqual(chips.map((chip) => chip.label), ["1 need help", "1 unanswered", "2 share your interests", "1 new"]);
+  });
+
+  test("[AC:3c6da9e8:ac_7] [AC:db89a296:ac_3] a slide or chip opens the pane filtered to its kind", () => {
+    const chips = summaryChips({ ...summaryContent(allRails(), []), counts: counts(0, 0, 0, 0) });
+    assert.deepEqual(
+      chips.map((chip) => chip.href),
+      [
+        "/whats-new?view=spotlight&rail=help",
+        "/whats-new?view=spotlight&rail=unanswered",
+        "/whats-new?view=spotlight&rail=people",
+        "/whats-new?view=spotlight&rail=new-members",
+      ],
+    );
+  });
+
+  test("[AC:3c6da9e8:ac_14] the × hides the row for 3 days, or until something new arrives", () => {
+    const now = new Date("2026-12-16T12:00:00Z");
+    const daysAgo = (days: number) => new Date(now.getTime() - days * 24 * 60 * 60 * 1000);
+    const key = "spotlight-summary:1-0-0-0-abc";
+    const quietKey = "spotlight-summary:0-0-0-0-zzz";
+    // Dismissed these exact new items 2 days ago: still hidden.
+    assert.equal(summaryDismissed(key, 1, [{ cardKey: key, updatedAt: daysAgo(2) }], now), true);
+    // 4 days ago: back.
+    assert.equal(summaryDismissed(key, 1, [{ cardKey: key, updatedAt: daysAgo(4) }], now), false);
+    assert.equal(SUMMARY_DISMISS_DAYS, 3);
+    // Something new since (a different key): back at once.
+    assert.equal(summaryDismissed("spotlight-summary:2-0-0-0-def", 2, [{ cardKey: key, updatedAt: daysAgo(1) }], now), false);
+    // Nothing new now (e.g. the pane was opened after dismissing): any recent dismissal holds.
+    assert.equal(summaryDismissed(quietKey, 0, [{ cardKey: key, updatedAt: daysAgo(1) }], now), true);
+    assert.equal(summaryDismissed(quietKey, 0, [{ cardKey: key, updatedAt: daysAgo(5) }], now), false);
+    // Other cards' states never count.
+    assert.equal(summaryDismissed(quietKey, 0, [{ cardKey: "launch:help-buttons", updatedAt: daysAgo(1) }], now), false);
+    assert.equal(showSpotlightSummary(summary({ dismissed: true })), false);
+  });
+
+  test("[AC:3c6da9e8:ac_15] with nothing in any category, the summary is empty and the row still shows (the add-interests slide)", () => {
+    const content = summaryContent([], []);
+    assert.deepEqual(content, { slides: [], totals: { help: 0, unanswered: 0, people: 0, "new-members": 0 }, empty: true });
+    assert.equal(showSpotlightSummary(summary({ counts: counts(0, 0, 0, 0), ...content })), true);
+    assert.equal(ADD_INTERESTS_HREF, "/profile#interest-areas");
+  });
+
+  test("[AC:3c6da9e8:ac_16] no row during a search or with a type filter", () => {
     assert.equal(summaryRowAllowed(undefined, undefined), true);
     assert.equal(summaryRowAllowed("fishing", undefined), false);
     assert.equal(summaryRowAllowed(undefined, "event"), false);
     assert.equal(summaryRowAllowed(undefined, "help"), false);
-    assert.equal(showSpotlightSummary(summary()), true);
-    assert.equal(showSpotlightSummary(summary({ counts: counts(0, 0, 0, 0), top: null })), false);
+  });
+
+  test("[AC:3c6da9e8:ac_18] error case: an item with no author shows as \"A member\" with no photo, and keeps its slide", () => {
+    const rail: SpotlightCard = { ...card("help", "help:x", 0), eyebrow: "Can you help?", items: [{ id: "h9", title: "Orphan question", href: "/forums/f/h9" }] };
+    const [slide] = summaryContent([rail], []).slides;
+    assert.equal(slide.name, "A member");
+    assert.equal(slide.avatarUrl, null);
+    assert.equal(slide.title, "Orphan question");
   });
 
   test("[AC:c2a563ab:ac_5] a dismissal names the counts and the new items, so it holds until either changes", () => {
@@ -429,10 +565,9 @@ describe("Spotlight summary row (1.16)", () => {
     assert.notEqual(summaryKey(counts(2, 0, 0, 0), refs("b", "c")), key);
     // It passes the card-outcome route's key check.
     assert.match(key, /^[a-z-]+:[A-Za-z0-9_:.\-]+$/);
-    assert.equal(showSpotlightSummary(summary({ dismissed: true })), false);
   });
 
-  test("[AC:c2a563ab:ac_7] error case: a summary that couldn't load means no row", () => {
+  test("[AC:3c6da9e8:ac_17] [AC:c2a563ab:ac_7] error case: a summary that couldn't load means no row", () => {
     assert.equal(showSpotlightSummary(null), false);
     assert.equal(showSpotlightSummary(undefined), false);
   });
@@ -543,10 +678,7 @@ describe("Spotlight filter pills (1.19)", () => {
     assert.equal(railFromLocation("?view=spotlight", ""), null);
     assert.equal(spotlightHref("help"), "/whats-new?view=spotlight&rail=help");
     assert.equal(spotlightHref(null), "/whats-new?view=spotlight");
-    assert.deepEqual(summaryChips(newCounts(0, 2, 0, 1)).map((chip) => chip.href), [
-      "/whats-new?view=spotlight&rail=unanswered",
-      "/whats-new?view=spotlight&rail=new-members",
-    ]);
+    assert.equal(spotlightHref("unanswered"), "/whats-new?view=spotlight&rail=unanswered");
   });
 
   test("[AC:db89a296:ac_4] a pill has a dot when its kind had new items, until the member chooses it", () => {
