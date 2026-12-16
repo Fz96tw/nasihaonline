@@ -504,17 +504,10 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     assert.deepEqual(chips.map((chip) => chip.label), ["1 need help", "1 unanswered", "2 share your interests", "1 new"]);
   });
 
-  test("[AC:3c6da9e8:ac_7] [AC:db89a296:ac_3] a slide or chip opens the pane filtered to its kind", () => {
+  test("a slide or chip opens the Spotlight pane unfiltered (All), so the member explores from the top", () => {
     const chips = summaryChips({ ...summaryContent(allRails(), []), counts: counts(0, 0, 0, 0) });
-    assert.deepEqual(
-      chips.map((chip) => chip.href),
-      [
-        "/whats-new?view=spotlight&rail=help",
-        "/whats-new?view=spotlight&rail=unanswered",
-        "/whats-new?view=spotlight&rail=people",
-        "/whats-new?view=spotlight&rail=new-members",
-      ],
-    );
+    assert.equal(chips.length, 4);
+    assert.ok(chips.every((chip) => chip.href === "/whats-new?view=spotlight"));
   });
 
   test("[AC:3c6da9e8:ac_14] the × hides the row for 3 days, or until something new arrives", () => {

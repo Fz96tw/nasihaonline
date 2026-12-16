@@ -652,12 +652,12 @@ export type SummaryChip = { kind: SpotlightRailKind; label: string; href: string
  * One chip per slide, in slide order, so the highlighted chip walks along
  * with the carousel. A kind with something new counts its new items and
  * carries the new dot; otherwise it counts everything in its rail. Each
- * opens the Spotlight pane filtered to its kind (1.19).
+ * opens the Spotlight pane at the top, unfiltered (All), like the slide.
  */
 export function summaryChips(summary: Pick<SpotlightSummary, "slides" | "counts" | "totals">): SummaryChip[] {
   return summary.slides.map(({ kind }) => {
     const hasNew = summary.counts[kind] > 0;
-    return { kind, label: CHIP_LABELS[kind](hasNew ? summary.counts[kind] : summary.totals[kind]), href: spotlightHref(kind), hasNew };
+    return { kind, label: CHIP_LABELS[kind](hasNew ? summary.counts[kind] : summary.totals[kind]), href: spotlightHref(), hasNew };
   });
 }
 

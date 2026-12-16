@@ -24,7 +24,7 @@ import { cn } from "@/lib/utils";
 // through one person per Spotlight category every SUMMARY_SLIDE_MS. The
 // count chips under it double as the carousel's position: the chip for the
 // slide on screen is highlighted. Tapping the slide or a chip opens the
-// Spotlight pane filtered to that category. It shows whenever the summary
+// Spotlight pane at the top, unfiltered (All), so the member explores from there. It shows whenever the summary
 // loaded (new or not; an empty Spotlight gets an add-interests slide) unless
 // the member dismissed it recently, and renders nothing if it couldn't load.
 
@@ -181,15 +181,15 @@ export function SpotlightSummaryRow() {
             </div>
           </div>
         ))}
-        {/* The whole slide opens the pane at the category on screen. */}
+        {/* The whole slide opens the pane at the top, under All. */}
         <a
           data-spotlight-summary-open
-          href={spotlightHref(slide.kind)}
+          href={spotlightHref()}
           aria-label={slideLabel}
           onClick={(event) => {
             event.preventDefault();
             trackSpotlight("summary-opened", { cardType: slide.kind });
-            context.openSpotlight(slide.kind);
+            context.openSpotlight();
           }}
           className="absolute inset-0 z-[1] rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
@@ -209,7 +209,7 @@ export function SpotlightSummaryRow() {
               onClick={(event) => {
                 event.preventDefault();
                 trackSpotlight("summary-chip", { cardType: chip.kind });
-                context.openSpotlight(chip.kind);
+                context.openSpotlight();
               }}
               className={cn(countChipClassName, active ? countChipActive : countChipIdle)}
             >
