@@ -289,7 +289,7 @@ describe("Spotlight tab (1.13)", () => {
     assert.deepEqual(Object.values(RAIL_ANCHORS), ["help", "unanswered", "people", "new-members"]);
   });
 
-  test("[AC:7689bd37:ac_4] the New here rail says Welcome them; Start a conversation says Send a hello", () => {
+  test("[AC:7689bd37:ac_4] the Greet new members rail says Welcome them; Start a conversation says Send a hello", () => {
     assert.equal(helloLabel("new-members"), "Welcome them");
     assert.equal(helloLabel("people"), "Send a hello");
   });
@@ -396,7 +396,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     railWithAuthors("help", ["h1", "h2"], "Can you help?"),
     railWithAuthors("unanswered", ["u1"], "Waiting to hear from you"),
     people("people", ["p1", "p2"], "Start a conversation"),
-    people("new-members", ["n1"], "New here"),
+    people("new-members", ["n1"], "Greet new members"),
   ];
   const everythingSeen = (rails: SpotlightCard[]) => new Set(railItemRefs(rails).map((ref) => seenItemKey(ref.kind, ref.id)));
 
@@ -422,7 +422,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
         ["help", "Can you help?"],
         ["unanswered", "Waiting to hear from you"],
         ["people", "Start a conversation"],
-        ["new-members", "New here"],
+        ["new-members", "Greet new members"],
       ],
     );
     // Nothing new: each category's top item, with who asked and the question's title.
@@ -733,7 +733,7 @@ describe("Spotlight filter pills (1.19)", () => {
     headed("help", "Can you help?"),
     headed("unanswered", "Waiting to hear from you"),
     headed("people", "Start a conversation"),
-    headed("new-members", "New here"),
+    headed("new-members", "Greet new members"),
   ];
   const newCounts = (help: number, unanswered: number, people: number, newMembers: number): SpotlightNewCounts => ({
     help,
@@ -751,7 +751,7 @@ describe("Spotlight filter pills (1.19)", () => {
         ["help", "Can you help?"],
         ["unanswered", "Waiting to hear from you"],
         ["people", "Start a conversation"],
-        ["new-members", "New here"],
+        ["new-members", "Greet new members"],
       ],
     );
     // Only kinds with a rail get a pill.

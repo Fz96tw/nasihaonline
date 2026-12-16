@@ -530,11 +530,8 @@ async function newMembersCard(userId: string, profile: MemberProfile, limit = CA
   return {
     key: `new-members:${shown[0].userId}`,
     kind: "new-members",
-    eyebrow: "New here",
-    title:
-      shown.length === 1
-        ? "Someone new just joined. Want to say hello?"
-        : `${shown.length} new members just joined. Want to say hello?`,
+    eyebrow: "Greet new members",
+    title: `They joined in the last ${NEW_MEMBER_WINDOW_DAYS} days. A quick hello makes a big difference.`,
     body: "A quick hello makes a big difference in someone's first week.",
     items: shown.map((match) => personItem(match)),
     people: shown.map((match) => person(match, preferredOpenToOf(profile), true)),

@@ -459,7 +459,7 @@ export function whatsNewInitialPane(view: string | null | undefined, followsSome
   return panes.find((pane) => pane === view && pane !== "all") ?? "all";
 }
 
-/** The label on a people rail's hello button: New here says "Welcome them". */
+/** The label on a people rail's hello button: Greet new members says "Welcome them". */
 export function helloLabel(kind: SpotlightCardKind): string {
   return kind === "new-members" ? "Welcome them" : "Send a hello";
 }
