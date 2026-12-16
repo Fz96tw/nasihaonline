@@ -75,11 +75,11 @@ const BUBBLE_TONE_DEFAULT: BubbleTone = {
 const TAIL_FILL = "M24 0 Q14 3 1 2 Q12 9 24 14 Z";
 const TAIL_EDGE = "M24 0.5 Q14 3 1 2 Q12 9 24 14";
 
-/** A speech bubble whose tail points left at the row's avatar. */
+/** A speech bubble whose tail points left at the row's avatar. As wide as its text (long titles wrap at the row's width), not the full row. */
 function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; children: ReactNode; className?: string }) {
   const tone = BUBBLE_TONES[kind] ?? BUBBLE_TONE_DEFAULT;
   return (
-    <div data-spotlight-bubble className={cn("relative rounded-2xl border px-3.5 py-2.5", tone.box, className)}>
+    <div data-spotlight-bubble className={cn("relative max-w-full self-start rounded-2xl border px-3.5 py-2.5", tone.box, className)}>
       <svg aria-hidden="true" width="24" height="16" viewBox="0 0 24 16" className="absolute -left-6 top-4 overflow-visible">
         <path d={TAIL_FILL} style={{ fill: tone.base }} />
         <path d={TAIL_FILL} style={{ fill: tone.tint }} />
@@ -180,7 +180,7 @@ function PersonRow({
               <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
             </span>
           </div>
-          <SpeechBubble kind={kind} className="self-start">
+          <SpeechBubble kind={kind}>
             <p aria-hidden="true" className="text-base font-semibold">
               {BUBBLE_LINE[kind]}
             </p>
