@@ -607,15 +607,18 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     );
     // Account made yesterday but never signed in: not yet new (they haven't arrived).
     const neverIn = await member("fs-never", { welcomeAnnouncementSentAt: null }, { interestAreas: ["nature_wildlife"] });
-    // Signed in for the first time a month ago: not new any more.
+    // First signed in 20 days ago: still new (the window is 30 days, the Directory's New members window).
+    const recent = await member("fs-recent", { createdAt: new Date(Date.now() - 20 * DAY) }, { interestAreas: ["nature_wildlife"] });
+    // First signed in 45 days ago: not new any more.
     const settled = await member(
       "fs-settled",
-      { createdAt: new Date(Date.now() - 30 * DAY) },
+      { createdAt: new Date(Date.now() - 45 * DAY) },
       { interestAreas: ["nature_wildlife"] },
     );
     const ids = itemIds(await cardOf(viewer, "new-members"));
     assert.ok(ids.includes(lateStarter.id));
     assert.ok(!ids.includes(neverIn.id));
+    assert.ok(ids.includes(recent.id));
     assert.ok(!ids.includes(settled.id));
   });
 

@@ -7,7 +7,7 @@ import { isForumAccessibleToMember } from "@/lib/forums-server";
 import { WEEKLY_REFLECTION_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { OPEN_TO_LABELS, OPEN_TO_OPTIONS } from "@/lib/open-to";
-import { DIRECTORY_TIERS } from "@/lib/members";
+import { DIRECTORY_TIERS, NEW_MEMBER_WINDOW_DAYS } from "@/lib/members";
 import { getProfileAvatarUrl } from "@/lib/storage";
 import { getMemberCommunityContext, getOrCreateProfile, isProfileComplete } from "@/lib/profile-server";
 import {
@@ -46,8 +46,6 @@ import {
 // review-volunteer cards.
 
 const DAY_MS = 24 * 60 * 60 * 1000;
-/** How far back discovery cards look for help requests, questions and new members. */
-const DISCOVERY_WINDOW_MS = 14 * DAY_MS;
 const INTRO_WINDOW_DAYS = 30;
 
 function displayName(name: string | null | undefined): string {
@@ -465,12 +463,12 @@ function preferredOpenToOf(profile: MemberProfile): string {
 }
 
 /**
- * New members: everyone who first signed in during the last 14 days (not when their account was made: the
+ * New members: everyone who first signed in during the last 30 days (NEW_MEMBER_WINDOW_DAYS, the Directory's New members window; not when their account was made: the
  * welcome shout-out's stamp, set on their first signed-in visit once they have a name), whether or not they share
  * anything with the viewer. Most in common first; each shows what they share, then their other interests.
  */
 async function newMembersCard(userId: string, profile: MemberProfile, limit = CARD_MAX_PEOPLE): Promise<SpotlightCard | null> {
-  const matches = await directoryMatches(userId, profile, { firstSignedInSince: new Date(Date.now() - DISCOVERY_WINDOW_MS), anyone: true });
+  const matches = await directoryMatches(userId, profile, { firstSignedInSince: new Date(Date.now() - NEW_MEMBER_WINDOW_DAYS * DAY_MS), anyone: true });
   if (matches.length === 0) return null;
   // Most in common first (2026-12-12), then newest; members already in touch after the rest.
   matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || (b.firstSignedInAt?.getTime() ?? 0) - (a.firstSignedInAt?.getTime() ?? 0));
