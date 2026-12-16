@@ -96,7 +96,8 @@ function syncViewParam(id: WhatsNewPaneId) {
       url.hash = "";
       url.searchParams.delete(RAIL_PARAM);
     }
-    window.history.replaceState(window.history.state, "", url);
+    // null, not window.history.state: Next only syncs useSearchParams when the state isn't its own (it copies its internals over itself).
+    window.history.replaceState(null, "", url);
   } catch {
     // Only a convenience: the pane still switches.
   }
@@ -132,9 +133,14 @@ export function WhatsNewPanes({
   // `initialPane` can say All while the address bar (kept in step by syncViewParam) says ?view=spotlight.
   // useSearchParams follows the address bar, so the pane the member left is the one they come back to.
   const searchParams = useSearchParams();
-  const [active, setActive] = useState<string>(() =>
-    searchParams ? whatsNewInitialPane(searchParams.get("view"), showFollowing) : initialPane,
-  );
+  const urlPane = searchParams ? whatsNewInitialPane(searchParams.get("view"), showFollowing) : initialPane;
+  const [active, setActive] = useState<string>(urlPane);
+  // A link to What's New from inside What's New (e.g. Spotlight's "See all help requests" → ?type=help)
+  // keeps this component mounted, so follow the address bar when it names another pane. Switching
+  // tabs updates the address itself (syncViewParam), which lands here with the pane already active.
+  useEffect(() => {
+    setActive(urlPane);
+  }, [urlPane]);
   const { summary, opened: spotlightOpened } = useSpotlightSummaryData(active === "spotlight");
   const spotlightHasNew = !spotlightOpened && showSpotlightDot(summary?.counts);
   const [summaryDismissed, setSummaryDismissed] = useState(false);
@@ -154,7 +160,8 @@ export function WhatsNewPanes({
         url.hash = "";
         if (kind) url.searchParams.set(RAIL_PARAM, RAIL_ANCHORS[kind]);
         else url.searchParams.delete(RAIL_PARAM);
-        window.history.replaceState(window.history.state, "", url);
+        // null, not window.history.state: Next only syncs useSearchParams when the state isn't its own (it copies its internals over itself).
+        window.history.replaceState(null, "", url);
       } catch {
         // The pane still opens, just without the rail.
       }

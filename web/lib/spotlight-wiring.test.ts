@@ -338,7 +338,12 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(page, /initialPane=\{whatsNewInitialPane\(searchParams\.view, followsSomeone\)\}/);
     // The address bar wins over the server's initialPane, so Back (served from Next's cache of the first URL) returns to the pane the member left.
     assert.match(panes, /const searchParams = useSearchParams\(\);/);
-    assert.match(panes, /searchParams \? whatsNewInitialPane\(searchParams\.get\("view"\), showFollowing\) : initialPane/);
+    assert.match(panes, /const urlPane = searchParams \? whatsNewInitialPane\(searchParams\.get\("view"\), showFollowing\) : initialPane;/);
+    // A link from inside What's New to What's New (e.g. "See all help requests" → ?type=help) switches to the pane it names.
+    assert.match(panes, /useEffect\(\(\) => \{\s*setActive\(urlPane\);\s*\}, \[urlPane\]\);/);
+    // Pane and rail changes reach useSearchParams: Next ignores replaceState calls that pass its own state.
+    assert.equal((panes.match(/window\.history\.replaceState\(null, "", url\)/g) ?? []).length, 2);
+    assert.doesNotMatch(panes + rails, /replaceState\(window\.history\.state/);
     assert.match(panes, /url\.searchParams\.set\("view", id\)/);
     // Since 1.19 a named rail is shown on its own (filtered) instead of scrolled to.
     assert.match(rails, /setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);/);
@@ -670,7 +675,7 @@ describe("Spotlight filter pills (1.19)", () => {
   test("[AC:db89a296:ac_2] a pill shows only its kind and keeps ?rail= in the address bar; leaving the Spotlight pane drops it", () => {
     assert.match(rails, /\{visibleRails\(rails, railFilter\)\.map\(\(card\) => \(/);
     assert.match(rails, /function chooseRail\(kind: SpotlightCardKind \| null\) \{\s*setRequestedRail\(kind\);\s*syncRailParam\(kind\);/);
-    assert.match(rails, /if \(kind\) url\.searchParams\.set\(RAIL_PARAM, RAIL_ANCHORS\[kind\]\);\s*else url\.searchParams\.delete\(RAIL_PARAM\);\s*url\.hash = "";\s*window\.history\.replaceState/);
+    assert.match(rails, /if \(kind\) url\.searchParams\.set\(RAIL_PARAM, RAIL_ANCHORS\[kind\]\);\s*else url\.searchParams\.delete\(RAIL_PARAM\);\s*url\.hash = "";\s*(\/\/[^\n]*\s*)?window\.history\.replaceState\(null, "", url\)/);
     // Reload / Back: read back from the URL whenever the pane is shown.
     assert.match(rails, /if \(!active\) return;\s*setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);/);
     assert.match(panes, /if \(id !== "spotlight"\) \{\s*url\.hash = "";\s*url\.searchParams\.delete\(RAIL_PARAM\);/);

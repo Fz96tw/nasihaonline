@@ -356,7 +356,8 @@ function syncRailParam(kind: SpotlightCardKind | null) {
     if (kind) url.searchParams.set(RAIL_PARAM, RAIL_ANCHORS[kind]);
     else url.searchParams.delete(RAIL_PARAM);
     url.hash = "";
-    window.history.replaceState(window.history.state, "", url);
+    // null, not window.history.state: Next only syncs useSearchParams when the state isn't its own (it copies its internals over itself).
+    window.history.replaceState(null, "", url);
   } catch {
     // Only a convenience: the filter still applies.
   }
