@@ -402,10 +402,12 @@ async function directoryMatches(
     });
 }
 
-/** "See all" for the people rails: the Directory, filtered to the member's interest areas when they have any. */
-function directorySeeAll(profile: MemberProfile): { label: string; href: string } {
-  const interest = profile.interestAreas.length > 0 ? `?interest=${encodeURIComponent(profile.interestAreas.join(","))}` : "";
-  return { label: "See all in the Directory", href: `/members${interest}` };
+/**
+ * "See all" for the people rails: the Directory's matching tab, with no filter on (2026-12-16). Shared interests
+ * matches interests or expertise, like this rail; the old `?interest=` filter dropped members who share only expertise.
+ */
+function directorySeeAll(pane: "sharedInterests" | "newMembers"): { label: string; href: string } {
+  return { label: "See all in the Directory", href: `/members?pane=${pane}` };
 }
 
 function personItem(match: DirectoryMatch, extra?: string): SpotlightItem {
@@ -484,7 +486,7 @@ async function newMembersCard(userId: string, profile: MemberProfile, limit = CA
     body: "A quick hello makes a big difference in someone's first week.",
     items: shown.map((match) => personItem(match)),
     people: shown.map((match) => person(match, preferredOpenToOf(profile), true)),
-    seeAll: directorySeeAll(profile),
+    seeAll: directorySeeAll("newMembers"),
   };
 }
 
@@ -518,7 +520,7 @@ async function peopleCard(
     title: "I found some members who share your interests. Send them a quick hello.",
     items: shown.map((match) => personItem(match, noteFor(match))),
     people: shown.map((match) => person(match, preferredOpenTo)),
-    seeAll: directorySeeAll(profile),
+    seeAll: directorySeeAll("sharedInterests"),
   };
 }
 

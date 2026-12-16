@@ -308,7 +308,10 @@ describe("Spotlight tab (1.13)", () => {
     assert.doesNotMatch(rails, /overflow-x-|snap-x|RAIL_CARD/);
     assert.match(rails, /data-rail-see-all\s+href=\{card\.seeAll\.href\}/);
     // Every rail kind has a See all link: help and unanswered already did, the people rails go to the Directory.
-    assert.equal((server.match(/seeAll: directorySeeAll\(profile\)/g) ?? []).length, 2);
+    // The people rails open their Directory tab with no filter (an ?interest= filter dropped expertise-only matches).
+    assert.match(server, /seeAll: directorySeeAll\("sharedInterests"\)/);
+    assert.match(server, /seeAll: directorySeeAll\("newMembers"\)/);
+    assert.match(server, /href: `\/members\?pane=\$\{pane\}`/);
     assert.match(server, /seeAll: \{ label: "See all help requests", href: "\/whats-new\?type=help" \}/);
     assert.match(server, /seeAll: \{ label: "Browse forums", href: "\/forums" \}/);
   });
