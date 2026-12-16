@@ -94,6 +94,17 @@ export function SpeechBubble({ kind, children, className }: { kind: SpotlightCar
   );
 }
 
+/**
+ * A section heading's colours: a tinted band with a solid bar down its left edge, in the colour of the section's
+ * speech bubbles (amber for help, grey for questions, blue for the people sections), so each section stands out
+ * and matches the rows under it. Tints sit on the heading's opaque background, so rows never show through.
+ */
+const HEADING_TONES: Partial<Record<SpotlightCardKind, string>> = {
+  help: "border-l-warning bg-warning/15",
+  unanswered: "border-l-muted-foreground/60 bg-muted",
+};
+const HEADING_TONE_DEFAULT = "border-l-primary bg-primary/10";
+
 /** A row: the same padding and hover as a What's New feed row. The avatar and bubble on top, then one line under both. */
 const ROW = "group relative flex flex-col gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
 /**
@@ -277,7 +288,7 @@ function Rail({
           section's heading pushes it out because sticky stays inside its <section>.
           Opaque base under the tint so rows don't show through. */}
       <div data-spotlight-rail-heading className="sticky top-[calc(var(--header-height)+var(--search-row-height)+var(--live-strip-height))] z-10 border-b bg-background">
-        <div className="bg-primary/[0.03] px-4 py-3">
+        <div className={cn("border-l-4 px-4 py-3", HEADING_TONES[card.kind] ?? HEADING_TONE_DEFAULT)}>
           <h2 id={headingId} className="text-xl font-bold leading-tight">
             {card.eyebrow}
           </h2>
