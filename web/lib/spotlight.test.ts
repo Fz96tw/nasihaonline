@@ -219,6 +219,12 @@ describe("conversation (1.12)", () => {
     );
     assert.match(introductionMessage({ senderName: "A", recipientName: "", shared: [] }).body, /^Hi there, I'm A and we have similar interest areas\./);
     assert.equal(listPhrase(["a", "b"]), "a and b");
+    // A new member with nothing shared gets a plain welcome; with something shared, the usual line.
+    assert.deepEqual(introductionMessage({ senderName: "Amina Yusuf", recipientName: "Hamza Javed", shared: [], newMember: true }), {
+      subject: "Welcome to NASIHA",
+      body: "Hi Hamza, I'm Amina Yusuf. Welcome to NASIHA! Nice to see you in the community.",
+    });
+    assert.match(introductionMessage({ senderName: "A", recipientName: "B", shared: ["Law"], newMember: true }).body, /we share an interest in Law\./);
   });
 
   test("[AC:1c41e509:ac_8] error case: at most 10 introductions an hour", () => {

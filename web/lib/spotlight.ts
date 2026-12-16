@@ -301,9 +301,18 @@ export function introductionMessage(input: {
   senderName: string;
   recipientName: string;
   shared: string[];
+  /** A new member (Greet new members): with nothing shared, a plain welcome instead of a claim about interests. */
+  newMember?: boolean;
 }): { subject: string; body: string } {
   const first = input.recipientName.trim().split(/\s+/)[0] || "there";
   const shared = input.shared.slice(0, 3);
+  const sender = input.senderName.trim() || "a fellow member";
+  if (shared.length === 0 && input.newMember) {
+    return {
+      subject: "Welcome to NASIHA",
+      body: `Hi ${first}, I'm ${sender}. Welcome to NASIHA! Nice to see you in the community.`,
+    };
+  }
   const what = shared.length > 0 ? `we share an interest in ${listPhrase(shared)}` : "we have similar interest areas";
   return {
     subject: "Hello from a fellow NASIHA member",

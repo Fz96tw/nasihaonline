@@ -597,7 +597,8 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const unlisted = await member("e12-unlisted", {}, { interestAreas: ["diy"], listInDirectory: false });
     const suspended = await member("e12-suspended", { suspended: true }, { interestAreas: ["diy"] });
     const friend = await member("e12-friend", { tier: "friend" }, { interestAreas: ["diy"] });
-    const nothingShared = await member("e12-stranger", {}, { interestAreas: ["philosophy"] });
+    // Nothing shared and not a new member (first signed in 60 days ago).
+    const nothingShared = await member("e12-stranger", { welcomeAnnouncementSentAt: new Date(Date.now() - 60 * DAY) }, { interestAreas: ["philosophy"] });
     for (const target of [unlisted, suspended, friend, nothingShared, sender]) {
       await assert.rejects(
         intro.introduceMember(await fresh(sender), target.id),
@@ -611,6 +612,18 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const listed = await member("e12-listed", {}, { interestAreas: ["diy"] });
     await assert.rejects(intro.introduceMember(await fresh(friendSender), listed.id), (error: { status?: number }) => error.status === 404);
     assert.equal(await db.inboxMessage.count({ where: { senderId: { in: [sender.id, friendSender.id] } } }), 0);
+  });
+
+  it("[INV:directory-opt-out-respected] welcomes a new member (Greet new members) who shares nothing, with a plain welcome", async () => {
+    const sender = await member("e12-greeter", {}, { interestAreas: ["diy"] });
+    const newcomer = await member("e12-newcomer", { welcomeAnnouncementSentAt: new Date(Date.now() - 2 * DAY) }, { interestAreas: ["philosophy"] });
+    await intro.introduceMember(await fresh(sender), newcomer.id);
+    const sent = await db.inboxMessage.findFirst({ where: { senderId: sender.id }, select: { body: true } });
+    assert.match(sent?.body ?? "", /Welcome to NASIHA!/);
+    assert.doesNotMatch(sent?.body ?? "", /similar interest areas/);
+    // Still never to someone unlisted, even when new.
+    const hidden = await member("e12-new-unlisted", {}, { interestAreas: ["philosophy"], listInDirectory: false });
+    await assert.rejects(intro.introduceMember(await fresh(sender), hidden.id), (error: { status?: number }) => error.status === 404);
   });
 
   it("new members include those with nothing in common, showing their own interests after anything shared", async () => {
