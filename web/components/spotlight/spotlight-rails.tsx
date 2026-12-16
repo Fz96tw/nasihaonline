@@ -371,6 +371,26 @@ function syncRailParam(kind: SpotlightCardKind | null) {
  * `newCounts` is the summary's per-kind new counts from before the pane was
  * opened, which put a dot on those kinds' pills.
  */
+/**
+ * Back to Spotlight lands where the member left it (2026-12-16). The pane loads its list after mount, so by the time
+ * the browser restores scroll on Back the list isn't there yet and the page lands near the top. So the last load is
+ * kept here (module state outlives the page in the client-side app) and shown at once on return, and the scroll
+ * position is recorded on every click in the pane and put back when the page comes back through history.
+ */
+const RETURN_CACHE_MS = 10 * 60 * 1000;
+let lastLoad: { data: SpotlightRailsData; intros: Record<string, IntroState>; at: number } | null = null;
+let leftAtScrollY: number | null = null;
+let lastPopStateAt = 0;
+if (typeof window !== "undefined") {
+  window.addEventListener("popstate", () => {
+    lastPopStateAt = Date.now();
+  });
+}
+
+function freshLastLoad() {
+  return lastLoad && Date.now() - lastLoad.at < RETURN_CACHE_MS ? lastLoad : null;
+}
+
 export function SpotlightPane({
   active,
   railRequest = 0,
@@ -380,9 +400,13 @@ export function SpotlightPane({
   railRequest?: number;
   newCounts?: SpotlightNewCounts | null;
 }) {
-  const [status, setStatus] = useState<Status>("idle");
-  const [data, setData] = useState<SpotlightRailsData | null>(null);
-  const [intros, setIntros] = useState<Record<string, IntroState>>({});
+  // Back from a page opened here: show the list it left at once (see lastLoad).
+  const [cached] = useState(freshLastLoad);
+  const [status, setStatus] = useState<Status>(cached ? "ready" : "idle");
+  const [data, setData] = useState<SpotlightRailsData | null>(cached?.data ?? null);
+  const [intros, setIntros] = useState<Record<string, IntroState>>(cached?.intros ?? {});
+  // Came back through history (Back, or the Back link's router.back()) with a scroll position to return to.
+  const restoreTo = useRef<number | null>(Date.now() - lastPopStateAt < 3000 ? leftAtScrollY : null);
   // Rail kinds already counted as seen this page view.
   const recorded = useRef<Set<string>>(new Set());
   const [requestedRail, setRequestedRail] = useState<SpotlightCardKind | null>(null);
@@ -399,6 +423,7 @@ export function SpotlightPane({
       .then((result) => {
         setData(result);
         setStatus("ready");
+        lastLoad = { data: result, intros: {}, at: Date.now() };
       })
       .catch(() => setStatus("error"));
   }, []);
@@ -406,6 +431,31 @@ export function SpotlightPane({
   useEffect(() => {
     if (active && status === "idle") load();
   }, [active, status, load]);
+
+  // Keep "Sent to their Inbox" (and the like) for a return visit too.
+  useEffect(() => {
+    if (lastLoad && lastLoad.data === data) lastLoad.intros = intros;
+  }, [data, intros]);
+
+  // Note the scroll position on any click while the pane is showing: whatever navigates away (a row, a button,
+  // a header link) leaves from here. Capture phase, so it's read before the click navigates.
+  useEffect(() => {
+    if (!active) return;
+    const note = () => {
+      leftAtScrollY = window.scrollY;
+    };
+    document.addEventListener("click", note, true);
+    return () => document.removeEventListener("click", note, true);
+  }, [active]);
+
+  // Once the list is on screen, put the member back where they were (after the browser's own restore attempt).
+  useEffect(() => {
+    const y = restoreTo.current;
+    if (!active || status !== "ready" || y === null) return;
+    restoreTo.current = null;
+    const frame = requestAnimationFrame(() => requestAnimationFrame(() => window.scrollTo({ top: y })));
+    return () => cancelAnimationFrame(frame);
+  }, [active, status]);
 
   const rails = data?.rails ?? [];
   const careerStage = data?.careerStage ?? null;
