@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { EngagementCardOutcome, ForumThreadVisibility, ReviewItemStatus, Role } from "@/lib/generated/prisma/enums";
+import { EngagementCardOutcome, ForumThreadVisibility, ReviewItemStatus, Role, type Tier } from "@/lib/generated/prisma/enums";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import type { InterestArea } from "@/lib/generated/prisma/enums";
 import { isForumAccessibleToMember } from "@/lib/forums-server";
@@ -81,8 +81,8 @@ function weeklyRank(id: string, week: string): number {
 type MemberProfile = Awaited<ReturnType<typeof getOrCreateProfile>>;
 
 /** Who asked a help request, review call or question: their name and photo, for the All feed's summary row. */
-function authorOf(user: { name: string | null; profile: { avatarUrl: string | null } | null }): SpotlightItem["author"] {
-  return { name: displayName(user.name), avatarUrl: getProfileAvatarUrl(user.profile?.avatarUrl ?? null) };
+function authorOf(user: { name: string | null; tier?: Tier | null; profile: { avatarUrl: string | null } | null }): SpotlightItem["author"] {
+  return { name: displayName(user.name), avatarUrl: getProfileAvatarUrl(user.profile?.avatarUrl ?? null), tier: user.tier ?? null };
 }
 
 /** Lower-cased names a category must match: interest labels, free-text expertise, tagged skills. */
@@ -140,7 +140,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         id: true,
         title: true,
         lastActivityAt: true,
-        submitter: { select: { name: true, profile: { select: { avatarUrl: true } } } },
+        submitter: { select: { name: true, tier: true, profile: { select: { avatarUrl: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         skills: { select: { skill: { select: { name: true } } } },
       },
@@ -165,7 +165,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         id: true,
         title: true,
         createdAt: true,
-        author: { select: { name: true, profile: { select: { avatarUrl: true } } } },
+        author: { select: { name: true, tier: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, category: { select: { communityId: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         skills: { select: { skill: { select: { name: true } } } },
@@ -303,7 +303,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         title: true,
         authorId: true,
         createdAt: true,
-        author: { select: { name: true, profile: { select: { avatarUrl: true } } } },
+        author: { select: { name: true, tier: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, name: true, category: { select: { communityId: true, name: true } } } },
         categories: { select: { category: { select: { name: true } } } },
       },
@@ -348,6 +348,7 @@ type DirectoryMatch = {
   userId: string;
   name: string | null;
   avatarUrl: string | null;
+  tier: Tier | null;
   location: string | null;
   /** First signed in (the welcome shout-out's stamp, lib/auth.ts), or null if they never have. */
   firstSignedInAt: Date | null;
@@ -423,7 +424,7 @@ async function directoryMatches(
       interestAreas: true,
       openTo: true,
       skills: { select: { skillId: true, skill: { select: { name: true } } } },
-      user: { select: { name: true, welcomeAnnouncementSentAt: true } },
+      user: { select: { name: true, tier: true, welcomeAnnouncementSentAt: true } },
     },
   });
   const myAreas = new Set<InterestArea>(profile.interestAreas);
@@ -438,6 +439,7 @@ async function directoryMatches(
         userId: row.userId,
         name: row.user.name,
         avatarUrl: getProfileAvatarUrl(row.avatarUrl),
+        tier: row.user.tier,
         location: [row.city?.trim(), row.countryRegion?.trim()].filter(Boolean).join(", ") || null,
         firstSignedInAt: row.user.welcomeAnnouncementSentAt,
         openTo: row.openTo,
@@ -497,6 +499,7 @@ function person(match: DirectoryMatch, preferredOpenTo?: string, withOthers = fa
     id: match.userId,
     name: displayName(match.name),
     avatarUrl: match.avatarUrl,
+    tier: match.tier,
     profileHref: `/members/${match.userId}`,
     location: match.location,
     sharedInterests: match.sharedInterests,

@@ -8,6 +8,8 @@
 // volunteers), and no "event starting soon" card either, since the This week
 // strip covers that.
 
+import type { Tier } from "@/lib/generated/prisma/enums";
+
 /**
  * onboarding  — welcome / introduce yourself / add your interests. Repeats on
  *               a spaced schedule; dismissing means "later", not "never".
@@ -105,8 +107,8 @@ export type SpotlightItem = {
   href: string;
   /** The item's own button on a Spotlight tab rail card, e.g. "Offer help", "Volunteer to review", "Reply". */
   actionLabel?: string;
-  /** Who asked (help requests, review calls, questions), for the All feed's summary row (1.16). */
-  author?: { name: string; avatarUrl: string | null };
+  /** Who asked (help requests, review calls, questions), for the All feed's summary row (1.16) and the row's tier badge. */
+  author?: { name: string; avatarUrl: string | null; tier?: Tier | null };
   /** In the member's field (help and unanswered rails, 1.18): these come first, and the subtitle names the field. */
   inField?: boolean;
 };
@@ -120,6 +122,8 @@ export type SpotlightPerson = {
   name: string;
   /** Profile photo URL, or null for the initials fallback. */
   avatarUrl: string | null;
+  /** Membership level, shown as a badge beside the name. */
+  tier?: Tier | null;
   /** "City, Country", either part, or null when neither is set. */
   location: string | null;
   sharedInterests: string[];

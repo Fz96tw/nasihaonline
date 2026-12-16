@@ -2,13 +2,16 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, ChevronDown, Loader2, MapPin, RotateCw } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Loader2, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
+import { Badge } from "@/components/ui/badge";
 import { chipClassName } from "@/components/ui/chip";
 import { postCardAction, postIntroduction, postSpotlightVisit } from "@/components/spotlight/card-actions";
 import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/spotlight-conversation";
 import { trackSpotlight } from "@/lib/analytics";
+import type { Tier } from "@/lib/generated/prisma/enums";
+import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import {
   RAIL_ANCHORS,
   RAIL_MAX_ITEMS,
@@ -50,30 +53,21 @@ export const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
 };
 
 /**
- * A bubble's colours: `box` styles the bubble; the tail is an SVG, so it gets the same colours as plain CSS values
- * (`base` under `tint` makes the fill opaque, so the tail covers the bubble's border where they join).
+ * A bubble's colours, one colour family per section so they're easy to tell apart (amber for help, violet for
+ * questions, blue for shared interests, green for new members). `box` styles the bubble; the tail is an SVG, so it
+ * gets the same colours as plain CSS values (`base` is the bubble's fill, `stroke` its border).
  */
 type BubbleTone = { box: string; base: string; tint: string; stroke: string };
 const BUBBLE_TONES: Partial<Record<SpotlightCardKind, BubbleTone>> = {
-  help: {
-    box: "border-warning/30 [background:linear-gradient(hsl(var(--warning)/0.1),hsl(var(--warning)/0.1)),hsl(var(--background))]",
-    base: "hsl(var(--background))",
-    tint: "hsl(var(--warning) / 0.1)",
-    stroke: "hsl(var(--warning) / 0.3)",
-  },
-  unanswered: {
-    box: "border-foreground/10 bg-muted",
-    base: "hsl(var(--muted))",
-    tint: "transparent",
-    stroke: "hsl(var(--foreground) / 0.1)",
-  },
+  // Tailwind amber-100 / amber-300.
+  help: { box: "border-amber-300 bg-amber-100", base: "#fef3c7", tint: "transparent", stroke: "#fcd34d" },
+  // violet-100 / violet-300.
+  unanswered: { box: "border-violet-300 bg-violet-100", base: "#ede9fe", tint: "transparent", stroke: "#c4b5fd" },
+  // emerald-100 / emerald-300.
+  "new-members": { box: "border-emerald-300 bg-emerald-100", base: "#d1fae5", tint: "transparent", stroke: "#6ee7b7" },
 };
-const BUBBLE_TONE_DEFAULT: BubbleTone = {
-  box: "border-primary/20 [background:linear-gradient(hsl(var(--primary)/0.07),hsl(var(--primary)/0.07)),hsl(var(--background))]",
-  base: "hsl(var(--background))",
-  tint: "hsl(var(--primary) / 0.07)",
-  stroke: "hsl(var(--primary) / 0.2)",
-};
+// The people section: blue-100 / blue-300.
+const BUBBLE_TONE_DEFAULT: BubbleTone = { box: "border-blue-300 bg-blue-100", base: "#dbeafe", tint: "transparent", stroke: "#93c5fd" };
 
 // The tail, 24×16, base on the bubble's left edge, tapering to a point at the avatar.
 const TAIL_FILL = "M24 0 Q14 3 1 2 Q12 9 24 14 Z";
@@ -95,15 +89,16 @@ export function SpeechBubble({ kind, children, className }: { kind: SpotlightCar
 }
 
 /**
- * A section heading's colours: a tinted band with a solid bar down its left edge, in the colour of the section's
- * speech bubbles (amber for help, grey for questions, blue for the people sections), so each section stands out
- * and matches the rows under it. Tints sit on the heading's opaque background, so rows never show through.
+ * A section heading's colours: a band in its section's colour (the same family as its speech bubbles) with a solid
+ * bar down its left edge, so each section stands out and matches the rows under it. Opaque, so rows scrolling
+ * under the sticky heading never show through.
  */
 const HEADING_TONES: Partial<Record<SpotlightCardKind, string>> = {
-  help: "border-l-warning bg-warning/15",
-  unanswered: "border-l-muted-foreground/60 bg-muted",
+  help: "border-l-amber-500 bg-amber-100",
+  unanswered: "border-l-violet-500 bg-violet-100",
+  "new-members": "border-l-emerald-500 bg-emerald-100",
 };
-const HEADING_TONE_DEFAULT = "border-l-primary bg-primary/10";
+const HEADING_TONE_DEFAULT = "border-l-blue-500 bg-blue-100";
 
 /** A row: the same padding and hover as a What's New feed row. The avatar and bubble on top, then one line under both. */
 const ROW = "group relative flex flex-col gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
@@ -126,6 +121,16 @@ const ROW_SPEECH = "flex min-w-0 flex-1 flex-col gap-1.5";
 const ROW_FOOT = "flex flex-wrap items-center gap-x-3 gap-y-2";
 const ROW_ACTION = `${ROW_ABOVE} ml-auto flex flex-shrink-0 items-center gap-2`;
 
+/** The member's membership level beside their name, the same badge the feed and Directory use. */
+function TierBadge({ tier }: { tier: Tier | null | undefined }) {
+  if (!tier) return null;
+  return (
+    <Badge data-spotlight-tier={tier} variant={TIER_BADGE_VARIANT[tier]} className="flex-shrink-0">
+      {DIRECTORY_TIER_LABELS[tier]}
+    </Badge>
+  );
+}
+
 function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: SpotlightItem; onEngage: () => void }) {
   const name = item.author?.name ?? "A member";
   return (
@@ -134,7 +139,10 @@ function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: Spotli
       <div className={ROW_TOP}>
         <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
         <div className={ROW_SPEECH}>
-          <span className="truncate text-sm font-semibold">{name}</span>
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
+            <TierBadge tier={item.author?.tier} />
+          </div>
           {/* The author asking: the section's line, then their question. */}
           <SpeechBubble kind={card.kind}>
             <p aria-hidden="true" className="text-sm font-medium text-muted-foreground">
@@ -184,11 +192,19 @@ function PersonRow({
     <li data-spotlight-row className={ROW}>
       <RowLink href={person.profileHref} onClick={onEngage} />
       <div className={ROW_TOP}>
-        <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
-          <Avatar name={person.name} src={person.avatarUrl} size="lg" className={ROW_AVATAR} />
-        </Link>
+        {/* The avatar, with Follow under it. */}
+        <div className="flex flex-shrink-0 flex-col items-center gap-2">
+          <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true">
+            <Avatar name={person.name} src={person.avatarUrl} size="lg" className={ROW_AVATAR} />
+          </Link>
+          {/* Private follow ("My people"): the What's New feed's text link, not a button; stays in the pane. */}
+          <span data-spotlight-follow onClickCapture={onFollow} className={ROW_ABOVE}>
+            <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
+          </span>
+        </div>
         <div className={ROW_SPEECH}>
-          <div className="flex min-w-0 items-center gap-2">
+          {/* Name, tier and location wrap onto a second line on narrow screens rather than cutting the name short. */}
+          <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <Link
               href={person.profileHref}
               onClick={onEngage}
@@ -196,16 +212,8 @@ function PersonRow({
             >
               {person.name}
             </Link>
-            {person.location && (
-              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-                <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-                <span className="truncate">{person.location}</span>
-              </span>
-            )}
-            {/* Private follow ("My people"): the What's New feed's text link, not a button; stays in the pane. */}
-            <span onClickCapture={onFollow} className={`${ROW_ABOVE} ml-auto flex-shrink-0`}>
-              <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
-            </span>
+            <TierBadge tier={person.tier} />
+            {person.location && <span className="min-w-0 truncate text-xs text-muted-foreground">{person.location}</span>}
           </div>
           {/* Their line, then their interests and expertise as outline pills, all inside the bubble. */}
           <SpeechBubble kind={kind}>

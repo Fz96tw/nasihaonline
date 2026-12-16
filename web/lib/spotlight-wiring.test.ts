@@ -736,3 +736,23 @@ describe("Spotlight questions (1.21)", () => {
     assert.match(read("lib/spotlight.ts"), /railItemRefs\(rails\.map\(\(card\) => railOnScreen\(card\)\)\)/);
   });
 });
+
+describe("Spotlight rows: membership badge, no location pin", () => {
+  const server = read("lib/spotlight-server.ts");
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+
+  test("every person in a Spotlight row shows their membership level as the feed's tier badge", () => {
+    // Who asked (help requests, review calls, questions) and the members in the people sections both carry their tier.
+    assert.equal((server.match(/select: \{ name: true, tier: true, profile: \{ select: \{ avatarUrl: true \} \} \} \}/g) ?? []).length, 3);
+    assert.match(server, /tier: user\.tier \?\? null/);
+    assert.match(server, /user: \{ select: \{ name: true, tier: true, welcomeAnnouncementSentAt: true \} \}/);
+    assert.match(server, /tier: match\.tier,/);
+    assert.match(rails, /<Badge data-spotlight-tier=\{tier\} variant=\{TIER_BADGE_VARIANT\[tier\]\}[^>]*>\s*\{DIRECTORY_TIER_LABELS\[tier\]\}/);
+    assert.match(rails, /<TierBadge tier=\{item\.author\?\.tier\} \/>/);
+    assert.match(rails, /<TierBadge tier=\{person\.tier\} \/>/);
+  });
+
+  test("the location shows without a pin icon", () => {
+    assert.doesNotMatch(rails, /MapPin/);
+  });
+});
