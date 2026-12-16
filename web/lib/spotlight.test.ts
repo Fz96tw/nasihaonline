@@ -275,7 +275,7 @@ describe("Spotlight tab (1.13)", () => {
     assert.deepEqual(Object.values(RAIL_ANCHORS), ["help", "unanswered", "people", "new-members"]);
   });
 
-  test("[AC:7689bd37:ac_4] the New here rail says Welcome them; Shared interests says Send a hello", () => {
+  test("[AC:7689bd37:ac_4] the New here rail says Welcome them; Your kind of people says Send a hello", () => {
     assert.equal(helloLabel("new-members"), "Welcome them");
     assert.equal(helloLabel("people"), "Send a hello");
   });
@@ -498,7 +498,7 @@ describe("Spotlight filter pills (1.19)", () => {
   const allFour = [
     headed("help", "Can you help?"),
     headed("unanswered", "Waiting to hear from you"),
-    headed("people", "Shared interests"),
+    headed("people", "Your kind of people"),
     headed("new-members", "New here"),
   ];
   const newCounts = (help: number, unanswered: number, people: number, newMembers: number): SpotlightNewCounts => ({
@@ -516,7 +516,7 @@ describe("Spotlight filter pills (1.19)", () => {
         [null, "All"],
         ["help", "Can you help?"],
         ["unanswered", "Waiting to hear from you"],
-        ["people", "Shared interests"],
+        ["people", "Your kind of people"],
         ["new-members", "New here"],
       ],
     );
