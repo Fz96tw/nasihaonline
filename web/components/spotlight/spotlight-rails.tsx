@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Hand, Loader2, MapPin, MessageCircle, RotateCw } from "lucide-react";
+import { ArrowRight, Check, Loader2, MapPin, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
 import { postCardAction, postIntroduction, postSpotlightVisit } from "@/components/spotlight/card-actions";
@@ -195,7 +195,6 @@ function PersonRow({
           {person.conversationHref ? (
             // Already in touch: open the latest thread instead of saying hello again.
             <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
-              <MessageCircle className="h-4 w-4" aria-hidden="true" />
               See last message
             </ReplyChip>
           ) : intro === "sent" ? (
@@ -209,11 +208,8 @@ function PersonRow({
             </span>
           ) : (
             <ReplyChip primary disabled={intro === "sending"} onClick={() => onIntroduce(person)}>
-              {intro === "sending" ? (
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-              ) : (
-                <Hand className="h-4 w-4" aria-hidden="true" />
-              )}
+              {/* No icon on the button; only a spinner while the hello is sending. */}
+              {intro === "sending" && <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />}
               {helloLabel(kind)}
             </ReplyChip>
           )}
