@@ -131,7 +131,7 @@ function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: Spotli
               href={item.href}
               onClick={onEngage}
               tabIndex={-1}
-              className="line-clamp-2 text-lg font-bold leading-snug [@media(hover:hover)]:group-hover:text-primary"
+              className="line-clamp-2 text-lg font-bold leading-snug"
             >
               {item.title}
             </Link>
