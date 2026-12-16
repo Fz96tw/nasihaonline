@@ -593,7 +593,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.ok(shown, "a new member who shares nothing is still listed");
     assert.deepEqual(shown.sharedInterests, []);
     assert.deepEqual([...(shown.otherInterests ?? [])].sort(), ["Music", "Philosophy"]);
-    // Your kind of people stays matches only.
+    // Start a conversation stays matches only.
     assert.ok(!itemIds(await cardOf(viewer, "people")).includes(stranger.id));
   });
 

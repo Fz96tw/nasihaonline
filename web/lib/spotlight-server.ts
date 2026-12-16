@@ -514,8 +514,8 @@ async function peopleCard(
   return {
     key: `people:${week}`,
     kind: "people",
-    eyebrow: "Your kind of people",
-    title: "I found some members who share your interests. Send them a quick hello.",
+    eyebrow: "Start a conversation",
+    title: "These members share your interests.",
     items: shown.map((match) => personItem(match, noteFor(match))),
     people: shown.map((match) => person(match, preferredOpenTo)),
     seeAll: directorySeeAll("sharedInterests"),
