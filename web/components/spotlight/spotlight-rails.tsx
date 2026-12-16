@@ -180,17 +180,18 @@ function PersonRow({
               <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
             </span>
           </div>
+          {/* Their line, then their interests and expertise as outline pills, all inside the bubble. */}
           <SpeechBubble kind={kind}>
             <p aria-hidden="true" className="text-base font-semibold">
               {BUBBLE_LINE[kind]}
             </p>
+            <div className="mt-2 empty:hidden">
+              <MemberPills person={person} />
+            </div>
           </SpeechBubble>
         </div>
       </div>
       <div className={ROW_FOOT}>
-        <div className="min-w-0 flex-1">
-          <MemberPills person={person} />
-        </div>
         <div className={ROW_ACTION}>
           {person.conversationHref ? (
             // Already in touch: open the latest thread instead of saying hello again.

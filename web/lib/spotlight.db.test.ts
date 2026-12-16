@@ -585,6 +585,18 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.equal(await db.inboxMessage.count({ where: { senderId: { in: [sender.id, friendSender.id] } } }), 0);
   });
 
+  it("new members include those with nothing in common, showing their own interests after anything shared", async () => {
+    const viewer = await member("nm-any-viewer", {}, { ...completeProfile, careerStage: "expert", interestAreas: ["law"] });
+    const stranger = await member("nm-any-stranger", {}, { interestAreas: ["music", "philosophy"] });
+    const card = await cardOf(viewer, "new-members");
+    const shown = card?.people?.find((p) => p.id === stranger.id);
+    assert.ok(shown, "a new member who shares nothing is still listed");
+    assert.deepEqual(shown.sharedInterests, []);
+    assert.deepEqual([...(shown.otherInterests ?? [])].sort(), ["Music", "Philosophy"]);
+    // Shared interests stays matches only.
+    assert.ok(!itemIds(await cardOf(viewer, "people")).includes(stranger.id));
+  });
+
   it("new members count from first sign-in, not account creation", async () => {
     const viewer = await member("fs-viewer", {}, { ...completeProfile, careerStage: "expert", interestAreas: ["nature_wildlife"] });
     // Account made two months ago, but only signed in for the first time yesterday: new.

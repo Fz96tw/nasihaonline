@@ -398,7 +398,7 @@ describe("Spotlight summary row (1.16)", () => {
     assert.deepEqual(question.avatars, [{ name: "Author u1", avatarUrl: null }]);
     const onlyMember = summaryContent(rails, spotlightNewItems(rails, new Set([seenItemKey("help", "h1"), seenItemKey("unanswered", "u1")])));
     assert.equal(onlyMember.top?.title, "Member n1");
-    assert.equal(onlyMember.top?.byline, "just joined and shares your interests");
+    assert.equal(onlyMember.top?.byline, "just joined");
   });
 
   test("[AC:c2a563ab:ac_2] the row has one fixed place: after the 5th item, or the last when there are fewer", () => {

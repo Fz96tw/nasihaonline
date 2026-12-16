@@ -305,6 +305,9 @@ type DirectoryMatch = {
   sharedInterests: string[];
   sharedExpertise: string[];
   shared: string[];
+  /** Their interest areas and tagged skills the viewer doesn't share (New members shows these after the shared ones). */
+  otherInterests: string[];
+  otherExpertise: string[];
   openTo: string[];
   /** The viewer's latest Inbox thread with this member, if they're already in touch. */
   threadId: string | null;
@@ -334,10 +337,21 @@ export async function inboxThreadsByMember(userId: string): Promise<Map<string, 
  * Directory-listed members (not suspended, Directory tier, not the member)
  * who share at least one interest area or tagged skill with the member, with
  * what they share. Members who opted out of the Directory are never returned.
+ * With `firstSignedInSince`, only members who first signed in since then; with
+ * `anyone`, those members whether or not they share anything (New members), newest first.
  */
-async function directoryMatches(userId: string, profile: MemberProfile, firstSignedInSince?: Date): Promise<DirectoryMatch[]> {
+async function directoryMatches(
+  userId: string,
+  profile: MemberProfile,
+  opts: { firstSignedInSince?: Date; anyone?: boolean } = {},
+): Promise<DirectoryMatch[]> {
+  const { firstSignedInSince, anyone = false } = opts;
   const skillIds = profile.skills.map(({ skill }) => skill.id);
-  if (profile.interestAreas.length === 0 && skillIds.length === 0) return [];
+  const overlap = [
+    ...(profile.interestAreas.length > 0 ? [{ interestAreas: { hasSome: profile.interestAreas } }] : []),
+    ...(skillIds.length > 0 ? [{ skills: { some: { skillId: { in: skillIds } } } }] : []),
+  ];
+  if (!anyone && overlap.length === 0) return [];
   const threads = await inboxThreadsByMember(userId);
   const rows = await db.profile.findMany({
     where: {
@@ -348,11 +362,9 @@ async function directoryMatches(userId: string, profile: MemberProfile, firstSig
         suspended: false,
         ...(firstSignedInSince ? { welcomeAnnouncementSentAt: { gte: firstSignedInSince } } : {}),
       },
-      OR: [
-        ...(profile.interestAreas.length > 0 ? [{ interestAreas: { hasSome: profile.interestAreas } }] : []),
-        ...(skillIds.length > 0 ? [{ skills: { some: { skillId: { in: skillIds } } } }] : []),
-      ],
+      ...(anyone ? {} : { OR: overlap }),
     },
+    ...(anyone ? { orderBy: { user: { welcomeAnnouncementSentAt: "desc" as const } } } : {}),
     take: 200,
     select: {
       userId: true,
@@ -371,6 +383,8 @@ async function directoryMatches(userId: string, profile: MemberProfile, firstSig
     .map((row) => {
       const sharedInterests = row.interestAreas.filter((area) => myAreas.has(area)).map((area) => INTEREST_AREA_LABELS[area]);
       const sharedExpertise = row.skills.filter(({ skillId }) => mySkills.has(skillId)).map(({ skill }) => skill.name);
+      const otherInterests = row.interestAreas.filter((area) => !myAreas.has(area)).map((area) => INTEREST_AREA_LABELS[area]);
+      const otherExpertise = row.skills.filter(({ skillId }) => !mySkills.has(skillId)).map(({ skill }) => skill.name);
       return {
         userId: row.userId,
         name: row.user.name,
@@ -381,6 +395,8 @@ async function directoryMatches(userId: string, profile: MemberProfile, firstSig
         sharedInterests,
         sharedExpertise,
         shared: [...sharedInterests, ...sharedExpertise],
+        otherInterests,
+        otherExpertise,
         threadId: threads.get(row.userId) ?? null,
       };
     });
@@ -419,7 +435,13 @@ function openToFor(match: DirectoryMatch, preferred?: string): SpotlightPerson["
   return ticked.map((tag) => ({ label: OPEN_TO_LABELS[tag], match: tag === preferred }));
 }
 
-function person(match: DirectoryMatch, preferredOpenTo?: string): SpotlightPerson {
+/** At most this many interest/expertise pills on a New members row: everything shared, then their others up to this. */
+const NEW_MEMBER_MAX_TOPICS = 6;
+
+function person(match: DirectoryMatch, preferredOpenTo?: string, withOthers = false): SpotlightPerson {
+  const room = Math.max(0, NEW_MEMBER_MAX_TOPICS - match.shared.length);
+  const otherInterests = withOthers ? match.otherInterests.slice(0, room) : [];
+  const otherExpertise = withOthers ? match.otherExpertise.slice(0, room - otherInterests.length) : [];
   return {
     id: match.userId,
     name: displayName(match.name),
@@ -429,6 +451,8 @@ function person(match: DirectoryMatch, preferredOpenTo?: string): SpotlightPerso
     sharedInterests: match.sharedInterests,
     sharedExpertise: match.sharedExpertise,
     openTo: openToFor(match, preferredOpenTo),
+    ...(otherInterests.length > 0 ? { otherInterests } : {}),
+    ...(otherExpertise.length > 0 ? { otherExpertise } : {}),
     ...(match.threadId ? { conversationHref: `/inbox?item=${match.threadId}` } : {}),
   };
 }
@@ -439,11 +463,12 @@ function preferredOpenToOf(profile: MemberProfile): string {
 }
 
 /**
- * New members in your field: first signed in during the last 14 days (not when their account was made: the
- * welcome shout-out's stamp, set on their first signed-in visit once they have a name) and sharing an interest or skill.
+ * New members: everyone who first signed in during the last 14 days (not when their account was made: the
+ * welcome shout-out's stamp, set on their first signed-in visit once they have a name), whether or not they share
+ * anything with the viewer. Most in common first; each shows what they share, then their other interests.
  */
 async function newMembersCard(userId: string, profile: MemberProfile, limit = CARD_MAX_PEOPLE): Promise<SpotlightCard | null> {
-  const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
+  const matches = await directoryMatches(userId, profile, { firstSignedInSince: new Date(Date.now() - DISCOVERY_WINDOW_MS), anyone: true });
   if (matches.length === 0) return null;
   // Most in common first (2026-12-12), then newest; members already in touch after the rest.
   matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || (b.firstSignedInAt?.getTime() ?? 0) - (a.firstSignedInAt?.getTime() ?? 0));
@@ -454,11 +479,11 @@ async function newMembersCard(userId: string, profile: MemberProfile, limit = CA
     eyebrow: "New here",
     title:
       shown.length === 1
-        ? "Someone new just joined who shares your interests. Want to say hello?"
-        : `${shown.length} new members share your interests. Want to say hello?`,
+        ? "Someone new just joined. Want to say hello?"
+        : `${shown.length} new members just joined. Want to say hello?`,
     body: "A quick hello makes a big difference in someone's first week.",
     items: shown.map((match) => personItem(match)),
-    people: shown.map((match) => person(match, preferredOpenToOf(profile))),
+    people: shown.map((match) => person(match, preferredOpenToOf(profile), true)),
     seeAll: directorySeeAll(profile),
   };
 }

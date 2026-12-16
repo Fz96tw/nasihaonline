@@ -17,7 +17,7 @@
  *               open review calls).
  * unanswered  — forum questions in your field with no replies yet.
  * people      — members who share your interests or expertise.
- * new-members — members who joined recently and share your interests.
+ * new-members — members who first signed in recently, whether or not they share your interests.
  */
 export type SpotlightCardKind = "onboarding" | "launch" | "help" | "unanswered" | "people" | "new-members";
 
@@ -108,6 +108,9 @@ export type SpotlightPerson = {
   location: string | null;
   sharedInterests: string[];
   sharedExpertise: string[];
+  /** New members only: their interests and expertise the viewer doesn't share, after the shared ones (6 pills at most in all). */
+  otherInterests?: string[];
+  otherExpertise?: string[];
   /**
    * Everything the member is open to (Profile.openTo, profile wording), the one that matches
    * the viewer first with `match` set (mentoring others for non-experts, being mentored for experts).
@@ -530,7 +533,7 @@ export function summaryContent(
         top = {
           kind,
           title: person.name,
-          byline: kind === "new-members" ? "just joined and shares your interests" : "shares your interests",
+          byline: kind === "new-members" ? "just joined" : "shares your interests",
           href: person.profileHref,
         };
         break;

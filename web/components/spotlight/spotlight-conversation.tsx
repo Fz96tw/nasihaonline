@@ -53,28 +53,42 @@ export function ReplyChip({
  */
 export function MemberPills({ person }: { person: SpotlightPerson }) {
   const { openTo, sharedInterests, sharedExpertise } = person;
-  if (openTo.length + sharedInterests.length + sharedExpertise.length === 0) return null;
-  const pill = "rounded-full px-2.5 py-0.5 text-xs font-medium";
+  const otherInterests = person.otherInterests ?? [];
+  const otherExpertise = person.otherExpertise ?? [];
+  if (openTo.length + sharedInterests.length + sharedExpertise.length + otherInterests.length + otherExpertise.length === 0) return null;
+  // Outline only, never filled (they sit inside the speech bubble): blue for what matches the viewer, grey for the rest.
+  const pill = "rounded-full border px-2.5 py-0.5 text-xs font-medium";
+  const matched = "border-primary/50 text-primary";
+  const other = "border-foreground/15 text-muted-foreground";
   return (
     <ul className="flex flex-wrap gap-1.5" aria-label="About this member">
       {openTo.map((item) => (
-        <li
-          key={`o:${item.label}`}
-          className={cn(pill, item.match ? "bg-primary text-primary-foreground" : "border border-foreground/15 text-muted-foreground")}
-        >
+        <li key={`o:${item.label}`} className={cn(pill, item.match ? matched : other)}>
           <span className="sr-only">Open to: </span>
           {item.label}
         </li>
       ))}
       {sharedInterests.map((tag) => (
-        <li key={`i:${tag}`} className={cn(pill, "bg-primary/10 text-primary")}>
+        <li key={`i:${tag}`} className={cn(pill, matched)}>
           <span className="sr-only">Interest in common: </span>
           {tag}
         </li>
       ))}
       {sharedExpertise.map((tag) => (
-        <li key={`e:${tag}`} className={cn(pill, "border border-primary/30 text-primary")}>
+        <li key={`e:${tag}`} className={cn(pill, matched)}>
           <span className="sr-only">Expertise in common: </span>
+          {tag}
+        </li>
+      ))}
+      {otherInterests.map((tag) => (
+        <li key={`oi:${tag}`} className={cn(pill, other)}>
+          <span className="sr-only">Interest: </span>
+          {tag}
+        </li>
+      ))}
+      {otherExpertise.map((tag) => (
+        <li key={`oe:${tag}`} className={cn(pill, other)}>
+          <span className="sr-only">Expertise: </span>
           {tag}
         </li>
       ))}
