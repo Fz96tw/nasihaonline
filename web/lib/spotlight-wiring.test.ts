@@ -699,12 +699,16 @@ describe("Spotlight questions (1.21)", () => {
   const server = read("lib/spotlight-server.ts");
   const rails = read("components/spotlight/spotlight-rails.tsx");
 
-  test("[AC:3757c5db:ac_2] unanswered questions come from one database query: no live post by anyone but the author", () => {
-    assert.match(server, /NOT EXISTS \(\s*SELECT 1 FROM "forum_posts" p\s*WHERE p\."threadId" = t\."id" AND p\."removed" = false AND p\."authorId" <> t\."authorId"\s*\)/);
+  test("[AC:cc00e2e2:ac_6] [AC:cc00e2e2:ac_7] waiting threads come from one database query: at most 2 other live posters, none of them the viewer", () => {
+    // Distinct live posters other than the author, counted in the database (removed posts don't count).
+    assert.match(server, /SELECT COUNT\(DISTINCT p\."authorId"\) FROM "forum_posts" p\s*WHERE p\."threadId" = t\."id" AND p\."removed" = false AND p\."authorId" <> t\."authorId"\s*\) <= \$\{MAX_OTHER_PARTICIPANTS\}/);
+    // Not a thread the viewer has a live post in.
+    assert.match(server, /NOT EXISTS \(\s*SELECT 1 FROM "forum_posts" mine\s*WHERE mine\."threadId" = t\."id" AND mine\."removed" = false AND mine\."authorId" = \$\{userId\}\s*\)/);
+    assert.match(server, /t\."authorId" <> \$\{userId\}/);
     assert.match(server, /ORDER BY t\."createdAt" DESC\s*LIMIT \$\{UNANSWERED_CANDIDATES\}/);
     assert.match(server, /const UNANSWERED_CANDIDATES = 500;/);
-    assert.match(server, /id: \{ in: ids \},/);
-    // The old scan of the newest 150 threads, checked reply by reply, is gone.
+    assert.match(server, /const ordered = waitingFirst\(items, Date\.now\(\)\);/);
+    // Never the old scan of a batch of recent threads.
     assert.doesNotMatch(server, /take: 150/);
     assert.doesNotMatch(server, /thread\.posts\.some/);
   });

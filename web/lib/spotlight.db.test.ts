@@ -783,23 +783,61 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.deepEqual(await fieldIds(viewer, "unanswered"), [old.id]);
   });
 
-  it("[AC:3757c5db:ac_8] error case: a question drops out on the next load once someone else replies; the author's own follow-up doesn't count", async () => {
-    const field = await windowField("replied");
-    const author = await member("replied-author", {}, { careerStage: "student" });
-    const replier = await member("replied-replier", {}, { careerStage: "student" });
-    const viewer = await member("replied-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
-    const question = await thread(otherForumId, author.id, `Replied question ${suffix}`, { categoryIds: [field.categoryId] });
+  // --- 1.22 up to 2 other people ------------------------------------------------
+
+  it("[AC:cc00e2e2:ac_1] [AC:cc00e2e2:ac_2] [AC:cc00e2e2:ac_7] a thread stays while at most 2 other people have posted, however often; a third drops it; removed posts don't count", async () => {
+    const field = await windowField("people2");
+    const author = await member("p2-author", {}, { careerStage: "student" });
+    const first = await member("p2-first", {}, { careerStage: "student" });
+    const second = await member("p2-second", {}, { careerStage: "student" });
+    const third = await member("p2-third", {}, { careerStage: "student" });
+    const viewer = await member("p2-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const question = await thread(otherForumId, author.id, `People question ${suffix}`, { categoryIds: [field.categoryId] });
+    const post = (authorId: string, body: string) => db.forumPost.create({ data: { threadId: question.id, authorId, body } });
+
+    await post(author.id, "Bump: anyone?");
+    await post(first.id, "Try this");
+    await post(first.id, "Or this");
+    await post(second.id, "Same here");
+    await post(author.id, "Thanks, still stuck");
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "2 other people, 5 posts: still waiting");
+
+    const thirdPost = await post(third.id, "Here's how");
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [], "a third person takes it out");
+
+    await db.forumPost.update({ where: { id: thirdPost.id }, data: { removed: true } });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "a removed post doesn't count");
+  });
+
+  it("[AC:cc00e2e2:ac_3] [AC:cc00e2e2:ac_7] a thread the viewer has posted in never shows for them, unless their post was removed; their own never shows", async () => {
+    const field = await windowField("mine");
+    const author = await member("mine-author", {}, { careerStage: "student" });
+    const viewer = await member("mine-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const other = await member("mine-other", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const question = await thread(otherForumId, author.id, `Mine question ${suffix}`, { categoryIds: [field.categoryId] });
+    const own = await thread(otherForumId, viewer.id, `Viewer's own question ${suffix}`, { categoryIds: [field.categoryId] });
     assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id]);
 
-    await db.forumPost.create({ data: { threadId: question.id, authorId: author.id, body: "Bump: anyone?" } });
-    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "the author bumping it is still unanswered");
+    const reply = await db.forumPost.create({ data: { threadId: question.id, authorId: viewer.id, body: "My answer" } });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [], "the viewer is already in the conversation");
+    // Someone else still sees it, along with the viewer's own thread (which only the viewer never sees).
+    const othersView = await fieldIds(other, "unanswered");
+    assert.ok(othersView.includes(question.id) && othersView.includes(own.id), othersView.join(", "));
 
-    const reply = await db.forumPost.create({ data: { threadId: question.id, authorId: replier.id, body: "Here's how" } });
-    assert.deepEqual(await fieldIds(viewer, "unanswered"), []);
-
-    // A removed reply doesn't count: the question is unanswered again.
     await db.forumPost.update({ where: { id: reply.id }, data: { removed: true } });
-    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id]);
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "a removed post of theirs doesn't count");
+  });
+
+  it("[AC:cc00e2e2:ac_4] a thread nobody else has posted in comes before a newer one with replies", async () => {
+    const field = await windowField("order");
+    const author = await member("order-author", {}, { careerStage: "student" });
+    const replier = await member("order-replier", {}, { careerStage: "student" });
+    const viewer = await member("order-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const quiet = await thread(otherForumId, author.id, `Order quiet ${suffix}`, { categoryIds: [field.categoryId] });
+    await db.forumThread.update({ where: { id: quiet.id }, data: { createdAt: daysAgo(5), lastActivityAt: daysAgo(5) } });
+    const replied = await thread(otherForumId, author.id, `Order replied ${suffix}`, { categoryIds: [field.categoryId] });
+    await db.forumPost.create({ data: { threadId: replied.id, authorId: replier.id, body: "One idea" } });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [quiet.id, replied.id]);
   });
 
   it("[AC:3757c5db:ac_4] [AC:3757c5db:ac_5] the unanswered rail sends up to 50 questions and no Browse forums link", async () => {

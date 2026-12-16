@@ -11,6 +11,8 @@ import {
   helpRailTitle,
   unansweredRailTitle,
   withinDiscoveryWindow,
+  waitingFirst,
+  MAX_OTHER_PARTICIPANTS,
   DISCOVERY_WINDOW_DAYS,
   RAIL_MAX_ITEMS,
   RAIL_UNANSWERED_MAX_ITEMS,
@@ -501,7 +503,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     const content = summaryContent(rails, spotlightNewItems(rails, seen));
     const chips = summaryChips({ ...content, counts: spotlightNewCounts(rails, seen) });
     assert.deepEqual(chips.map((chip) => chip.kind), content.slides.map((slide) => slide.kind));
-    assert.deepEqual(chips.map((chip) => chip.label), ["1 need help", "1 unanswered", "2 share your interests", "1 new"]);
+    assert.deepEqual(chips.map((chip) => chip.label), ["1 need help", "1 waiting", "2 share your interests", "1 new"]);
   });
 
   test("a slide or chip opens the Spotlight pane unfiltered (All), so the member explores from the top", () => {
@@ -650,6 +652,46 @@ describe("Spotlight questions: Show more in place (1.21)", () => {
   });
 });
 
+describe("Waiting to hear from you: up to 2 other people (1.22)", () => {
+  const now = Date.UTC(2026, 11, 14);
+  const day = 24 * 60 * 60 * 1000;
+  const item = (id: string, days: number, inField: boolean, others: number) => ({ id, at: now - days * day, inField, others });
+
+  test("[AC:cc00e2e2:ac_4] threads nobody else has posted in come first, then 1–2 other people; each group field first, newest first", () => {
+    assert.equal(MAX_OTHER_PARTICIPANTS, 2);
+    const ordered = waitingFirst(
+      [item("two-field", 1, true, 2), item("none-other", 3, false, 0), item("one-other", 2, false, 1), item("none-field", 5, true, 0), item("none-field-new", 1, true, 0)],
+      now,
+    ).map((i) => i.id);
+    assert.deepEqual(ordered, ["none-field-new", "none-field", "none-other", "two-field", "one-other"]);
+    // Each group keeps its own 60-day window, topped up to 10.
+    const busy = [...Array.from({ length: 10 }, (_, i) => item(`n${i}`, i, false, 0)), item("n-old", 70, false, 0), item("r-old", 70, false, 1)];
+    const ids = waitingFirst(busy, now).map((i) => i.id);
+    assert.ok(!ids.includes("n-old"), "a busy group keeps to its window");
+    assert.equal(ids.at(-1), "r-old", "a quiet group fills in with older threads");
+  });
+
+  test("[AC:cc00e2e2:ac_5] the line says conversations are waiting for a reply, and the summary chip says waiting", () => {
+    assert.equal(unansweredRailTitle(1, 1), "This conversation in your field is waiting for a reply.");
+    assert.equal(unansweredRailTitle(1, 0), "This conversation is waiting for a reply.");
+    assert.equal(unansweredRailTitle(5, 5), "5 conversations in your field are waiting for a reply.");
+    assert.equal(unansweredRailTitle(5, 0), "5 conversations are waiting for a reply.");
+    assert.equal(unansweredRailTitle(5, 2), "5 conversations are waiting for a reply, 2 in your field.");
+    const chips = summaryChips({
+      slides: [{ kind: "unanswered", eyebrow: "Waiting to hear from you", name: "A", avatarUrl: null, title: "Q", href: "#", isNew: true }],
+      counts: { help: 0, unanswered: 3, people: 0, "new-members": 0, total: 3 },
+      totals: { help: 0, unanswered: 7, people: 0, "new-members": 0 },
+    });
+    assert.equal(chips[0].label, "3 waiting");
+  });
+
+  test("[AC:cc00e2e2:ac_8] error case: with nothing waiting there is no section and no pill", () => {
+    const rails = spotlightRails([card("help", "help:x", 2), card("unanswered", "unanswered:x", 0)]);
+    assert.deepEqual(rails.map((rail) => rail.kind), ["help"]);
+    assert.deepEqual(railFilterPills(rails, null), []);
+  });
+});
+
 describe("your field first (1.18)", () => {
   const now = Date.UTC(2026, 11, 14);
   const day = 24 * 60 * 60 * 1000;
@@ -664,7 +706,7 @@ describe("your field first (1.18)", () => {
     const items = [item("a", 1, false), item("b", 30, false)];
     assert.deepEqual(fieldFirst(items, now).map((i) => i.id), ["a", "b"]);
     assert.equal(helpRailTitle(2, 0), "2 members could use a hand. Can you help one of them?");
-    assert.equal(unansweredRailTitle(1, 0), "This question hasn't had a reply yet.");
+    assert.equal(unansweredRailTitle(1, 0), "This conversation is waiting for a reply.");
   });
 
   test("[AC:c582f42e:ac_3] each group keeps its own window (60 days since 1.21), topped up to 10", () => {
@@ -680,8 +722,8 @@ describe("your field first (1.18)", () => {
     assert.equal(helpRailTitle(3, 3), "3 members in your field could use a hand. Can you help one of them?");
     assert.equal(helpRailTitle(5, 2), "5 members could use a hand, 2 in your field. Can you help one of them?");
     assert.equal(helpRailTitle(1, 1), "Someone in your field could use a hand. Do you know the answer?");
-    assert.equal(unansweredRailTitle(4, 1), "4 questions haven't had a reply yet, 1 in your field.");
-    assert.equal(unansweredRailTitle(2, 2), "2 questions in your field haven't had a reply yet.");
+    assert.equal(unansweredRailTitle(4, 1), "4 conversations are waiting for a reply, 1 in your field.");
+    assert.equal(unansweredRailTitle(2, 2), "2 conversations in your field are waiting for a reply.");
   });
 });
 

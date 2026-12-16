@@ -20,6 +20,8 @@ import {
   fieldFirst,
   helpRailTitle,
   unansweredRailTitle,
+  waitingFirst,
+  MAX_OTHER_PARTICIPANTS,
   SEEN_ITEM_TTL_DAYS,
   seenItemKey,
   spotlightNewCounts,
@@ -226,36 +228,48 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
 
 /** How many help requests and open review calls the help rail looks back through, each (1.21; was 100). */
 const HELP_CANDIDATES = 500;
-/** How many unanswered threads the unanswered rail looks back through (1.21). */
+/** How many waiting threads the unanswered rail looks back through (1.21). */
 const UNANSWERED_CANDIDATES = 500;
 
 /**
- * The newest unanswered threads' ids (1.21): no live post from anyone but
- * their author, found in the database itself rather than by checking a batch
- * of recent threads, so newer threads never push an older unanswered question
- * out. Only the cheap exclusions are here; unansweredCard applies the rest.
+ * The newest threads still waiting for replies (1.22): at most
+ * MAX_OTHER_PARTICIPANTS people other than the author have a live post in them
+ * (1.21 allowed none), and the viewer has no live post in them. Found in the
+ * database itself rather than by checking a batch of recent threads, so newer
+ * threads never push an older one out. `others` is how many other people have
+ * posted, for the ordering. Only the cheap exclusions are here; unansweredCard
+ * applies the rest.
  */
-async function unansweredThreadIds(userId: string): Promise<string[]> {
-  const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT t."id"
+async function waitingThreads(userId: string): Promise<Map<string, number>> {
+  const rows = await db.$queryRaw<{ id: string; others: number }[]>`
+    SELECT t."id", (
+      SELECT COUNT(DISTINCT p."authorId")::int FROM "forum_posts" p
+      WHERE p."threadId" = t."id" AND p."removed" = false AND p."authorId" <> t."authorId"
+    ) AS "others"
     FROM "forum_threads" t
     WHERE t."removed" = false
       AND t."isHelpRequest" = false
       AND t."isGroupMessage" = false
       AND t."authorId" <> ${userId}
-      AND NOT EXISTS (
-        SELECT 1 FROM "forum_posts" p
+      AND (
+        SELECT COUNT(DISTINCT p."authorId") FROM "forum_posts" p
         WHERE p."threadId" = t."id" AND p."removed" = false AND p."authorId" <> t."authorId"
+      ) <= ${MAX_OTHER_PARTICIPANTS}
+      AND NOT EXISTS (
+        SELECT 1 FROM "forum_posts" mine
+        WHERE mine."threadId" = t."id" AND mine."removed" = false AND mine."authorId" = ${userId}
       )
     ORDER BY t."createdAt" DESC
     LIMIT ${UNANSWERED_CANDIDATES}
   `;
-  return rows.map((row) => row.id);
+  return new Map(rows.map((row) => [row.id, Number(row.others)]));
 }
 
 /**
- * Unanswered questions: forum threads that nobody but their author has
- * posted in (unansweredThreadIds). Those whose categories (or forum's category) match the member
+ * Waiting to hear from you: forum threads at most MAX_OTHER_PARTICIPANTS people
+ * besides their author have posted in, and the member hasn't (waitingThreads,
+ * 1.22; before it, only threads nobody else had posted in). Threads nobody else
+ * has posted in come first (waitingFirst). Those whose categories (or forum's category) match the member
  * come first, naming the field, then every other one (1.18); each group keeps
  * the last DISCOVERY_WINDOW_DAYS (60 since 1.21), topped up with older ones to 10 (fieldFirst, 1.17). Never help requests (the help card has
  * those), never removed, invite-only or group-message threads, never one in a
@@ -263,8 +277,9 @@ async function unansweredThreadIds(userId: string): Promise<string[]> {
  * link: the rail sends up to RAIL_UNANSWERED_MAX_ITEMS and shows the rest in place (railFooter, 1.21).
  */
 async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
-  const ids = await unansweredThreadIds(user.id);
-  if (ids.length === 0) return null;
+  const waiting = await waitingThreads(user.id);
+  if (waiting.size === 0) return null;
+  const ids = Array.from(waiting.keys());
   const [threads, member] = await Promise.all([
     db.forumThread.findMany({
       where: {
@@ -297,7 +312,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
   ]);
   const isPrivileged = user.role === Role.admin || user.role === Role.moderator;
 
-  const items: (SpotlightItem & { at: number })[] = [];
+  const items: (SpotlightItem & { at: number; others: number })[] = [];
   for (const thread of threads) {
     if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
     const names = [...thread.categories.map(({ category }) => category.name), ...(thread.forum.category ? [thread.forum.category.name] : [])];
@@ -311,17 +326,20 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
       actionLabel: "Reply",
       author: authorOf(thread.author),
       at: thread.createdAt.getTime(),
+      others: waiting.get(thread.id) ?? 0,
     });
   }
-  const ordered = fieldFirst(items, Date.now());
+  const ordered = waitingFirst(items, Date.now());
   if (ordered.length === 0) return null;
+  // withoutAt keeps only the item fields, so `others` stays on the server.
   const shown: SpotlightItem[] = ordered.slice(0, limit).map(withoutAt);
   return {
     key: `unanswered:${shown[0].id}`,
     kind: "unanswered",
     eyebrow: "Waiting to hear from you",
     title: unansweredRailTitle(ordered.length, ordered.filter((item) => item.inField).length),
-    body: "Yours could be the first.",
+    // Some of these already have a reply or two (1.22), so not "Yours could be the first."
+    body: "Your reply could be the one that helps.",
     items: shown,
   };
 }

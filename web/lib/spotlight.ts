@@ -76,14 +76,26 @@ export function helpRailTitle(total: number, inField: number): string {
   return `${total} members could use a hand, ${inField} in your field. Can you help one of them?`;
 }
 
-/** The unanswered rail's line under "Waiting to hear from you" (1.18), worded like helpRailTitle. */
+/** At most this many people besides the asker may have posted in a "Waiting to hear from you" thread (1.22). */
+export const MAX_OTHER_PARTICIPANTS = 2;
+
+/**
+ * The "Waiting to hear from you" order (1.22): threads nobody but the asker has
+ * posted in first, then those with 1–MAX_OTHER_PARTICIPANTS other people; each
+ * group puts the member's field first and keeps its window (fieldFirst).
+ */
+export function waitingFirst<T extends { at: number; inField?: boolean; others: number }>(items: T[], now: number): T[] {
+  return [...fieldFirst(items.filter((item) => item.others === 0), now), ...fieldFirst(items.filter((item) => item.others > 0), now)];
+}
+
+/** The unanswered rail's line under "Waiting to hear from you" (1.18; "conversations … waiting for a reply" since 1.22), worded like helpRailTitle. */
 export function unansweredRailTitle(total: number, inField: number): string {
   if (total === 1) {
-    return inField === 1 ? "This question in your field hasn't had a reply yet." : "This question hasn't had a reply yet.";
+    return inField === 1 ? "This conversation in your field is waiting for a reply." : "This conversation is waiting for a reply.";
   }
-  if (inField === total) return `${total} questions in your field haven't had a reply yet.`;
-  if (inField === 0) return `${total} questions haven't had a reply yet.`;
-  return `${total} questions haven't had a reply yet, ${inField} in your field.`;
+  if (inField === total) return `${total} conversations in your field are waiting for a reply.`;
+  if (inField === 0) return `${total} conversations are waiting for a reply.`;
+  return `${total} conversations are waiting for a reply, ${inField} in your field.`;
 }
 
 export type SpotlightItem = {
@@ -641,7 +653,7 @@ export function summaryContent(
 
 const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
   help: (count) => `${count} need help`,
-  unanswered: (count) => `${count} unanswered`,
+  unanswered: (count) => `${count} waiting`,
   people: (count) => `${count} share your interests`,
   "new-members": (count) => `${count} new`,
 };
