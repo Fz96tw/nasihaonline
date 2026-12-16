@@ -508,7 +508,7 @@ describe("Spotlight summary row (1.16)", () => {
 
   test("the row takes the colour of the category on screen, with a progress line in that colour", () => {
     assert.match(row, /const tone = sectionTone\(slide\?\.kind \?\? "people"\);/);
-    assert.match(row, /"flex flex-col gap-3 border-l-4 p-4 transition-colors duration-500 motion-reduce:transition-none",\s*tone\.heading,/);
+    assert.match(row, /"flex flex-col gap-3 border-l-4 p-4 transition-colors duration-500 motion-reduce:transition-none",\s*tone\.band,/);
     assert.match(row, /data-spotlight-summary-progress\s*className=\{cn\("h-full animate-spotlight-progress rounded-full", tone\.fill\)\}/);
     assert.match(row, /\{slideCount > 1 && !reducedMotion && \(/);
     assert.match(read("tailwind.config.ts"), /"spotlight-progress": \{\s*from: \{ width: "0%" \},\s*to: \{ width: "100%" \},/);

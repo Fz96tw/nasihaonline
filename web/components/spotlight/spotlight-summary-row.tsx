@@ -111,7 +111,7 @@ export function SpotlightSummaryRow() {
   if (!slide) {
     // Nothing in any category: ask for interests instead (1.20).
     return (
-      <li data-spotlight-summary data-spotlight-summary-empty aria-labelledby="spotlight-summary-title" className={cn("flex flex-col gap-3 border-l-4 p-4", tone.heading)}>
+      <li data-spotlight-summary data-spotlight-summary-empty aria-labelledby="spotlight-summary-title" className={cn("flex flex-col gap-3 border-l-4 p-4", tone.band)}>
         <div className="flex items-center gap-3">
           <Sparkles className="h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
           <h2 id="spotlight-summary-title" className="min-w-0 flex-1 text-base font-semibold">
@@ -140,7 +140,7 @@ export function SpotlightSummaryRow() {
       className={cn(
         // The colour of the category on screen (the Spotlight section's own), changing with the slide.
         "flex flex-col gap-3 border-l-4 p-4 transition-colors duration-500 motion-reduce:transition-none",
-        tone.heading,
+        tone.band,
       )}
       onPointerEnter={(event) => {
         // Mouse only: a tap on a phone fires pointerenter too, and would hold the carousel for good.

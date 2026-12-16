@@ -53,21 +53,22 @@ export const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
 };
 
 /**
- * A bubble's colours, one colour family per section so they're easy to tell apart (amber for help, violet for
- * questions, blue for shared interests, green for new members). `box` styles the bubble; the tail is an SVG, so it
- * gets the same colours as plain CSS values (`base` is the bubble's fill, `stroke` its border).
+ * A bubble's colours, one colour family per section so they're easy to tell apart (amber for help, beige for
+ * questions, blue for shared interests, green for new members), in their palest shade so the page stays light.
+ * `box` styles the bubble; the tail is an SVG, so it gets the same colours as plain CSS values (`base` is the
+ * bubble's fill, `stroke` its border).
  */
 type BubbleTone = { box: string; base: string; tint: string; stroke: string };
 const BUBBLE_TONES: Partial<Record<SpotlightCardKind, BubbleTone>> = {
-  // Tailwind amber-100 / amber-300.
-  help: { box: "border-amber-300 bg-amber-100", base: "#fef3c7", tint: "transparent", stroke: "#fcd34d" },
-  // violet-100 / violet-300.
-  unanswered: { box: "border-violet-300 bg-violet-100", base: "#ede9fe", tint: "transparent", stroke: "#c4b5fd" },
-  // emerald-100 / emerald-300.
-  "new-members": { box: "border-emerald-300 bg-emerald-100", base: "#d1fae5", tint: "transparent", stroke: "#6ee7b7" },
+  // Tailwind amber-50 / amber-200.
+  help: { box: "border-amber-200 bg-amber-50", base: "#fffbeb", tint: "transparent", stroke: "#fde68a" },
+  // Beige (no Tailwind shade): a warm, light tan.
+  unanswered: { box: "border-[#e8dcc4] bg-[#faf6ee]", base: "#faf6ee", tint: "transparent", stroke: "#e8dcc4" },
+  // emerald-50 / emerald-200.
+  "new-members": { box: "border-emerald-200 bg-emerald-50", base: "#ecfdf5", tint: "transparent", stroke: "#a7f3d0" },
 };
-// The people section: blue-100 / blue-300.
-const BUBBLE_TONE_DEFAULT: BubbleTone = { box: "border-blue-300 bg-blue-100", base: "#dbeafe", tint: "transparent", stroke: "#93c5fd" };
+// The people section: blue-50 / blue-200.
+const BUBBLE_TONE_DEFAULT: BubbleTone = { box: "border-blue-200 bg-blue-50", base: "#eff6ff", tint: "transparent", stroke: "#bfdbfe" };
 
 // The tail, 24×16, base on the bubble's left edge, tapering to a point at the avatar.
 const TAIL_FILL = "M24 0 Q14 3 1 2 Q12 9 24 14 Z";
@@ -103,17 +104,33 @@ export function SpeechBubble({
 }
 
 /**
- * Each section's colours (the same family as its speech bubbles): `heading` is a band with a solid bar down its
- * left edge, so each section stands out and matches the rows under it (opaque, so rows scrolling under the sticky
- * heading never show through); `label` and `fill` colour the All feed's Spotlight row (1.20) for the slide on screen.
+ * Each section's colours (the same family as its speech bubbles). `heading` is the Spotlight page's section
+ * heading: a pale band with a solid bar down its left edge (opaque, so rows scrolling under the sticky heading never
+ * show through). `band`, `label` and `fill` colour the All feed's Spotlight row (1.20) for the slide on screen, a
+ * shade stronger so it stands out in the feed.
  */
-export type SectionTone = { heading: string; label: string; fill: string };
+export type SectionTone = { heading: string; band: string; label: string; fill: string };
 const SECTION_TONES: Partial<Record<SpotlightCardKind, SectionTone>> = {
-  help: { heading: "border-l-amber-500 bg-amber-100", label: "text-amber-800", fill: "bg-amber-500" },
-  unanswered: { heading: "border-l-violet-500 bg-violet-100", label: "text-violet-800", fill: "bg-violet-500" },
-  "new-members": { heading: "border-l-emerald-500 bg-emerald-100", label: "text-emerald-800", fill: "bg-emerald-500" },
+  help: { heading: "border-l-amber-400 bg-amber-50", band: "border-l-amber-500 bg-amber-100", label: "text-amber-800", fill: "bg-amber-500" },
+  unanswered: {
+    heading: "border-l-[#c2a878] bg-[#faf6ee]",
+    band: "border-l-[#c2a878] bg-[#f3ead9]",
+    label: "text-[#6f5733]",
+    fill: "bg-[#c2a878]",
+  },
+  "new-members": {
+    heading: "border-l-emerald-400 bg-emerald-50",
+    band: "border-l-emerald-500 bg-emerald-100",
+    label: "text-emerald-800",
+    fill: "bg-emerald-500",
+  },
 };
-const SECTION_TONE_DEFAULT: SectionTone = { heading: "border-l-blue-500 bg-blue-100", label: "text-blue-800", fill: "bg-blue-500" };
+const SECTION_TONE_DEFAULT: SectionTone = {
+  heading: "border-l-blue-400 bg-blue-50",
+  band: "border-l-blue-500 bg-blue-100",
+  label: "text-blue-800",
+  fill: "bg-blue-500",
+};
 
 export function sectionTone(kind: SpotlightCardKind): SectionTone {
   return SECTION_TONES[kind] ?? SECTION_TONE_DEFAULT;
