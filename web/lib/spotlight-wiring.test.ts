@@ -324,6 +324,9 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(rails, /\{helloLabel\(kind\)\}/);
     assert.match(rails, /See last message/);
     assert.match(rails, /<FollowMemberButton /);
+    // Question rows (Can you help?, Waiting to hear from you) carry Follow for the person asking, under the avatar.
+    assert.match(server, /return \{ id: user\.id, name: displayName\(user\.name\)/);
+    assert.match(rails, /<FollowMemberButton memberId=\{authorId\} memberName=\{name\} variant="nudge" \/>/);
     // Send a hello posts in place (no navigation) and records acted on the card.
     assert.match(rails, /const result = await postIntroduction\(target\.id\);/);
     assert.match(rails, /if \(result === "sent"\) \{\s*postCardAction\(card\.key, "acted"\);/);

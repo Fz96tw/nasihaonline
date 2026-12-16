@@ -108,7 +108,7 @@ export type SpotlightItem = {
   /** The item's own button on a Spotlight tab rail card, e.g. "Offer help", "Volunteer to review", "Reply". */
   actionLabel?: string;
   /** Who asked (help requests, review calls, questions), for the All feed's summary row (1.16) and the row's tier badge. */
-  author?: { name: string; avatarUrl: string | null; tier?: Tier | null };
+  author?: { id?: string; name: string; avatarUrl: string | null; tier?: Tier | null };
   /** In the member's field (help and unanswered rails, 1.18): these come first, and the subtitle names the field. */
   inField?: boolean;
 };

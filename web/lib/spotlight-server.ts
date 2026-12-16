@@ -80,9 +80,9 @@ function weeklyRank(id: string, week: string): number {
 
 type MemberProfile = Awaited<ReturnType<typeof getOrCreateProfile>>;
 
-/** Who asked a help request, review call or question: their name and photo, for the All feed's summary row. */
-function authorOf(user: { name: string | null; tier?: Tier | null; profile: { avatarUrl: string | null } | null }): SpotlightItem["author"] {
-  return { name: displayName(user.name), avatarUrl: getProfileAvatarUrl(user.profile?.avatarUrl ?? null), tier: user.tier ?? null };
+/** Who asked a help request, review call or question: their id (for Follow), name and photo. */
+function authorOf(user: { id: string; name: string | null; tier?: Tier | null; profile: { avatarUrl: string | null } | null }): SpotlightItem["author"] {
+  return { id: user.id, name: displayName(user.name), avatarUrl: getProfileAvatarUrl(user.profile?.avatarUrl ?? null), tier: user.tier ?? null };
 }
 
 /** Lower-cased names a category must match: interest labels, free-text expertise, tagged skills. */
@@ -140,7 +140,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         id: true,
         title: true,
         lastActivityAt: true,
-        submitter: { select: { name: true, tier: true, profile: { select: { avatarUrl: true } } } },
+        submitter: { select: { id: true, name: true, tier: true, profile: { select: { avatarUrl: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         skills: { select: { skill: { select: { name: true } } } },
       },
@@ -165,7 +165,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         id: true,
         title: true,
         createdAt: true,
-        author: { select: { name: true, tier: true, profile: { select: { avatarUrl: true } } } },
+        author: { select: { id: true, name: true, tier: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, category: { select: { communityId: true } } } },
         categories: { select: { category: { select: { name: true } } } },
         skills: { select: { skill: { select: { name: true } } } },
@@ -303,7 +303,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         title: true,
         authorId: true,
         createdAt: true,
-        author: { select: { name: true, tier: true, profile: { select: { avatarUrl: true } } } },
+        author: { select: { id: true, name: true, tier: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, name: true, category: { select: { communityId: true, name: true } } } },
         categories: { select: { category: { select: { name: true } } } },
       },

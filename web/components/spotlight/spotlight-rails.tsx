@@ -167,13 +167,32 @@ function TierBadge({ tier }: { tier: Tier | null | undefined }) {
   );
 }
 
-function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: SpotlightItem; onEngage: () => void }) {
+function ThreadRow({
+  card,
+  item,
+  onEngage,
+  onFollow,
+}: {
+  card: SpotlightCard;
+  item: SpotlightItem;
+  onEngage: () => void;
+  onFollow: () => void;
+}) {
   const name = item.author?.name ?? "A member";
+  const authorId = item.author?.id;
   return (
     <li data-spotlight-row className={ROW}>
       <RowLink href={item.href} onClick={onEngage} />
       <div className={ROW_TOP}>
-        <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
+        {/* The avatar, with Follow under it (the person asking), like the people sections. */}
+        <div className="flex flex-shrink-0 flex-col items-center gap-2">
+          <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
+          {authorId && (
+            <span data-spotlight-follow onClickCapture={onFollow} className={ROW_ABOVE}>
+              <FollowMemberButton memberId={authorId} memberName={name} variant="nudge" />
+            </span>
+          )}
+        </div>
         <div className={ROW_SPEECH}>
           <div className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
             <span className="min-w-0 truncate text-sm font-semibold">{name}</span>
@@ -352,7 +371,7 @@ function Rail({
                 onFollow={() => onFollow(card)}
               />
             ))
-          : card.items.map((item) => <ThreadRow key={item.id} card={card} item={item} onEngage={() => onEngage(card)} />)}
+          : card.items.map((item) => <ThreadRow key={item.id} card={card} item={item} onEngage={() => onEngage(card)} onFollow={() => onFollow(card)} />)}
       </ul>
       {footer?.kind === "link" && (
         <Link
