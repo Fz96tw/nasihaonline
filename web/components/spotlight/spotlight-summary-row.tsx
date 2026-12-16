@@ -6,7 +6,7 @@ import { Sparkles, X } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { chipClassName } from "@/components/ui/chip";
 import { useSpotlightSummary } from "@/components/spotlight/spotlight-summary-context";
-import { BUBBLE_LINE, SpeechBubble } from "@/components/spotlight/spotlight-rails";
+import { BUBBLE_LINE, SpeechBubble, sectionTone } from "@/components/spotlight/spotlight-rails";
 import { trackSpotlight } from "@/lib/analytics";
 import {
   ADD_INTERESTS_HREF,
@@ -81,17 +81,15 @@ export function SpotlightSummaryRow() {
     return () => observer.disconnect();
   }, [visible]);
 
-  useEffect(() => {
-    if (!rotating) return;
-    const timer = window.setInterval(() => setIndex((current) => nextSlideIndex(current, slideCount)), SUMMARY_SLIDE_MS);
-    return () => window.clearInterval(timer);
-  }, [rotating, slideCount]);
+  // No timer: the progress line's own animation moves the carousel on when it ends (below), so holding it
+  // (hover, focus, off screen) pauses the line and the rotation together and they never drift apart.
 
   if (!visible || !context || !summary) return null;
 
   // With reduced motion, always the first slide.
   const current = reducedMotion || slideCount === 0 ? 0 : index % slideCount;
   const slide = slides[current] ?? null;
+  const tone = sectionTone(slide?.kind ?? "people");
   // Once the pane has been opened on this page view, nothing in it is new any more.
   const showNew = !context.spotlightOpened;
   const chips = summaryChips(summary);
@@ -113,7 +111,7 @@ export function SpotlightSummaryRow() {
   if (!slide) {
     // Nothing in any category: ask for interests instead (1.20).
     return (
-      <li data-spotlight-summary data-spotlight-summary-empty aria-labelledby="spotlight-summary-title" className="flex flex-col gap-3 bg-primary/[0.03] p-4">
+      <li data-spotlight-summary data-spotlight-summary-empty aria-labelledby="spotlight-summary-title" className={cn("flex flex-col gap-3 border-l-4 p-4", tone.heading)}>
         <div className="flex items-center gap-3">
           <Sparkles className="h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
           <h2 id="spotlight-summary-title" className="min-w-0 flex-1 text-base font-semibold">
@@ -139,7 +137,11 @@ export function SpotlightSummaryRow() {
       data-spotlight-summary
       aria-labelledby="spotlight-summary-title"
       aria-roledescription="carousel"
-      className="flex flex-col gap-3 bg-primary/[0.03] p-4"
+      className={cn(
+        // The colour of the category on screen (the Spotlight section's own), changing with the slide.
+        "flex flex-col gap-3 border-l-4 p-4 transition-colors duration-500 motion-reduce:transition-none",
+        tone.heading,
+      )}
       onPointerEnter={(event) => {
         // Mouse only: a tap on a phone fires pointerenter too, and would hold the carousel for good.
         if (event.pointerType === "mouse") setHovered(true);
@@ -151,9 +153,15 @@ export function SpotlightSummaryRow() {
       }}
     >
       <div className="flex items-center gap-3">
-        <Sparkles className="h-5 w-5 flex-shrink-0 text-primary" aria-hidden="true" />
-        <h2 id="spotlight-summary-title" className="min-w-0 flex-1 truncate text-base font-semibold">
-          Spotlight <span data-spotlight-summary-eyebrow className="font-normal text-muted-foreground">· {slide.eyebrow}</span>
+        <Sparkles className={cn("h-5 w-5 flex-shrink-0", tone.label)} aria-hidden="true" />
+        <h2 id="spotlight-summary-title" className="flex min-w-0 flex-1 items-center gap-2 text-lg font-bold">
+          Spotlight
+          <span
+            data-spotlight-summary-eyebrow
+            className={cn("min-w-0 truncate rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-semibold", tone.label)}
+          >
+            {slide.eyebrow}
+          </span>
         </h2>
         {dismiss}
       </div>
@@ -174,7 +182,8 @@ export function SpotlightSummaryRow() {
             <Avatar name={item.name} src={item.avatarUrl} size="lg" className="mt-3 h-14 w-14 flex-shrink-0 text-lg" />
             <div className="flex min-w-0 flex-1 flex-col gap-1.5">
               <span className="truncate text-sm font-semibold">{item.name}</span>
-              <SpeechBubble kind={item.kind}>
+              {/* White on the row's category colour, so the question stands out from the band behind it. */}
+              <SpeechBubble kind={item.kind} white>
                 <p className="text-sm font-medium text-muted-foreground">{BUBBLE_LINE[item.kind]}</p>
                 {item.title && <p className="line-clamp-2 text-base font-bold leading-snug">{item.title}</p>}
               </SpeechBubble>
@@ -224,6 +233,19 @@ export function SpotlightSummaryRow() {
           );
         })}
       </div>
+
+      {/* Fills while the slide shows; when it's full the next slide fades in. Paused with the carousel; none with reduced motion or one slide. */}
+      {slideCount > 1 && !reducedMotion && (
+        <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-black/10">
+          <div
+            key={current}
+            data-spotlight-summary-progress
+            className={cn("h-full animate-spotlight-progress rounded-full", tone.fill)}
+            style={{ animationDuration: `${SUMMARY_SLIDE_MS}ms`, animationPlayState: rotating ? "running" : "paused" }}
+            onAnimationEnd={() => setIndex((at) => nextSlideIndex(at, slideCount))}
+          />
+        </div>
+      )}
     </li>
   );
 }

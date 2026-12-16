@@ -63,6 +63,11 @@ const config: Config = {
         heading: ["var(--font-heading)"],
       },
       keyframes: {
+        // The All feed's Spotlight row (components/spotlight/spotlight-summary-row.tsx): the line that fills while a slide shows.
+        "spotlight-progress": {
+          from: { width: "0%" },
+          to: { width: "100%" },
+        },
         "accordion-down": {
           from: { height: "0" },
           to: { height: "var(--radix-accordion-content-height)" },
@@ -85,6 +90,8 @@ const config: Config = {
         },
       },
       animation: {
+        // Duration set inline from SUMMARY_SLIDE_MS by the row; this class is what makes Tailwind emit the keyframes.
+        "spotlight-progress": "spotlight-progress 3s linear forwards",
         "accordion-down": "accordion-down 0.2s ease-out",
         "accordion-up": "accordion-up 0.2s ease-out",
         "tile-appear": "tile-appear 160ms ease-out 100ms both",

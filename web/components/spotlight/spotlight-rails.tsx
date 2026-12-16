@@ -74,12 +74,26 @@ const TAIL_FILL = "M24 0 Q14 3 1 2 Q12 9 24 14 Z";
 const TAIL_EDGE = "M24 0.5 Q14 3 1 2 Q12 9 24 14";
 
 /** A speech bubble whose tail points left at the row's avatar. As wide as its text (long titles wrap at the row's width), not the full row. */
-export function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; children: ReactNode; className?: string }) {
+export function SpeechBubble({
+  kind,
+  children,
+  className,
+  white = false,
+}: {
+  kind: SpotlightCardKind;
+  children: ReactNode;
+  className?: string;
+  /** A white fill (keeping the section's border), for a bubble on a background already in the section's colour. */
+  white?: boolean;
+}) {
   const tone = BUBBLE_TONES[kind] ?? BUBBLE_TONE_DEFAULT;
   return (
-    <div data-spotlight-bubble className={cn("relative max-w-full self-start rounded-2xl border px-3.5 py-2.5", tone.box, className)}>
+    <div
+      data-spotlight-bubble
+      className={cn("relative max-w-full self-start rounded-2xl border px-3.5 py-2.5", tone.box, white && "bg-white", className)}
+    >
       <svg aria-hidden="true" width="24" height="16" viewBox="0 0 24 16" className="absolute -left-6 top-4 overflow-visible">
-        <path d={TAIL_FILL} style={{ fill: tone.base }} />
+        <path d={TAIL_FILL} style={{ fill: white ? "#ffffff" : tone.base }} />
         <path d={TAIL_FILL} style={{ fill: tone.tint }} />
         <path d={TAIL_EDGE} fill="none" strokeWidth="1" strokeLinejoin="round" style={{ stroke: tone.stroke }} />
       </svg>
@@ -89,16 +103,21 @@ export function SpeechBubble({ kind, children, className }: { kind: SpotlightCar
 }
 
 /**
- * A section heading's colours: a band in its section's colour (the same family as its speech bubbles) with a solid
- * bar down its left edge, so each section stands out and matches the rows under it. Opaque, so rows scrolling
- * under the sticky heading never show through.
+ * Each section's colours (the same family as its speech bubbles): `heading` is a band with a solid bar down its
+ * left edge, so each section stands out and matches the rows under it (opaque, so rows scrolling under the sticky
+ * heading never show through); `label` and `fill` colour the All feed's Spotlight row (1.20) for the slide on screen.
  */
-const HEADING_TONES: Partial<Record<SpotlightCardKind, string>> = {
-  help: "border-l-amber-500 bg-amber-100",
-  unanswered: "border-l-violet-500 bg-violet-100",
-  "new-members": "border-l-emerald-500 bg-emerald-100",
+export type SectionTone = { heading: string; label: string; fill: string };
+const SECTION_TONES: Partial<Record<SpotlightCardKind, SectionTone>> = {
+  help: { heading: "border-l-amber-500 bg-amber-100", label: "text-amber-800", fill: "bg-amber-500" },
+  unanswered: { heading: "border-l-violet-500 bg-violet-100", label: "text-violet-800", fill: "bg-violet-500" },
+  "new-members": { heading: "border-l-emerald-500 bg-emerald-100", label: "text-emerald-800", fill: "bg-emerald-500" },
 };
-const HEADING_TONE_DEFAULT = "border-l-blue-500 bg-blue-100";
+const SECTION_TONE_DEFAULT: SectionTone = { heading: "border-l-blue-500 bg-blue-100", label: "text-blue-800", fill: "bg-blue-500" };
+
+export function sectionTone(kind: SpotlightCardKind): SectionTone {
+  return SECTION_TONES[kind] ?? SECTION_TONE_DEFAULT;
+}
 
 /** A row: the same padding and hover as a What's New feed row. The avatar and bubble on top, then one line under both. */
 const ROW = "group relative flex flex-col gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
@@ -296,7 +315,7 @@ function Rail({
           section's heading pushes it out because sticky stays inside its <section>.
           Opaque base under the tint so rows don't show through. */}
       <div data-spotlight-rail-heading className="sticky top-[calc(var(--header-height)+var(--search-row-height)+var(--live-strip-height))] z-10 border-b bg-background">
-        <div className={cn("border-l-4 px-4 py-3", HEADING_TONES[card.kind] ?? HEADING_TONE_DEFAULT)}>
+        <div className={cn("border-l-4 px-4 py-3", sectionTone(card.kind).heading)}>
           <h2 id={headingId} className="text-xl font-bold leading-tight">
             {card.eyebrow}
           </h2>
