@@ -497,7 +497,7 @@ describe("Spotlight filter pills (1.19)", () => {
   const headed = (kind: SpotlightCardKind, eyebrow: string): SpotlightCard => ({ ...card(kind, `${kind}:k`), eyebrow });
   const allFour = [
     headed("help", "Can you help?"),
-    headed("unanswered", "No replies yet"),
+    headed("unanswered", "Waiting to hear from you"),
     headed("people", "Shared interests"),
     headed("new-members", "New here"),
   ];
@@ -515,7 +515,7 @@ describe("Spotlight filter pills (1.19)", () => {
       [
         [null, "All"],
         ["help", "Can you help?"],
-        ["unanswered", "No replies yet"],
+        ["unanswered", "Waiting to hear from you"],
         ["people", "Shared interests"],
         ["new-members", "New here"],
       ],

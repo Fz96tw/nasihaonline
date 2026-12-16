@@ -72,7 +72,7 @@ export function helpRailTitle(total: number, inField: number): string {
   return `${total} members could use a hand, ${inField} in your field. Can you help one of them?`;
 }
 
-/** The unanswered rail's line under "No replies yet" (1.18), worded like helpRailTitle. */
+/** The unanswered rail's line under "Waiting to hear from you" (1.18), worded like helpRailTitle. */
 export function unansweredRailTitle(total: number, inField: number): string {
   if (total === 1) {
     return inField === 1 ? "This question in your field hasn't had a reply yet." : "This question hasn't had a reply yet.";

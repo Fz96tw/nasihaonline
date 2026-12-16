@@ -287,7 +287,7 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
   return {
     key: `unanswered:${shown[0].id}`,
     kind: "unanswered",
-    eyebrow: "No replies yet",
+    eyebrow: "Waiting to hear from you",
     title: unansweredRailTitle(ordered.length, ordered.filter((item) => item.inField).length),
     body: "Yours could be the first.",
     items: shown,

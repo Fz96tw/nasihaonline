@@ -63,7 +63,7 @@ People cards (3, 4) only ever name Directory-listed, unsuspended members of a Di
 The discovery cards live in a pane of their own, so members can browse them whenever they like (until 1.14 the pop-up deck showed them too):
 
 - What's New's toggle is **All | Following | Spotlight** for every member outside search; members who follow nobody get **All | Spotlight**.
-- The pane is a stack of **rails**, one sideways-scrolling row per card kind with something to show: Can you help?, No replies yet, Shared interests, New here. Each holds up to 12 items or members (`RAIL_MAX_ITEMS`), built by the deck's own queries (`discoveryCards` in `lib/spotlight-server.ts`), so matching and visibility are identical.
+- The pane is a stack of **rails**, one sideways-scrolling row per card kind with something to show: Can you help?, Waiting to hear from you, Shared interests, New here. Each holds up to 12 items or members (`RAIL_MAX_ITEMS`), built by the deck's own queries (`discoveryCards` in `lib/spotlight-server.ts`), so matching and visibility are identical.
 - Rows snap to each card; on phones each card is about 85% of the width so the next one peeks in; mouse and trackpad screens get ‹ › arrows; each row ends with a See all card. Rails carry `data-no-swipe`, so swiping a rail never switches panes.
 - Cards keep their actions: Offer help / Volunteer to review / Reply (open the thread or review), Send a hello (Welcome them on New here) or See last message, and Follow, in place.
 - `/whats-new?view=spotlight` opens the pane. Switching panes keeps `?view=` in the address bar.
