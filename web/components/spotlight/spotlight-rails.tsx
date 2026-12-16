@@ -181,7 +181,7 @@ function Rail({
           Opaque base under the tint so rows don't show through. */}
       <div data-spotlight-rail-heading className="sticky top-[calc(var(--header-height)+var(--search-row-height)+var(--live-strip-height))] z-10 border-b bg-background">
         <div className="bg-primary/[0.03] px-4 py-3">
-          <h2 id={headingId} className="text-base font-bold leading-tight">
+          <h2 id={headingId} className="text-xl font-bold leading-tight">
             {card.eyebrow}
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{card.title}</p>
