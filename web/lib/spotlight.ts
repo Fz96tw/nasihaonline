@@ -27,10 +27,14 @@ export const CONTENT_KIND_ORDER: SpotlightCardKind[] = ["help", "unanswered", "p
 export const CARD_MAX_ITEMS = 3;
 /** At most this many members to step through on one people card. */
 export const CARD_MAX_PEOPLE = 5;
-/** At most this many items or members on one Spotlight tab rail (1.13). */
+/** At most this many items or members on screen in one Spotlight tab rail (1.13); the unanswered rail can show more on request (1.21). */
 export const RAIL_MAX_ITEMS = 12;
-/** Discovery items stay "recent" for this many days (help and unanswered rails). */
-export const DISCOVERY_WINDOW_DAYS = 14;
+/** The unanswered rail sends up to this many questions; the ones past RAIL_MAX_ITEMS appear on "Show N more questions" (1.21). */
+export const RAIL_UNANSWERED_MAX_ITEMS = 50;
+/** Discovery items stay "recent" for this many days (help and unanswered rails; 14 until 1.21). */
+export const DISCOVERY_WINDOW_DAYS = 60;
+/** Where "Ask your own question" goes when the unanswered rail has nothing more to show (1.21). */
+export const ASK_QUESTION_HREF = "/post/new";
 /** A quiet window is topped up with older, still-open items to this many (1.17). */
 export const DISCOVERY_MIN_ITEMS = 10;
 
@@ -313,6 +317,35 @@ export const RAIL_ANCHORS: Record<string, string> = {
 };
 
 /**
+ * A rail as it's on screen (1.21): its first RAIL_MAX_ITEMS items or members,
+ * or all of them once the member chose "Show N more questions".
+ */
+export function railOnScreen(card: SpotlightCard, expanded = false): SpotlightCard {
+  if (expanded) return card;
+  return {
+    ...card,
+    items: card.items.slice(0, RAIL_MAX_ITEMS),
+    ...(card.people ? { people: card.people.slice(0, RAIL_MAX_ITEMS) } : {}),
+  };
+}
+
+/** The last row of a rail (1.21): show the rest in place, say it's all there, or the card's own See all link. */
+export type RailFooter =
+  | { kind: "more"; label: string; count: number }
+  | { kind: "done"; label: string; actionLabel: string; href: string }
+  | { kind: "link"; label: string; href: string }
+  | null;
+
+export function railFooter(card: SpotlightCard, expanded = false): RailFooter {
+  if (card.kind === "unanswered") {
+    const hidden = expanded ? 0 : Math.max(0, card.items.length - RAIL_MAX_ITEMS);
+    if (hidden > 0) return { kind: "more", label: `Show ${hidden} more ${hidden === 1 ? "question" : "questions"}`, count: hidden };
+    return { kind: "done", label: "That's all for now", actionLabel: "Ask your own question", href: ASK_QUESTION_HREF };
+  }
+  return card.seeAll ? { kind: "link", label: card.seeAll.label, href: card.seeAll.href } : null;
+}
+
+/**
  * The rails to show: discovery cards only (never onboarding or launch), only
  * those with at least one item or member, at most one per kind, in rail order.
  */
@@ -450,7 +483,8 @@ export function railItemRefs(rails: SpotlightCard[]): SpotlightSeenRef[] {
  * order. Built from the rails, so it only ever holds what the member may see.
  */
 export function spotlightNewItems(rails: SpotlightCard[], seen: ReadonlySet<string>): SpotlightSeenRef[] {
-  return railItemRefs(rails).filter((ref) => !seen.has(seenItemKey(ref.kind, ref.id)));
+  // Only what a rail shows before "Show more" counts (1.21): the rest can't be seen without asking for it.
+  return railItemRefs(rails.map((card) => railOnScreen(card))).filter((ref) => !seen.has(seenItemKey(ref.kind, ref.id)));
 }
 
 export function spotlightNewCounts(rails: SpotlightCard[], seen: ReadonlySet<string>): SpotlightNewCounts {

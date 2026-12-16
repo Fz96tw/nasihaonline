@@ -709,30 +709,30 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
   }
   const daysAgo = (days: number) => new Date(Date.now() - days * DAY);
 
-  it("[AC:97d75ab4:ac_1] [AC:97d75ab4:ac_2] a quiet help rail fills up to 10 with older open review calls and help requests; a busy one keeps to 14 days", async () => {
+  it("[AC:97d75ab4:ac_1] [AC:3757c5db:ac_1] a quiet help rail fills up to 10 with older open review calls and help requests; a busy one keeps to 60 days", async () => {
     const field = await windowField("help");
     const submitter = await member("win-help-submitter", {}, { careerStage: "student" });
     const viewer = await member("win-help-viewer", {}, { careerStage: "expert", expertiseAreas: [field.name] });
     const call = (days: number) =>
       reviewCall(submitter.id, { categories: { create: { categoryId: field.categoryId } }, lastActivityAt: daysAgo(days) });
 
-    // Quiet: one recent help request; a 4-month-old review call and a 30-day-old help request still fill the rail.
+    // Quiet: one recent help request; a 4-month-old review call and a 70-day-old help request still fill the rail.
     const recentHelp = await thread(otherForumId, submitter.id, `Win recent help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
     const oldHelp = await thread(otherForumId, submitter.id, `Win old help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
-    await db.forumThread.update({ where: { id: oldHelp.id }, data: { createdAt: daysAgo(30), lastActivityAt: daysAgo(30) } });
+    await db.forumThread.update({ where: { id: oldHelp.id }, data: { createdAt: daysAgo(70), lastActivityAt: daysAgo(70) } });
     const oldCall = await call(120);
     assert.deepEqual(await fieldIds(viewer, "help"), [recentHelp.id, oldHelp.id, oldCall.id], "newest first, older ones fill in");
 
-    // Busy: ten recent items inside 14 days, so nothing older shows (the rail would hold 12).
+    // Busy: ten items inside 60 days (some older than 1.17's 14), so nothing older shows (the rail would hold 12).
     const recentCalls = [];
-    for (let i = 0; i < 9; i++) recentCalls.push(await call(i + 1));
+    for (let i = 0; i < 9; i++) recentCalls.push(await call(i * 6 + 1));
     const ids = await fieldIds(viewer, "help");
     assert.equal(ids.length, 10, ids.join(", "));
     assert.ok(ids.includes(recentHelp.id) && recentCalls.every((c) => ids.includes(c.id)));
-    assert.ok(!ids.includes(oldHelp.id) && !ids.includes(oldCall.id), "older ones drop off once 14 days hold 10");
+    assert.ok(!ids.includes(oldHelp.id) && !ids.includes(oldCall.id), "older ones drop off once 60 days hold 10");
   });
 
-  it("[AC:97d75ab4:ac_1] [AC:97d75ab4:ac_2] a quiet unanswered rail fills up to 10 with older unanswered questions; a busy one keeps to 14 days", async () => {
+  it("[AC:97d75ab4:ac_1] [AC:3757c5db:ac_1] a quiet unanswered rail fills up to 10 with older unanswered questions; a busy one keeps to 60 days", async () => {
     const field = await windowField("unanswered");
     const author = await member("win-q-author", {}, { careerStage: "student" });
     const viewer = await member("win-q-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
@@ -742,14 +742,76 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
       return created;
     };
 
-    const old = await question("Win old question", 40);
+    const old = await question("Win old question", 70);
     const recent = await question("Win recent question", 1);
     assert.deepEqual(await fieldIds(viewer, "unanswered"), [recent.id, old.id]);
 
-    for (let i = 0; i < 9; i++) await question(`Win busy question ${i}`, i + 2);
+    for (let i = 0; i < 9; i++) await question(`Win busy question ${i}`, i * 6 + 2);
     const ids = await fieldIds(viewer, "unanswered");
     assert.equal(ids.length, 10, ids.join(", "));
-    assert.ok(!ids.includes(old.id), "the 40-day-old question drops off once 14 days hold 10");
+    assert.ok(!ids.includes(old.id), "the 70-day-old question drops off once 60 days hold 10");
+  });
+
+  // --- 1.21 every unanswered question found ------------------------------------
+
+  it("[AC:3757c5db:ac_2] an older unanswered question is found behind 160 newer, answered threads", async () => {
+    const field = await windowField("deep");
+    const author = await member("deep-author", {}, { careerStage: "student" });
+    const replier = await member("deep-replier", {}, { careerStage: "student" });
+    const viewer = await member("deep-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const old = await thread(otherForumId, author.id, `Deep old question ${suffix}`, { categoryIds: [field.categoryId] });
+    await db.forumThread.update({ where: { id: old.id }, data: { createdAt: daysAgo(50), lastActivityAt: daysAgo(50) } });
+
+    // 160 newer threads, each already answered by someone else: more than the 150 the rail used to scan.
+    const newer = Array.from({ length: 160 }, (_, i) => ({
+      id: `spotdeep${suffix}${i}`,
+      forumId: otherForumId,
+      authorId: author.id,
+      title: `Deep answered ${i} ${suffix}`,
+      createdAt: daysAgo(i / 10),
+      lastActivityAt: daysAgo(i / 10),
+    }));
+    await db.forumThread.createMany({ data: newer });
+    threadIds.push(...newer.map((t) => t.id));
+    await db.forumPost.createMany({
+      data: newer.flatMap((t) => [
+        { threadId: t.id, authorId: author.id, body: "Question" },
+        { threadId: t.id, authorId: replier.id, body: "Answer" },
+      ]),
+    });
+
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [old.id]);
+  });
+
+  it("[AC:3757c5db:ac_8] error case: a question drops out on the next load once someone else replies; the author's own follow-up doesn't count", async () => {
+    const field = await windowField("replied");
+    const author = await member("replied-author", {}, { careerStage: "student" });
+    const replier = await member("replied-replier", {}, { careerStage: "student" });
+    const viewer = await member("replied-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const question = await thread(otherForumId, author.id, `Replied question ${suffix}`, { categoryIds: [field.categoryId] });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id]);
+
+    await db.forumPost.create({ data: { threadId: question.id, authorId: author.id, body: "Bump: anyone?" } });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "the author bumping it is still unanswered");
+
+    const reply = await db.forumPost.create({ data: { threadId: question.id, authorId: replier.id, body: "Here's how" } });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), []);
+
+    // A removed reply doesn't count: the question is unanswered again.
+    await db.forumPost.update({ where: { id: reply.id }, data: { removed: true } });
+    assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id]);
+  });
+
+  it("[AC:3757c5db:ac_4] [AC:3757c5db:ac_5] the unanswered rail sends up to 50 questions and no Browse forums link", async () => {
+    const field = await windowField("many");
+    const author = await member("many-author", {}, { careerStage: "student" });
+    const viewer = await member("many-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    for (let i = 0; i < 14; i++) await thread(otherForumId, author.id, `Many question ${i} ${suffix}`, { categoryIds: [field.categoryId] });
+    const rail = (await sp.getSpotlightRails(await fresh(viewer))).rails.find((card) => card.kind === "unanswered");
+    assert.ok(rail);
+    assert.ok(rail.items.length > 12 && rail.items.length <= 50, `${rail.items.length} sent`);
+    assert.equal(rail.items.filter((item) => item.inField).length, 14, "all 14 in-field questions are sent, past the 12 on screen");
+    assert.equal(rail.seeAll, undefined);
   });
 
   it("[INV:content-visibility-everywhere] [INV:no-prompts-about-own-content] [AC:97d75ab4:ac_3] error case: closed, not-seeking, own, volunteered and invited review calls stay off the rail, however old or recent", async () => {

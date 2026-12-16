@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
-import { ArrowRight, Check, Loader2, MapPin, RotateCw } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, Loader2, MapPin, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
 import { chipClassName } from "@/components/ui/chip";
@@ -11,13 +11,16 @@ import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/
 import { trackSpotlight } from "@/lib/analytics";
 import {
   RAIL_ANCHORS,
+  RAIL_MAX_ITEMS,
   RAIL_PARAM,
   activeRailFilter,
   cardKeyType,
   helloLabel,
   railFilterPills,
   railFromLocation,
+  railFooter,
   railItemRefs,
+  railOnScreen,
   visibleRails,
   type RailFilterPill,
   type SpotlightCard,
@@ -244,18 +247,26 @@ function PersonRow({
  * sideways swipe anywhere here still switches What's New panes.
  */
 function Rail({
-  card,
+  card: fullCard,
+  expanded,
+  onExpand,
   intros,
   onIntroduce,
   onEngage,
   onFollow,
 }: {
   card: SpotlightCard;
+  /** The member chose "Show N more questions" (1.21). */
+  expanded: boolean;
+  onExpand: (card: SpotlightCard) => void;
   intros: Record<string, IntroState>;
   onIntroduce: (card: SpotlightCard, person: SpotlightPerson) => void;
   onEngage: (card: SpotlightCard) => void;
   onFollow: (card: SpotlightCard) => void;
 }) {
+  // The first RAIL_MAX_ITEMS, or everything once expanded (1.21).
+  const card = railOnScreen(fullCard, expanded);
+  const footer = railFooter(fullCard, expanded);
   const people = card.people ?? [];
   const anchor = RAIL_ANCHORS[card.kind];
   const headingId = `spotlight-rail-${anchor}`;
@@ -288,16 +299,35 @@ function Rail({
             ))
           : card.items.map((item) => <ThreadRow key={item.id} card={card} item={item} onEngage={() => onEngage(card)} />)}
       </ul>
-      {card.seeAll && (
+      {footer?.kind === "link" && (
         <Link
           data-rail-see-all
-          href={card.seeAll.href}
+          href={footer.href}
           onClick={() => onEngage(card)}
           className="flex items-center justify-center gap-1.5 border-t px-4 py-3 text-sm font-semibold text-primary [@media(hover:hover)]:hover:bg-primary/5"
         >
-          {card.seeAll.label}
+          {footer.label}
           <ArrowRight className="h-4 w-4" aria-hidden="true" />
         </Link>
+      )}
+      {footer?.kind === "more" && (
+        <button
+          type="button"
+          data-rail-show-more
+          onClick={() => onExpand(fullCard)}
+          className="flex w-full items-center justify-center gap-1.5 border-t px-4 py-3 text-sm font-semibold text-primary [@media(hover:hover)]:hover:bg-primary/5"
+        >
+          {footer.label}
+          <ChevronDown className="h-4 w-4" aria-hidden="true" />
+        </button>
+      )}
+      {footer?.kind === "done" && (
+        <p data-rail-done className="flex flex-wrap items-center justify-center gap-x-1.5 border-t px-4 py-3 text-sm text-muted-foreground">
+          {footer.label} ·
+          <Link href={footer.href} onClick={() => onEngage(card)} className="font-semibold text-primary [@media(hover:hover)]:hover:underline">
+            {footer.actionLabel}
+          </Link>
+        </p>
       )}
     </section>
   );
@@ -379,7 +409,7 @@ function syncRailParam(kind: SpotlightCardKind | null) {
  * position is recorded on every click in the pane and put back when the page comes back through history.
  */
 const RETURN_CACHE_MS = 10 * 60 * 1000;
-let lastLoad: { data: SpotlightRailsData; intros: Record<string, IntroState>; at: number } | null = null;
+let lastLoad: { data: SpotlightRailsData; intros: Record<string, IntroState>; expanded?: ReadonlySet<string>; at: number } | null = null;
 let leftAtScrollY: number | null = null;
 let lastPopStateAt = 0;
 if (typeof window !== "undefined") {
@@ -411,6 +441,8 @@ export function SpotlightPane({
   // Rail kinds already counted as seen this page view.
   const recorded = useRef<Set<string>>(new Set());
   const [requestedRail, setRequestedRail] = useState<SpotlightCardKind | null>(null);
+  // Rails the member expanded with "Show N more questions" (1.21).
+  const [expanded, setExpanded] = useState<ReadonlySet<string>>(() => cached?.expanded ?? new Set());
   // Kinds whose pill the member has chosen: their dot is gone.
   const [clearedDots, setClearedDots] = useState<ReadonlySet<string>>(() => new Set());
 
@@ -435,8 +467,12 @@ export function SpotlightPane({
 
   // Keep "Sent to their Inbox" (and the like) for a return visit too.
   useEffect(() => {
-    if (lastLoad && lastLoad.data === data) lastLoad.intros = intros;
-  }, [data, intros]);
+    if (lastLoad && lastLoad.data === data) {
+      lastLoad.intros = intros;
+      // And a rail opened with "Show more", so Back lands in the same longer list (1.21).
+      lastLoad.expanded = expanded;
+    }
+  }, [data, intros, expanded]);
 
   // Note the scroll position on any click while the pane is showing: whatever navigates away (a row, a button,
   // a header link) leaves from here. Capture phase, so it's read before the click navigates.
@@ -480,13 +516,23 @@ export function SpotlightPane({
     const shown = visibleRails(data?.rails ?? [], railFilter).filter((card) => !recorded.current.has(card.kind));
     if (shown.length === 0) return;
     for (const card of shown) recorded.current.add(card.kind);
-    const onScreen = railItemRefs(shown);
+    // Only what's on screen: a rail's first RAIL_MAX_ITEMS until "Show more" (1.21).
+    const onScreen = railItemRefs(shown.map((card) => railOnScreen(card, expanded.has(card.kind))));
     if (onScreen.length > 0) postSpotlightVisit(onScreen);
     for (const card of shown) {
       postCardAction(card.key, "seen");
       trackSpotlight("card-viewed", { cardType: cardKeyType(card.key), careerStage, source: "tab" });
     }
-  }, [active, status, data, railFilter, careerStage]);
+  }, [active, status, data, railFilter, careerStage, expanded]);
+
+  /** "Show N more questions": the rest appear in place and, now on screen, stop counting as new (1.21). */
+  function onExpand(card: SpotlightCard) {
+    setExpanded((prev) => new Set(prev).add(card.kind));
+    const revealed = railItemRefs([card]).slice(RAIL_MAX_ITEMS);
+    if (revealed.length > 0) postSpotlightVisit(revealed);
+    postCardAction(card.key, "acted");
+    trackSpotlight("card-clicked", { cardType: cardKeyType(card.key), careerStage, source: "tab" });
+  }
 
   function chooseRail(kind: SpotlightCardKind | null) {
     setRequestedRail(kind);
@@ -572,7 +618,7 @@ export function SpotlightPane({
       {/* One bordered list like the What's New feed; each kind's section is split from the next by the feed's thick divider. */}
       <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border supports-[overflow:clip]:overflow-clip">
         {visibleRails(rails, railFilter).map((card) => (
-          <Rail key={card.key} card={card} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
+          <Rail key={card.key} card={card} expanded={expanded.has(card.kind)} onExpand={onExpand} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
         ))}
       </div>
     </div>

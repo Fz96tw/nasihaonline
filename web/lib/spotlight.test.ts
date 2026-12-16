@@ -11,6 +11,12 @@ import {
   helpRailTitle,
   unansweredRailTitle,
   withinDiscoveryWindow,
+  DISCOVERY_WINDOW_DAYS,
+  RAIL_MAX_ITEMS,
+  RAIL_UNANSWERED_MAX_ITEMS,
+  ASK_QUESTION_HREF,
+  railOnScreen,
+  railFooter,
   MAX_INTRODUCTIONS_PER_HOUR,
   NO_NUDGE,
   cardKeyType,
@@ -573,23 +579,81 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
   });
 });
 
-describe("discovery window (1.17)", () => {
+describe("discovery window (1.17; 60 days since 1.21)", () => {
   const now = Date.UTC(2026, 11, 14);
   const day = 24 * 60 * 60 * 1000;
   const aged = (...days: number[]) => days.map((d, i) => ({ id: `i${i}`, at: now - d * day }));
 
-  test("[AC:97d75ab4:ac_1] fewer than 10 inside 14 days: older items fill up to 10, newest first", () => {
-    const items = aged(1, 3, 20, 40, 60, 90, 120, 150, 200, 250, 300, 400);
+  test("[AC:97d75ab4:ac_1] [AC:3757c5db:ac_1] fewer than 10 inside 60 days: older items fill up to 10, newest first", () => {
+    assert.equal(DISCOVERY_WINDOW_DAYS, 60);
+    const items = aged(1, 3, 20, 40, 61, 90, 120, 150, 200, 250, 300, 400);
     assert.deepEqual(withinDiscoveryWindow(items, now).map((i) => i.id), items.slice(0, DISCOVERY_MIN_ITEMS).map((i) => i.id));
     assert.deepEqual(withinDiscoveryWindow(aged(100), now).length, 1, "a single old item still shows");
     assert.deepEqual(withinDiscoveryWindow([], now), []);
   });
 
-  test("[AC:97d75ab4:ac_2] 10 or more inside 14 days: all of them and nothing older", () => {
-    const recent = aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 13.9);
-    const items = [...recent, ...aged(15, 30)];
+  test("[AC:3757c5db:ac_1] 10 or more inside 60 days: all of them and nothing older", () => {
+    const recent = aged(0, 1, 2, 3, 4, 5, 10, 20, 30, 40, 50, 59.9);
+    const items = [...recent, ...aged(61, 90)];
     assert.equal(withinDiscoveryWindow(items, now).length, recent.length);
-    assert.equal(withinDiscoveryWindow(aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15), now).length, 10);
+    // What 1.17's 14 days dropped now stays.
+    assert.equal(withinDiscoveryWindow(aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 15, 30), now).length, 12);
+    assert.equal(withinDiscoveryWindow(aged(0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 61), now).length, 10);
+  });
+});
+
+describe("Spotlight questions: Show more in place (1.21)", () => {
+  const questions = (count: number): SpotlightCard => ({
+    key: "unanswered:q0",
+    kind: "unanswered",
+    eyebrow: "Waiting to hear from you",
+    title: `${count} questions haven't had a reply yet.`,
+    items: Array.from({ length: count }, (_, i) => ({ id: `q${i}`, title: `Q${i}`, href: `/forums/f/q${i}` })),
+  });
+
+  test("[AC:3757c5db:ac_4] the first 12 show; with more, the last row offers the rest in place, up to 50", () => {
+    assert.equal(RAIL_MAX_ITEMS, 12);
+    assert.equal(RAIL_UNANSWERED_MAX_ITEMS, 50);
+    const card = questions(23);
+    assert.deepEqual(railOnScreen(card).items.map((item) => item.id), card.items.slice(0, 12).map((item) => item.id));
+    assert.deepEqual(railFooter(card), { kind: "more", label: "Show 11 more questions", count: 11 });
+    assert.equal(railOnScreen(card, true).items.length, 23, "Show more reveals every question sent");
+    assert.equal(railFooter(questions(13))?.label, "Show 1 more question");
+  });
+
+  test("[AC:3757c5db:ac_5] with every question on screen the last row says so and offers to ask one; never Browse forums", () => {
+    const done = { kind: "done", label: "That's all for now", actionLabel: "Ask your own question", href: "/post/new" };
+    assert.deepEqual(railFooter(questions(12)), done);
+    assert.deepEqual(railFooter(questions(3)), done);
+    assert.deepEqual(railFooter(questions(23), true), done, "after Show more");
+    assert.equal(ASK_QUESTION_HREF, "/post/new");
+    // The help rail keeps its See all link.
+    const help: SpotlightCard = { ...card("help", "help:x", 3), seeAll: { label: "See all help requests", href: "/whats-new?type=help" } };
+    assert.deepEqual(railFooter(help), { kind: "link", label: "See all help requests", href: "/whats-new?type=help" });
+  });
+
+  test("[AC:3757c5db:ac_6] only each rail's first 12 count as new; the rest count once Show more puts them on screen", () => {
+    const rails = [questions(20)];
+    const counts = spotlightNewCounts(rails, new Set());
+    assert.equal(counts.unanswered, 12);
+    // Seen the first 12: nothing new, though 8 more exist past Show more.
+    const firstTwelve = new Set(railItemRefs([railOnScreen(rails[0])]).map((ref) => seenItemKey(ref.kind, ref.id)));
+    assert.equal(spotlightNewCounts(rails, firstTwelve).total, 0);
+    // What Show more records: exactly the revealed 8.
+    assert.deepEqual(
+      railItemRefs(rails).slice(RAIL_MAX_ITEMS).map((ref) => ref.id),
+      ["q12", "q13", "q14", "q15", "q16", "q17", "q18", "q19"],
+    );
+  });
+
+  test("[AC:3757c5db:ac_7] error case: with nothing unanswered there is no section and no pill", () => {
+    const rails = spotlightRails([card("help", "help:x", 2), { ...questions(0) }, card("people", "people:x", 0)]);
+    assert.deepEqual(rails.map((rail) => rail.kind), ["help"]);
+    assert.deepEqual(railFilterPills(rails, null), [], "one section left: no pill row");
+    assert.deepEqual(
+      railFilterPills(spotlightRails([card("help", "help:x", 2), card("new-members", "new-members:x", 1), questions(0)]), null).map((pill) => pill.kind),
+      [null, "help", "new-members"],
+    );
   });
 });
 
@@ -610,12 +674,12 @@ describe("your field first (1.18)", () => {
     assert.equal(unansweredRailTitle(1, 0), "This question hasn't had a reply yet.");
   });
 
-  test("[AC:c582f42e:ac_3] each group keeps its own 14-day window, topped up to 10", () => {
+  test("[AC:c582f42e:ac_3] each group keeps its own window (60 days since 1.21), topped up to 10", () => {
     // 10 recent in-field items: the old in-field one drops; the others group has 1 recent so its old ones fill in.
-    const inField = [...Array.from({ length: 10 }, (_, i) => item(`f${i}`, i, true)), item("f-old", 40, true)];
-    const others = [item("o-recent", 1, false), item("o-old1", 50, false), item("o-old2", 90, false)];
+    const inField = [...Array.from({ length: 10 }, (_, i) => item(`f${i}`, i, true)), item("f-old", 70, true)];
+    const others = [item("o-recent", 1, false), item("o-old1", 80, false), item("o-old2", 90, false)];
     const ids = fieldFirst([...others, ...inField], now).map((i) => i.id);
-    assert.ok(!ids.includes("f-old"), "a busy group keeps to 14 days");
+    assert.ok(!ids.includes("f-old"), "a busy group keeps to its window");
     assert.deepEqual(ids.slice(10), ["o-recent", "o-old1", "o-old2"], "a quiet group fills in with older items");
   });
 

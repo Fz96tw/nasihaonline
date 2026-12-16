@@ -15,6 +15,7 @@ import {
   CARD_MAX_PEOPLE,
   LAUNCH_CARD_KEY,
   RAIL_MAX_ITEMS,
+  RAIL_UNANSWERED_MAX_ITEMS,
   LAUNCH_WINDOW_DAYS,
   fieldFirst,
   helpRailTitle,
@@ -113,13 +114,13 @@ function withField(line: string, fields: string[]): string {
  * Members looking for help: help requests and open review calls. Those whose
  * categories (or the skills they ask for, which are matched first) match the
  * member's interests, expertise or skills come first, naming the field; then
- * every other one (1.18). Each group keeps the last 14 days, topped up with
- * older still-open ones to 10 (fieldFirst, 1.17). Never the member's own,
+ * every other one (1.18). Each group keeps the last DISCOVERY_WINDOW_DAYS (60 since 1.21), topped up with
+ * older still-open ones to 10 (fieldFirst, 1.17). Looks back through HELP_CANDIDATES of each kind (1.21). Never the member's own,
  * never one they already replied to, offered on or were invited to.
  */
 async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
   const userId = user.id;
-  // No date filter in the queries: withinDiscoveryWindow keeps the last 14 days,
+  // No date filter in the queries: withinDiscoveryWindow keeps the last DISCOVERY_WINDOW_DAYS,
   // reaching back further only to fill a quiet rail (1.17).
   const [reviewCalls, threads, member] = await Promise.all([
     db.reviewItem.findMany({
@@ -132,7 +133,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         invitees: { none: { userId } },
       },
       orderBy: { lastActivityAt: "desc" },
-      take: 100,
+      take: HELP_CANDIDATES,
       select: {
         id: true,
         title: true,
@@ -157,7 +158,7 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
         posts: { none: { authorId: userId } },
       },
       orderBy: { createdAt: "desc" },
-      take: 100,
+      take: HELP_CANDIDATES,
       select: {
         id: true,
         title: true,
@@ -223,18 +224,51 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
   };
 }
 
+/** How many help requests and open review calls the help rail looks back through, each (1.21; was 100). */
+const HELP_CANDIDATES = 500;
+/** How many unanswered threads the unanswered rail looks back through (1.21). */
+const UNANSWERED_CANDIDATES = 500;
+
+/**
+ * The newest unanswered threads' ids (1.21): no live post from anyone but
+ * their author, found in the database itself rather than by checking a batch
+ * of recent threads, so newer threads never push an older unanswered question
+ * out. Only the cheap exclusions are here; unansweredCard applies the rest.
+ */
+async function unansweredThreadIds(userId: string): Promise<string[]> {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT t."id"
+    FROM "forum_threads" t
+    WHERE t."removed" = false
+      AND t."isHelpRequest" = false
+      AND t."isGroupMessage" = false
+      AND t."authorId" <> ${userId}
+      AND NOT EXISTS (
+        SELECT 1 FROM "forum_posts" p
+        WHERE p."threadId" = t."id" AND p."removed" = false AND p."authorId" <> t."authorId"
+      )
+    ORDER BY t."createdAt" DESC
+    LIMIT ${UNANSWERED_CANDIDATES}
+  `;
+  return rows.map((row) => row.id);
+}
+
 /**
  * Unanswered questions: forum threads that nobody but their author has
- * posted in. Those whose categories (or forum's category) match the member
+ * posted in (unansweredThreadIds). Those whose categories (or forum's category) match the member
  * come first, naming the field, then every other one (1.18); each group keeps
- * the last 14 days, topped up with older ones to 10 (fieldFirst, 1.17). Never help requests (the help card has
+ * the last DISCOVERY_WINDOW_DAYS (60 since 1.21), topped up with older ones to 10 (fieldFirst, 1.17). Never help requests (the help card has
  * those), never removed, invite-only or group-message threads, never one in a
- * community forum the member can't open, never the member's own.
+ * community forum the member can't open, never the member's own. No See all
+ * link: the rail sends up to RAIL_UNANSWERED_MAX_ITEMS and shows the rest in place (railFooter, 1.21).
  */
 async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
+  const ids = await unansweredThreadIds(user.id);
+  if (ids.length === 0) return null;
   const [threads, member] = await Promise.all([
     db.forumThread.findMany({
       where: {
+        id: { in: ids },
         // Never the Weekly Reflection forum's quote threads: they're prompts, not members asking.
         forum: { active: true, slug: { not: WEEKLY_REFLECTION_FORUM_SLUG } },
         // Help requests are on the help card instead.
@@ -249,7 +283,6 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         author: { suspended: false },
       },
       orderBy: { createdAt: "desc" },
-      take: 150,
       select: {
         id: true,
         title: true,
@@ -258,7 +291,6 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         author: { select: { name: true, profile: { select: { avatarUrl: true } } } },
         forum: { select: { slug: true, name: true, category: { select: { communityId: true, name: true } } } },
         categories: { select: { category: { select: { name: true } } } },
-        posts: { where: { removed: false }, select: { authorId: true }, take: 10 },
       },
     }),
     getMemberCommunityContext(user.id),
@@ -267,7 +299,6 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
 
   const items: (SpotlightItem & { at: number })[] = [];
   for (const thread of threads) {
-    if (thread.posts.some((post) => post.authorId !== thread.authorId)) continue;
     if (!isForumAccessibleToMember(thread.forum, member, isPrivileged)) continue;
     const names = [...thread.categories.map(({ category }) => category.name), ...(thread.forum.category ? [thread.forum.category.name] : [])];
     const fields = matchingFields(names, terms);
@@ -292,7 +323,6 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
     title: unansweredRailTitle(ordered.length, ordered.filter((item) => item.inField).length),
     body: "Yours could be the first.",
     items: shown,
-    seeAll: { label: "Browse forums", href: "/forums" },
   };
 }
 
@@ -596,7 +626,7 @@ function onboardingCards(input: {
 async function discoveryCards(
   user: UserModel,
   profile: MemberProfile,
-  limits: { items: number; people: number },
+  limits: { items: number; people: number; unanswered?: number },
 ): Promise<SpotlightCard[]> {
   // The §4.3 banner is showing: matching needs profile data, so no people cards yet.
   const bannerShowing = user.requiresProfileOnboarding && !isProfileComplete(profile);
@@ -607,7 +637,7 @@ async function discoveryCards(
 
   const [help, unanswered, newMembers] = await Promise.all([
     helpCard(user, terms, limits.items),
-    unansweredCard(user, terms, limits.items),
+    unansweredCard(user, terms, limits.unanswered ?? limits.items),
     peopleAllowed ? newMembersCard(user.id, profile, limits.people) : Promise.resolve(null),
   ]);
   const people = peopleAllowed
@@ -623,7 +653,8 @@ async function discoveryCards(
  */
 export async function getSpotlightRails(user: UserModel): Promise<SpotlightRailsData> {
   const profile = await getOrCreateProfile(user.id);
-  const cards = await discoveryCards(user, profile, { items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS });
+  // The unanswered rail sends more than it shows, for "Show N more questions" (1.21).
+  const cards = await discoveryCards(user, profile, { items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS, unanswered: RAIL_UNANSWERED_MAX_ITEMS });
   return { rails: spotlightRails(cards), careerStage: profile.careerStage };
 }
 

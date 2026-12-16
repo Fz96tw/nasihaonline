@@ -306,14 +306,14 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(rails, /"new-members": "Hi, I just joined!"/);
     // No sideways cards any more: nothing in the pane scrolls or snaps sideways.
     assert.doesNotMatch(rails, /overflow-x-|snap-x|RAIL_CARD/);
-    assert.match(rails, /data-rail-see-all\s+href=\{card\.seeAll\.href\}/);
-    // Every rail kind has a See all link: help and unanswered already did, the people rails go to the Directory.
+    assert.match(rails, /data-rail-see-all\s+href=\{footer\.href\}/);
+    // Every rail kind but unanswered has a See all link (unanswered shows the rest in place since 1.21); the people rails go to the Directory.
     // The people rails open their Directory tab with no filter (an ?interest= filter dropped expertise-only matches).
     assert.match(server, /seeAll: directorySeeAll\("sharedInterests"\)/);
     assert.match(server, /seeAll: directorySeeAll\("newMembers"\)/);
     assert.match(server, /href: `\/members\?pane=\$\{pane\}`/);
     assert.match(server, /seeAll: \{ label: "See all help requests", href: "\/whats-new\?type=help" \}/);
-    assert.match(server, /seeAll: \{ label: "Browse forums", href: "\/forums" \}/);
+    assert.doesNotMatch(server, /Browse forums/);
   });
 
   test("[AC:7689bd37:ac_4] rail cards keep their actions: Offer help, Volunteer to review, Reply, Send a hello / Welcome them or See last message, Follow", () => {
@@ -355,7 +355,7 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(route, /getSpotlightRails\(user\)/);
     assert.doesNotMatch(route, /recordEngagementCardAction|searchParams|userId|export async function POST/);
     // The same discovery builders as the summary row's counts, with rail limits.
-    assert.match(server, /discoveryCards\(user, profile, \{ items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS \}\)/);
+    assert.match(server, /discoveryCards\(user, profile, \{ items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS, unanswered: RAIL_UNANSWERED_MAX_ITEMS \}\)/);
     assert.doesNotMatch(rails, /\/api\/me\/spotlight", \{ method: "POST"/);
   });
 
@@ -399,7 +399,7 @@ describe("New in Spotlight (1.15)", () => {
     assert.match(panes, /return \{ summary, opened: opened\.current \};/);
     // What's on screen: every rail under All, one under a filter (1.19), each recorded once per page view.
     assert.match(rails, /const shown = visibleRails\(data\?\.rails \?\? \[\], railFilter\)\.filter\(\(card\) => !recorded\.current\.has\(card\.kind\)\);/);
-    assert.match(rails, /const onScreen = railItemRefs\(shown\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
+    assert.match(rails, /const onScreen = railItemRefs\(shown\.map\(\(card\) => railOnScreen\(card, expanded\.has\(card\.kind\)\)\)\);\s*if \(onScreen\.length > 0\) postSpotlightVisit\(onScreen\);/);
     assert.match(actions, /post\("\/api\/me\/spotlight\/visit", \{ items \}\)/);
     // Stored server-side against the signed-in member only, after Zod.
     assert.match(visitRoute, /user = await requireUser\(\);/);
@@ -691,5 +691,43 @@ describe("Spotlight filter pills (1.19)", () => {
 
   test("[AC:db89a296:ac_6] the pane applies the requested kind only through activeRailFilter, which falls back to All", () => {
     assert.match(rails, /const railFilter = activeRailFilter\(requestedRail, rails\);/);
+  });
+});
+
+describe("Spotlight questions (1.21)", () => {
+  const server = read("lib/spotlight-server.ts");
+  const rails = read("components/spotlight/spotlight-rails.tsx");
+
+  test("[AC:3757c5db:ac_2] unanswered questions come from one database query: no live post by anyone but the author", () => {
+    assert.match(server, /NOT EXISTS \(\s*SELECT 1 FROM "forum_posts" p\s*WHERE p\."threadId" = t\."id" AND p\."removed" = false AND p\."authorId" <> t\."authorId"\s*\)/);
+    assert.match(server, /ORDER BY t\."createdAt" DESC\s*LIMIT \$\{UNANSWERED_CANDIDATES\}/);
+    assert.match(server, /const UNANSWERED_CANDIDATES = 500;/);
+    assert.match(server, /id: \{ in: ids \},/);
+    // The old scan of the newest 150 threads, checked reply by reply, is gone.
+    assert.doesNotMatch(server, /take: 150/);
+    assert.doesNotMatch(server, /thread\.posts\.some/);
+  });
+
+  test("[AC:3757c5db:ac_3] help requests and open review calls look back through 500 candidates each", () => {
+    assert.match(server, /const HELP_CANDIDATES = 500;/);
+    assert.equal((server.match(/take: HELP_CANDIDATES,/g) ?? []).length, 2);
+    assert.doesNotMatch(server, /take: 100,/);
+  });
+
+  test("[AC:3757c5db:ac_4] [AC:3757c5db:ac_5] the rail shows what's on screen and ends with Show more, That's all, or See all", () => {
+    assert.match(server, /discoveryCards\(user, profile, \{ items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS, unanswered: RAIL_UNANSWERED_MAX_ITEMS \}\)/);
+    assert.match(rails, /const card = railOnScreen\(fullCard, expanded\);\s*const footer = railFooter\(fullCard, expanded\);/);
+    assert.match(rails, /footer\?\.kind === "more" && \([\s\S]*data-rail-show-more[\s\S]*onClick=\{\(\) => onExpand\(fullCard\)\}/);
+    assert.match(rails, /footer\?\.kind === "done" && \([\s\S]*data-rail-done[\s\S]*<Link href=\{footer\.href\}/);
+    // In place: Show more is a button, never a link away.
+    assert.match(rails, /<button\s+type="button"\s+data-rail-show-more/);
+  });
+
+  test("[AC:3757c5db:ac_6] only what's on screen is recorded as seen; Show more records the questions it reveals", () => {
+    assert.match(rails, /const onScreen = railItemRefs\(shown\.map\(\(card\) => railOnScreen\(card, expanded\.has\(card\.kind\)\)\)\);/);
+    assert.match(rails, /const revealed = railItemRefs\(\[card\]\)\.slice\(RAIL_MAX_ITEMS\);\s*if \(revealed\.length > 0\) postSpotlightVisit\(revealed\);/);
+    // Back keeps a rail opened with Show more open.
+    assert.match(rails, /lastLoad\.expanded = expanded;/);
+    assert.match(read("lib/spotlight.ts"), /railItemRefs\(rails\.map\(\(card\) => railOnScreen\(card\)\)\)/);
   });
 });
