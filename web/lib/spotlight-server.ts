@@ -4,6 +4,7 @@ import { EngagementCardOutcome, ForumThreadVisibility, ReviewItemStatus, Role } 
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import type { InterestArea } from "@/lib/generated/prisma/enums";
 import { isForumAccessibleToMember } from "@/lib/forums-server";
+import { WEEKLY_REFLECTION_FORUM_SLUG } from "@/lib/forums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import { OPEN_TO_LABELS, OPEN_TO_OPTIONS } from "@/lib/open-to";
 import { DIRECTORY_TIERS } from "@/lib/members";
@@ -144,7 +145,8 @@ async function helpCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_IT
       where: {
         // Help requests, in any forum.
         isHelpRequest: true,
-        forum: { active: true },
+        // Never the Weekly Reflection forum's quote threads: they're prompts, not members asking.
+        forum: { active: true, slug: { not: WEEKLY_REFLECTION_FORUM_SLUG } },
         removed: false,
         isGroupMessage: false,
         // Help requests can't be invite-only, but never rely on that here.
@@ -232,7 +234,8 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
   const [threads, member] = await Promise.all([
     db.forumThread.findMany({
       where: {
-        forum: { active: true },
+        // Never the Weekly Reflection forum's quote threads: they're prompts, not members asking.
+        forum: { active: true, slug: { not: WEEKLY_REFLECTION_FORUM_SLUG } },
         // Help requests are on the help card instead.
         isHelpRequest: false,
         removed: false,

@@ -278,6 +278,10 @@ describe("Spotlight tab (1.13)", () => {
   const route = read("app/api/me/spotlight/route.ts");
   const server = read("lib/spotlight-server.ts");
 
+  test("Weekly Reflection quote threads never show in Spotlight (help or no-replies rails)", () => {
+    assert.equal((server.match(/forum: \{ active: true, slug: \{ not: WEEKLY_REFLECTION_FORUM_SLUG \} \}/g) ?? []).length, 2);
+  });
+
   test("[AC:7689bd37:ac_1] the panes show for every member outside search, with Following only for members who follow someone", () => {
     assert.match(page, /const showPanes = !q;/);
     assert.match(page, /showFollowing=\{followsSomeone\}/);
