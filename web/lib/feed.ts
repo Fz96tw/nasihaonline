@@ -111,7 +111,7 @@ export function threadParticipantsForRow(
 export type FeedItem = {
   type: FeedItemType;
   id: string;
-  /** Forum threads flagged as help requests (§4.19): the row reads "{name} is asking for help", with a Help wanted badge and a Help out action. */
+  /** Forum threads flagged as help requests (§4.19): the row reads "{name} is asking for help", with a Help wanted badge and an Offer help action (same label as Spotlight). */
   helpRequest?: boolean;
   title: string;
   excerpt: string;

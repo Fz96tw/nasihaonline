@@ -614,7 +614,7 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                   // The row itself is the link, so this reads as its action rather than a nested link.
                   <span className="mr-auto flex items-center gap-1 font-medium text-primary">
                     <HandHelping className="h-3.5 w-3.5" aria-hidden="true" />
-                    Help out
+                    Offer help
                   </span>
                 )}
                 <span className="flex items-center gap-1" title="Unique visitors">

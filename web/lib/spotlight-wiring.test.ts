@@ -123,12 +123,12 @@ describe("conversational Spotlight (1.12)", () => {
 });
 
 describe("Help requests (1.4; Need help forum retired 2026-12-13)", () => {
-  test("[AC:1c958414:ac_4] a help request's row reads '{name} is asking for help' with a Help wanted badge and Help out", () => {
+  test("[AC:1c958414:ac_4] a help request's row reads '{name} is asking for help' with a Help wanted badge and Offer help", () => {
     const row = read("components/feed/feed-row.tsx");
     assert.match(row, /const isHelpRequestRow = isForumThread && !!item\.helpRequest && !item\.isReply;/);
     assert.match(row, /\{isHelpRequestRow && <span[^>]*> is asking for help<\/span>\}/);
     assert.match(row, /item\.helpRequest \? \(\s*<Badge variant="warning"[^>]*>\s*\{HELP_FEED_FILTER_LABEL\}/);
-    assert.match(row, /Help out\s*<\/span>/);
+    assert.match(row, /Offer help\s*<\/span>/);
     assert.match(read("lib/feed.ts"), /export const HELP_FEED_FILTER_LABEL = "Help wanted";/);
   });
 

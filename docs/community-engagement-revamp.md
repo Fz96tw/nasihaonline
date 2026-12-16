@@ -102,7 +102,7 @@ Phase 1's public way to ask for help is an ordinary forum, rather than a new dat
 - **Posting.** `/post/new` learns a `?forum=<slug>` param that pre-selects the "Post to" chip; today the page always defaults to General. When the destination is Need help:
   - the **Category chip is required**. The seeded forums are organized by field, and Need help is not, so the thread's categories (`ForumThreadCategory`) are what place it in a field;
   - the title placeholder changes to "What do you need help with?".
-- **Feed row.** A thread in `need-help` renders its header as **"{name} is asking for help"**, with a **Help wanted** badge. Its reply action reads **Help out**. This is keyed off the forum slug, with no new field.
+- **Feed row.** A thread in `need-help` renders its header as **"{name} is asking for help"**, with a **Help wanted** badge. Its reply action reads **Offer help** (renamed from "Help out" 2026-12-15, to match Spotlight). This is keyed off the forum slug, with no new field.
 - **Help wanted pill.** A new What's New filter pill, **Help wanted**, between Forum and Peer Review. It is a pseudo-type, not a new `FeedItemType` source:
   - `?type=help` maps to `forum_thread` items flagged `isHelpRequest` (every `need-help` thread, plus posts in any other forum whose author ticked "I'm asking for help", added 2026-12-13), and in Phase 2 also to `help_request` items (§4.4);
   - Need help threads still appear under the **Forum** pill and in the unfiltered feed as usual;
