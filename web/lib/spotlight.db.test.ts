@@ -828,6 +828,23 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "a removed post of theirs doesn't count");
   });
 
+  it("a help request that would also qualify for Waiting to hear from you shows only under Can you help?", async () => {
+    const field = await windowField("both");
+    const author = await member("both-author", {}, { careerStage: "student" });
+    const replier = await member("both-replier", {}, { careerStage: "student" });
+    const viewer = await member("both-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    // Unanswered, and later with one other person: both fit Waiting to hear from you's rule, but it's a help request.
+    const help = await thread(otherForumId, author.id, `Both help ${suffix}`, { isHelpRequest: true, categoryIds: [field.categoryId] });
+    const question = await thread(otherForumId, author.id, `Both question ${suffix}`, { categoryIds: [field.categoryId] });
+    for (const step of ["unanswered", "one other person"]) {
+      assert.ok((await fieldIds(viewer, "help")).includes(help.id), `${step}: under Can you help?`);
+      assert.ok(!(await fieldIds(viewer, "unanswered")).includes(help.id), `${step}: never under Waiting to hear from you`);
+      assert.ok((await fieldIds(viewer, "unanswered")).includes(question.id), `${step}: a plain question still is`);
+      await db.forumPost.create({ data: { threadId: help.id, authorId: replier.id, body: "Try this" } });
+      await db.forumPost.create({ data: { threadId: question.id, authorId: replier.id, body: "Try this" } });
+    }
+  });
+
   it("[AC:cc00e2e2:ac_4] a thread nobody else has posted in comes before a newer one with replies", async () => {
     const field = await windowField("order");
     const author = await member("order-author", {}, { careerStage: "student" });
