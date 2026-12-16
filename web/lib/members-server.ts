@@ -207,9 +207,11 @@ export async function getDirectoryRecommendations(viewerId: string): Promise<Dir
 
   const [newMembers, communityMatches, interestMatches] = await Promise.all([
     db.profile.findMany({
-      where: { ...visible, user: { ...visibleUser, createdAt: { gte: since } } },
+      // Counted from first sign-in (the welcome shout-out's stamp, lib/auth.ts), not account creation, like
+      // Spotlight's New members: an account made long ago that only just signed in is new; one never used isn't.
+      where: { ...visible, user: { ...visibleUser, welcomeAnnouncementSentAt: { gte: since } } },
       include: PROFILE_INCLUDE,
-      orderBy: { user: { createdAt: "desc" } },
+      orderBy: { user: { welcomeAnnouncementSentAt: "desc" } },
     }),
     communityIds.length === 0
       ? Promise.resolve([])
