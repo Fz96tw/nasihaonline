@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
-import { ChevronLeft, ChevronRight, Eye, Hand, HandHelping, Lock, MessageSquare, Newspaper, Play } from "lucide-react";
+import { ChevronLeft, ChevronRight, Eye, Hand, Lock, MessageSquare, Newspaper, Play } from "lucide-react";
 import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS, HELP_FEED_FILTER_LABEL } from "@/lib/feed";
 import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
@@ -10,6 +10,7 @@ import { Avatar } from "@/components/ui/avatar";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Badge } from "@/components/ui/badge";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
+import { chipClassName } from "@/components/ui/chip";
 import { HighlightText } from "@/components/highlight-text";
 import { cn } from "@/lib/utils";
 import { ReflectionFeedCard } from "@/components/feed/reflection-feed-card";
@@ -612,10 +613,8 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
               <div className="mt-2 flex items-center justify-end gap-3 text-xs text-muted-foreground">
                 {isHelpRequestRow && (
                   // The row itself is the link, so this reads as its action rather than a nested link.
-                  <span className="mr-auto flex items-center gap-1 font-medium text-primary">
-                    <HandHelping className="h-3.5 w-3.5" aria-hidden="true" />
-                    Offer help
-                  </span>
+                  // Styled as the shared pill action (components/ui/chip.ts), as a span since it's inside the row's link.
+                  <span className={chipClassName("primary", "mr-auto")}>Offer help</span>
                 )}
                 <span className="flex items-center gap-1" title="Unique visitors">
                   <Eye className="h-3.5 w-3.5" />
@@ -659,7 +658,7 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
             <Hand className="h-3.5 w-3.5" />
             {item.reviewOfferPrompt}
           </span>
-          {item.canOfferToReview && <ReviewOfferButton itemId={item.id} initialStatus={item.myOfferStatus ?? null} />}
+          {item.canOfferToReview && <ReviewOfferButton itemId={item.id} initialStatus={item.myOfferStatus ?? null} chip />}
         </div>
       )}
     </li>

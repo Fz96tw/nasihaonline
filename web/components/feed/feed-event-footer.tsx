@@ -3,8 +3,8 @@
 import { type MouseEvent, type ReactNode, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
-import { Eye, MessageSquare, Mic, Users, Video } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { Eye, MessageSquare, Mic, Users } from "lucide-react";
+import { chipClassName } from "@/components/ui/chip";
 import { RsvpButton } from "@/components/calendar/rsvp-button";
 import { useEventStatus } from "@/components/feed/feed-event-date-badge";
 import { getCsrfToken } from "@/lib/csrf-client";
@@ -67,10 +67,9 @@ function JoinNowButton({ eventId, direct }: { eventId: string; direct: boolean }
 
   return (
     <div className="flex flex-col items-start gap-1">
-      <Button size="xs" onClick={join} disabled={busy} className="bg-red-600 text-white hover:bg-red-700">
-        <Video className="mr-1 h-3.5 w-3.5" aria-hidden />
+      <button type="button" onClick={join} disabled={busy} className={chipClassName("live")}>
         {busy ? "Joining…" : "Join now"}
-      </Button>
+      </button>
       {error ? <p className="text-xs text-destructive">{error}</p> : null}
     </div>
   );
@@ -106,7 +105,7 @@ export function FeedEventFooter({ item }: { item: FeedItem }) {
         <RsvpButton
           eventId={actions.eventId}
           rsvped={rsvped}
-          size="xs"
+          chip
           onToggled={(result) => {
             setRsvped(result.rsvped);
             if (result.attendeeCount !== undefined) setAttendeeCount(result.attendeeCount);
@@ -122,9 +121,9 @@ export function FeedEventFooter({ item }: { item: FeedItem }) {
     action = (
       <div className="flex flex-wrap items-center gap-2">
         {action}
-        {/* A label, not a button — but typeset like the xs RsvpButton beside it (bold, uppercase, h-7) so the pair reads as one row; tinted fill, no border, so it doesn't look clickable. */}
-        <span className="inline-flex h-7 items-center whitespace-nowrap rounded-md bg-primary/10 px-2.5 text-xs font-bold uppercase tracking-wide text-primary">
-          <Mic className="mr-1 h-3.5 w-3.5" aria-hidden />
+        {/* A label, not a button: the same pill size as the RSVP chip beside it so the pair reads as one row; tinted fill, no border, so it doesn't look clickable. */}
+        <span className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-full bg-primary/10 px-3.5 py-1.5 text-sm font-medium text-primary">
+          <Mic className="h-4 w-4" aria-hidden />
           {actions.isHost ? <>You&apos;re hosting</> : <>You&apos;re co-hosting</>}
         </span>
       </div>
