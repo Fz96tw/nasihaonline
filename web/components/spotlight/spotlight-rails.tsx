@@ -92,7 +92,17 @@ function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; 
 }
 
 /** A row: the same padding and hover as a What's New feed row. The avatar and bubble on top, then one line under both. */
-const ROW = "flex flex-col gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
+const ROW = "group relative flex flex-col gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
+/**
+ * The whole row is clickable: an invisible link stretched over it (the question, or the member's profile), under
+ * the row's own buttons and links (ROW_ABOVE). Keyboard and screen readers use the title/name link and the button,
+ * so this one stays out of the tab order and the accessibility tree.
+ */
+function RowLink({ href, onClick }: { href: string; onClick: () => void }) {
+  return <Link data-spotlight-row-link href={href} onClick={onClick} tabIndex={-1} aria-hidden="true" className="absolute inset-0 z-[1]" />;
+}
+/** Lifts a control above RowLink so it keeps its own click. */
+const ROW_ABOVE = "relative z-[2]";
 /** The avatar, then (past room for the tail) the name line over the bubble. */
 const ROW_TOP = "flex gap-7";
 /** Drops the avatar so its middle meets the tail's point, under the name line. */
@@ -100,12 +110,13 @@ const ROW_AVATAR = "mt-3 h-16 w-16 flex-shrink-0 text-lg";
 const ROW_SPEECH = "flex min-w-0 flex-1 flex-col gap-1.5";
 /** Under the avatar and bubble, from the row's left edge: the details, and the button at the end of the same line. */
 const ROW_FOOT = "flex flex-wrap items-center gap-x-3 gap-y-2";
-const ROW_ACTION = "ml-auto flex flex-shrink-0 items-center gap-2";
+const ROW_ACTION = `${ROW_ABOVE} ml-auto flex flex-shrink-0 items-center gap-2`;
 
 function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: SpotlightItem; onEngage: () => void }) {
   const name = item.author?.name ?? "A member";
   return (
     <li data-spotlight-row className={ROW}>
+      <RowLink href={item.href} onClick={onEngage} />
       <div className={ROW_TOP}>
         <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
         <div className={ROW_SPEECH}>
@@ -120,7 +131,7 @@ function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: Spotli
               href={item.href}
               onClick={onEngage}
               tabIndex={-1}
-              className="line-clamp-2 text-lg font-bold leading-snug [@media(hover:hover)]:hover:text-primary"
+              className="line-clamp-2 text-lg font-bold leading-snug [@media(hover:hover)]:group-hover:text-primary"
             >
               {item.title}
             </Link>
@@ -157,6 +168,7 @@ function PersonRow({
 }) {
   return (
     <li data-spotlight-row className={ROW}>
+      <RowLink href={person.profileHref} onClick={onEngage} />
       <div className={ROW_TOP}>
         <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
           <Avatar name={person.name} src={person.avatarUrl} size="lg" className={ROW_AVATAR} />
@@ -177,7 +189,7 @@ function PersonRow({
               </span>
             )}
             {/* Private follow ("My people"): the What's New feed's text link, not a button; stays in the pane. */}
-            <span onClickCapture={onFollow} className="ml-auto flex-shrink-0">
+            <span onClickCapture={onFollow} className={`${ROW_ABOVE} ml-auto flex-shrink-0`}>
               <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
             </span>
           </div>

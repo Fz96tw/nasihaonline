@@ -295,7 +295,10 @@ describe("Spotlight tab (1.13)", () => {
     assert.match(rails, /data-spotlight-rails className="[^"]*divide-y-8 divide-muted[^"]*rounded-\[10px\] border/);
     assert.match(rails, /<ul aria-label=\{card\.eyebrow\} className="flex flex-col divide-y-8 divide-muted/);
     // Rows keep the feed's padding: the avatar and its speech bubble on top, then one line of details and the button.
-    assert.match(rails, /const ROW = "flex flex-col gap-3 p-4 /);
+    assert.match(rails, /const ROW = "group relative flex flex-col gap-3 p-4 /);
+    // The whole row is clickable: thread rows open the question, people rows the member's profile.
+    assert.match(rails, /<RowLink href=\{item\.href\} onClick=\{onEngage\} \/>/);
+    assert.match(rails, /<RowLink href=\{person\.profileHref\} onClick=\{onEngage\} \/>/);
     // Each kind's member speaks in a bubble pointing at their avatar.
     assert.match(rails, /help: "Can you help\?"/);
     assert.match(rails, /unanswered: "Please share your thoughts"/);
