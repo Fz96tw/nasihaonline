@@ -45,55 +45,90 @@ const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
   "new-members": "Hi, I just joined!",
 };
 
-// Opaque fills (the tint laid over the page background) so the tail, which overlaps the bubble's edge, doesn't double the tint.
-const BUBBLE_TONE: Partial<Record<SpotlightCardKind, string>> = {
-  help: "border-warning/30 [background:linear-gradient(hsl(var(--warning)/0.1),hsl(var(--warning)/0.1)),hsl(var(--background))]",
-  unanswered: "border-foreground/10 bg-muted",
+/**
+ * A bubble's colours: `box` styles the bubble; the tail is an SVG, so it gets the same colours as plain CSS values
+ * (`base` under `tint` makes the fill opaque, so the tail covers the bubble's border where they join).
+ */
+type BubbleTone = { box: string; base: string; tint: string; stroke: string };
+const BUBBLE_TONES: Partial<Record<SpotlightCardKind, BubbleTone>> = {
+  help: {
+    box: "border-warning/30 [background:linear-gradient(hsl(var(--warning)/0.1),hsl(var(--warning)/0.1)),hsl(var(--background))]",
+    base: "hsl(var(--background))",
+    tint: "hsl(var(--warning) / 0.1)",
+    stroke: "hsl(var(--warning) / 0.3)",
+  },
+  unanswered: {
+    box: "border-foreground/10 bg-muted",
+    base: "hsl(var(--muted))",
+    tint: "transparent",
+    stroke: "hsl(var(--foreground) / 0.1)",
+  },
 };
-const BUBBLE_TONE_DEFAULT =
-  "border-primary/20 [background:linear-gradient(hsl(var(--primary)/0.07),hsl(var(--primary)/0.07)),hsl(var(--background))]";
+const BUBBLE_TONE_DEFAULT: BubbleTone = {
+  box: "border-primary/20 [background:linear-gradient(hsl(var(--primary)/0.07),hsl(var(--primary)/0.07)),hsl(var(--background))]",
+  base: "hsl(var(--background))",
+  tint: "hsl(var(--primary) / 0.07)",
+  stroke: "hsl(var(--primary) / 0.2)",
+};
+
+// The tail, 24×16, base on the bubble's left edge, tapering to a point at the avatar.
+const TAIL_FILL = "M24 0 Q14 3 1 2 Q12 9 24 14 Z";
+const TAIL_EDGE = "M24 0.5 Q14 3 1 2 Q12 9 24 14";
 
 /** A speech bubble whose tail points left at the row's avatar. */
 function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; children: ReactNode; className?: string }) {
-  const tone = BUBBLE_TONE[kind] ?? BUBBLE_TONE_DEFAULT;
+  const tone = BUBBLE_TONES[kind] ?? BUBBLE_TONE_DEFAULT;
   return (
-    <div data-spotlight-bubble className={cn("relative rounded-2xl border px-3.5 py-2.5", tone, className)}>
-      <span aria-hidden="true" className={cn("absolute -left-[7px] top-3 h-3 w-3 rotate-45 border-b border-l border-r-0 border-t-0", tone)} />
-      <div className="relative">{children}</div>
+    <div data-spotlight-bubble className={cn("relative rounded-2xl border px-3.5 py-2.5", tone.box, className)}>
+      <svg aria-hidden="true" width="24" height="16" viewBox="0 0 24 16" className="absolute -left-6 top-4 overflow-visible">
+        <path d={TAIL_FILL} style={{ fill: tone.base }} />
+        <path d={TAIL_FILL} style={{ fill: tone.tint }} />
+        <path d={TAIL_EDGE} fill="none" strokeWidth="1" strokeLinejoin="round" style={{ stroke: tone.stroke }} />
+      </svg>
+      {children}
     </div>
   );
 }
 
-/** A row: the same padding and hover as a What's New feed row; the avatar on the left, everything else in a column beside it. */
-const ROW = "flex gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
-/** Drops the avatar so its middle meets the bubble's tail, under the name line. */
+/** A row: the same padding and hover as a What's New feed row. The avatar and bubble on top, then one line under both. */
+const ROW = "flex flex-col gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
+/** The avatar, then (past room for the tail) the name line over the bubble. */
+const ROW_TOP = "flex gap-7";
+/** Drops the avatar so its middle meets the tail's point, under the name line. */
 const ROW_AVATAR = "mt-3 h-16 w-16 flex-shrink-0 text-lg";
-const ROW_BODY = "flex min-w-0 flex-1 flex-col gap-1.5";
+const ROW_SPEECH = "flex min-w-0 flex-1 flex-col gap-1.5";
+/** Under the avatar and bubble, from the row's left edge: the details, and the button at the end of the same line. */
+const ROW_FOOT = "flex flex-wrap items-center gap-x-3 gap-y-2";
+const ROW_ACTION = "ml-auto flex flex-shrink-0 items-center gap-2";
 
 function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: SpotlightItem; onEngage: () => void }) {
   const name = item.author?.name ?? "A member";
   return (
     <li data-spotlight-row className={ROW}>
-      <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
-      <div className={ROW_BODY}>
-        <span className="truncate text-sm font-semibold">{name}</span>
-        {/* The author asking: the section's line, then their question. */}
-        <SpeechBubble kind={card.kind}>
-          <p aria-hidden="true" className="text-sm font-medium text-muted-foreground">
-            {BUBBLE_LINE[card.kind]}
-          </p>
-          {/* Out of the tab order: the action button below goes to the same place. */}
-          <Link
-            href={item.href}
-            onClick={onEngage}
-            tabIndex={-1}
-            className="line-clamp-2 text-lg font-bold leading-snug [@media(hover:hover)]:hover:text-primary"
-          >
-            {item.title}
-          </Link>
-        </SpeechBubble>
-        {item.subtitle && <p className="line-clamp-2 text-sm text-muted-foreground">{item.subtitle}</p>}
-        <div className="pt-1">
+      <div className={ROW_TOP}>
+        <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
+        <div className={ROW_SPEECH}>
+          <span className="truncate text-sm font-semibold">{name}</span>
+          {/* The author asking: the section's line, then their question. */}
+          <SpeechBubble kind={card.kind}>
+            <p aria-hidden="true" className="text-sm font-medium text-muted-foreground">
+              {BUBBLE_LINE[card.kind]}
+            </p>
+            {/* Out of the tab order: the action button below goes to the same place. */}
+            <Link
+              href={item.href}
+              onClick={onEngage}
+              tabIndex={-1}
+              className="line-clamp-2 text-lg font-bold leading-snug [@media(hover:hover)]:hover:text-primary"
+            >
+              {item.title}
+            </Link>
+          </SpeechBubble>
+        </div>
+      </div>
+      <div className={ROW_FOOT}>
+        {item.subtitle && <p className="line-clamp-2 min-w-0 flex-1 text-sm text-muted-foreground">{item.subtitle}</p>}
+        <div className={ROW_ACTION}>
           <ReplyChip href={item.href} onClick={onEngage}>
             {item.actionLabel ?? "Open"}
           </ReplyChip>
@@ -120,36 +155,42 @@ function PersonRow({
 }) {
   return (
     <li data-spotlight-row className={ROW}>
-      <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
-        <Avatar name={person.name} src={person.avatarUrl} size="lg" className={ROW_AVATAR} />
-      </Link>
-      <div className={ROW_BODY}>
-        <div className="flex min-w-0 items-center gap-2">
-          <Link
-            href={person.profileHref}
-            onClick={onEngage}
-            className="min-w-0 truncate text-sm font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
-          >
-            {person.name}
-          </Link>
-          {person.location && (
-            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
-              <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
-              <span className="truncate">{person.location}</span>
+      <div className={ROW_TOP}>
+        <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
+          <Avatar name={person.name} src={person.avatarUrl} size="lg" className={ROW_AVATAR} />
+        </Link>
+        <div className={ROW_SPEECH}>
+          <div className="flex min-w-0 items-center gap-2">
+            <Link
+              href={person.profileHref}
+              onClick={onEngage}
+              className="min-w-0 truncate text-sm font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
+            >
+              {person.name}
+            </Link>
+            {person.location && (
+              <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
+                <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
+                <span className="truncate">{person.location}</span>
+              </span>
+            )}
+            {/* Private follow ("My people"): the What's New feed's text link, not a button; stays in the pane. */}
+            <span onClickCapture={onFollow} className="ml-auto flex-shrink-0">
+              <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
             </span>
-          )}
-          {/* Private follow ("My people"): the What's New feed's text link, not a button; stays in the pane. */}
-          <span onClickCapture={onFollow} className="ml-auto flex-shrink-0">
-            <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
-          </span>
+          </div>
+          <SpeechBubble kind={kind} className="self-start">
+            <p aria-hidden="true" className="text-base font-semibold">
+              {BUBBLE_LINE[kind]}
+            </p>
+          </SpeechBubble>
         </div>
-        <SpeechBubble kind={kind} className="self-start">
-          <p aria-hidden="true" className="text-base font-semibold">
-            {BUBBLE_LINE[kind]}
-          </p>
-        </SpeechBubble>
-        <MemberPills person={person} />
-        <div className="flex flex-wrap items-center gap-2 pt-1">
+      </div>
+      <div className={ROW_FOOT}>
+        <div className="min-w-0 flex-1">
+          <MemberPills person={person} />
+        </div>
+        <div className={ROW_ACTION}>
           {person.conversationHref ? (
             // Already in touch: open the latest thread instead of saying hello again.
             <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
@@ -176,12 +217,12 @@ function PersonRow({
             </ReplyChip>
           )}
         </div>
-        {intro === "failed" && (
-          <p role="alert" className="text-xs text-destructive">
-            Couldn&apos;t send that. Please try again.
-          </p>
-        )}
       </div>
+      {intro === "failed" && (
+        <p role="alert" className="text-xs text-destructive">
+          Couldn&apos;t send that. Please try again.
+        </p>
+      )}
     </li>
   );
 }
