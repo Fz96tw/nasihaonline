@@ -7,7 +7,6 @@ import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import {
   DIRECTORY_TIERS,
   NEW_MEMBER_WINDOW_DAYS,
-  RECOMMENDATION_LIMIT,
   type DirectoryMember,
   type DirectoryRecommendations,
   type SharedContext,
@@ -211,7 +210,6 @@ export async function getDirectoryRecommendations(viewerId: string): Promise<Dir
       where: { ...visible, user: { ...visibleUser, createdAt: { gte: since } } },
       include: PROFILE_INCLUDE,
       orderBy: { user: { createdAt: "desc" } },
-      take: RECOMMENDATION_LIMIT,
     }),
     communityIds.length === 0
       ? Promise.resolve([])
@@ -234,9 +232,9 @@ export async function getDirectoryRecommendations(viewerId: string): Promise<Dir
         }),
   ]);
 
-  // Rank by how much they overlap with the viewer *before* cutting to the
-  // limit, so the strongest matches are the ones shown; ties fall back to
-  // name order. (The full Directory grid below stays purely alphabetical.)
+  // Every match, ranked by how much they overlap with the viewer; ties fall back to name order. No cap since
+  // 2026-12-16 (was 8, from when these were short previews above the grid): each is its own Directory tab now, and
+  // Spotlight's See all opens them. (The All tab stays purely alphabetical.)
   const communityIdSet = new Set(communityIds);
   const skillIdSet = new Set(skillIds);
   const interestSet = new Set(interestAreas);
@@ -247,7 +245,6 @@ export async function getDirectoryRecommendations(viewerId: string): Promise<Dir
         (a, b) =>
           b.score - a.score || (a.profile.user.name ?? "").localeCompare(b.profile.user.name ?? ""),
       )
-      .slice(0, RECOMMENDATION_LIMIT)
       .map(({ profile }) => profile);
 
   return {

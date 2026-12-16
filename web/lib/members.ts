@@ -61,7 +61,6 @@ export type SharedContext = {
 };
 
 export const NEW_MEMBER_WINDOW_DAYS = 30;
-export const RECOMMENDATION_LIMIT = 8;
 
 export const DIRECTORY_TIER_LABELS: Record<Tier, string> = TIER_LABELS;
 
