@@ -336,7 +336,9 @@ describe("Spotlight tab (1.13)", () => {
 
   test("[AC:7689bd37:ac_6] ?view= picks the first pane and stays in the address bar; ?rail= or the hash picks its rail once loaded", () => {
     assert.match(page, /initialPane=\{whatsNewInitialPane\(searchParams\.view, followsSomeone\)\}/);
-    assert.match(panes, /useState<string>\(initialPane\)/);
+    // The address bar wins over the server's initialPane, so Back (served from Next's cache of the first URL) returns to the pane the member left.
+    assert.match(panes, /const searchParams = useSearchParams\(\);/);
+    assert.match(panes, /searchParams \? whatsNewInitialPane\(searchParams\.get\("view"\), showFollowing\) : initialPane/);
     assert.match(panes, /url\.searchParams\.set\("view", id\)/);
     // Since 1.19 a named rail is shown on its own (filtered) instead of scrolled to.
     assert.match(rails, /setRequestedRail\(railFromLocation\(window\.location\.search, window\.location\.hash\)\);/);

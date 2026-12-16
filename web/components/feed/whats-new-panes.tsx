@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useSearchParams } from "next/navigation";
 import { FollowingFeed } from "@/components/feed/following-feed";
 import { PaneSlider, type Pane } from "@/components/shared/pane-slider";
 import { postCardAction } from "@/components/spotlight/card-actions";
@@ -13,6 +14,7 @@ import {
   RAIL_ANCHORS,
   RAIL_PARAM,
   showSpotlightDot,
+  whatsNewInitialPane,
   whatsNewPaneIds,
   type SpotlightRailKind,
   type SpotlightSummary,
@@ -123,10 +125,16 @@ export function WhatsNewPanes({
   currentUserId: string;
   /** Whether the member follows anyone; the Following pane only exists if so. */
   showFollowing: boolean;
-  /** From ?view= (see whatsNewInitialPane). */
+  /** From ?view= (see whatsNewInitialPane), as the server rendered it. */
   initialPane: WhatsNewPaneId;
 }) {
-  const [active, setActive] = useState<string>(initialPane);
+  // On Back, Next restores its cached render of this page from the URL it was first loaded at, so
+  // `initialPane` can say All while the address bar (kept in step by syncViewParam) says ?view=spotlight.
+  // useSearchParams follows the address bar, so the pane the member left is the one they come back to.
+  const searchParams = useSearchParams();
+  const [active, setActive] = useState<string>(() =>
+    searchParams ? whatsNewInitialPane(searchParams.get("view"), showFollowing) : initialPane,
+  );
   const { summary, opened: spotlightOpened } = useSpotlightSummaryData(active === "spotlight");
   const spotlightHasNew = !spotlightOpened && showSpotlightDot(summary?.counts);
   const [summaryDismissed, setSummaryDismissed] = useState(false);
