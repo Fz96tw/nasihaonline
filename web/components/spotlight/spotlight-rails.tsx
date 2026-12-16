@@ -1,11 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import Link from "next/link";
 import { ArrowRight, Check, Hand, Loader2, MapPin, MessageCircle, RotateCw } from "lucide-react";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { Avatar } from "@/components/ui/avatar";
-import { Badge } from "@/components/ui/badge";
 import { postCardAction, postIntroduction, postSpotlightVisit } from "@/components/spotlight/card-actions";
 import { MemberPills, ReplyChip, type IntroState } from "@/components/spotlight/spotlight-conversation";
 import { trackSpotlight } from "@/lib/analytics";
@@ -38,37 +37,67 @@ import { cn } from "@/lib/utils";
 
 type Status = "idle" | "loading" | "ready" | "error";
 
-/** A row: the same padding and hover as a What's New feed row. */
-const ROW = "flex flex-col gap-2 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
+/** What the member in a row says in their speech bubble, by section. */
+const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
+  help: "Can you help?",
+  unanswered: "Please share your thoughts",
+  people: "We like the same things!",
+  "new-members": "Hi, I just joined!",
+};
+
+// Opaque fills (the tint laid over the page background) so the tail, which overlaps the bubble's edge, doesn't double the tint.
+const BUBBLE_TONE: Partial<Record<SpotlightCardKind, string>> = {
+  help: "border-warning/30 [background:linear-gradient(hsl(var(--warning)/0.1),hsl(var(--warning)/0.1)),hsl(var(--background))]",
+  unanswered: "border-foreground/10 bg-muted",
+};
+const BUBBLE_TONE_DEFAULT =
+  "border-primary/20 [background:linear-gradient(hsl(var(--primary)/0.07),hsl(var(--primary)/0.07)),hsl(var(--background))]";
+
+/** A speech bubble whose tail points left at the row's avatar. */
+function SpeechBubble({ kind, children, className }: { kind: SpotlightCardKind; children: ReactNode; className?: string }) {
+  const tone = BUBBLE_TONE[kind] ?? BUBBLE_TONE_DEFAULT;
+  return (
+    <div data-spotlight-bubble className={cn("relative rounded-2xl border px-3.5 py-2.5", tone, className)}>
+      <span aria-hidden="true" className={cn("absolute -left-[7px] top-3 h-3 w-3 rotate-45 border-b border-l border-r-0 border-t-0", tone)} />
+      <div className="relative">{children}</div>
+    </div>
+  );
+}
+
+/** A row: the same padding and hover as a What's New feed row; the avatar on the left, everything else in a column beside it. */
+const ROW = "flex gap-3 p-4 transition-colors [@media(hover:hover)]:hover:bg-accent/50";
+/** Drops the avatar so its middle meets the bubble's tail, under the name line. */
+const ROW_AVATAR = "mt-3 h-16 w-16 flex-shrink-0 text-lg";
+const ROW_BODY = "flex min-w-0 flex-1 flex-col gap-1.5";
 
 function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: SpotlightItem; onEngage: () => void }) {
+  const name = item.author?.name ?? "A member";
   return (
     <li data-spotlight-row className={ROW}>
-      <div className="flex items-start gap-2">
-        {item.author && <Avatar name={item.author.name} src={item.author.avatarUrl} size="sm" />}
-        <div className="flex min-w-0 flex-1 items-center gap-2">
-          {item.author && <span className="truncate text-base font-medium">{item.author.name}</span>}
-          <Badge variant={card.kind === "help" ? "warning" : "neutral"} className="flex-shrink-0">
-            {card.eyebrow}
-          </Badge>
+      <Avatar name={name} src={item.author?.avatarUrl ?? null} size="lg" className={ROW_AVATAR} />
+      <div className={ROW_BODY}>
+        <span className="truncate text-sm font-semibold">{name}</span>
+        {/* The author asking: the section's line, then their question. */}
+        <SpeechBubble kind={card.kind}>
+          <p aria-hidden="true" className="text-sm font-medium text-muted-foreground">
+            {BUBBLE_LINE[card.kind]}
+          </p>
+          {/* Out of the tab order: the action button below goes to the same place. */}
+          <Link
+            href={item.href}
+            onClick={onEngage}
+            tabIndex={-1}
+            className="line-clamp-2 text-lg font-bold leading-snug [@media(hover:hover)]:hover:text-primary"
+          >
+            {item.title}
+          </Link>
+        </SpeechBubble>
+        {item.subtitle && <p className="line-clamp-2 text-sm text-muted-foreground">{item.subtitle}</p>}
+        <div className="pt-1">
+          <ReplyChip href={item.href} onClick={onEngage}>
+            {item.actionLabel ?? "Open"}
+          </ReplyChip>
         </div>
-      </div>
-      <div className="min-w-0">
-        {/* Out of the tab order: the action button below goes to the same place. */}
-        <Link
-          href={item.href}
-          onClick={onEngage}
-          tabIndex={-1}
-          className="line-clamp-2 text-xl font-bold leading-snug [@media(hover:hover)]:hover:text-primary"
-        >
-          {item.title}
-        </Link>
-        {item.subtitle && <p className="mt-0.5 line-clamp-2 text-sm text-muted-foreground">{item.subtitle}</p>}
-      </div>
-      <div className="pt-1">
-        <ReplyChip href={item.href} onClick={onEngage}>
-          {item.actionLabel ?? "Open"}
-        </ReplyChip>
       </div>
     </li>
   );
@@ -90,64 +119,69 @@ function PersonRow({
   onFollow: () => void;
 }) {
   return (
-    <li data-spotlight-row className={cn(ROW, "gap-3")}>
-      <div className="flex items-center gap-3">
-        <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
-          <Avatar name={person.name} src={person.avatarUrl} size="lg" className="h-12 w-12 flex-shrink-0 text-lg" />
-        </Link>
-        <div className="min-w-0 flex-1">
+    <li data-spotlight-row className={ROW}>
+      <Link href={person.profileHref} onClick={onEngage} tabIndex={-1} aria-hidden="true" className="flex-shrink-0">
+        <Avatar name={person.name} src={person.avatarUrl} size="lg" className={ROW_AVATAR} />
+      </Link>
+      <div className={ROW_BODY}>
+        <div className="flex min-w-0 items-center gap-2">
           <Link
             href={person.profileHref}
             onClick={onEngage}
-            className="block truncate text-base font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
+            className="min-w-0 truncate text-sm font-semibold text-primary focus:outline-none focus-visible:underline [@media(hover:hover)]:hover:underline"
           >
             {person.name}
           </Link>
           {person.location && (
-            <p className="mt-0.5 flex items-center gap-1 text-xs text-muted-foreground">
+            <span className="flex min-w-0 items-center gap-1 text-xs text-muted-foreground">
               <MapPin className="h-3.5 w-3.5 flex-shrink-0" aria-hidden="true" />
               <span className="truncate">{person.location}</span>
-            </p>
+            </span>
+          )}
+          {/* Private follow ("My people"): the What's New feed's text link, not a button; stays in the pane. */}
+          <span onClickCapture={onFollow} className="ml-auto flex-shrink-0">
+            <FollowMemberButton memberId={person.id} memberName={person.name} variant="nudge" />
+          </span>
+        </div>
+        <SpeechBubble kind={kind} className="self-start">
+          <p aria-hidden="true" className="text-base font-semibold">
+            {BUBBLE_LINE[kind]}
+          </p>
+        </SpeechBubble>
+        <MemberPills person={person} />
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {person.conversationHref ? (
+            // Already in touch: open the latest thread instead of saying hello again.
+            <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
+              <MessageCircle className="h-4 w-4" aria-hidden="true" />
+              See last message
+            </ReplyChip>
+          ) : intro === "sent" ? (
+            <span data-intro-sent className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
+              <Check className="h-4 w-4" aria-hidden="true" />
+              Sent to their Inbox
+            </span>
+          ) : intro === "rate-limited" ? (
+            <span role="status" className="text-sm text-muted-foreground">
+              You&apos;ve sent a lot of introductions. Try again later.
+            </span>
+          ) : (
+            <ReplyChip primary disabled={intro === "sending"} onClick={() => onIntroduce(person)}>
+              {intro === "sending" ? (
+                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
+              ) : (
+                <Hand className="h-4 w-4" aria-hidden="true" />
+              )}
+              {helloLabel(kind)}
+            </ReplyChip>
           )}
         </div>
-      </div>
-      <MemberPills person={person} />
-      <div className="flex flex-wrap items-center gap-2 pt-1">
-        {person.conversationHref ? (
-          // Already in touch: open the latest thread instead of saying hello again.
-          <ReplyChip primary href={person.conversationHref} onClick={onEngage}>
-            <MessageCircle className="h-4 w-4" aria-hidden="true" />
-            See last message
-          </ReplyChip>
-        ) : intro === "sent" ? (
-          <span data-intro-sent className="inline-flex items-center gap-1.5 text-sm font-medium text-primary">
-            <Check className="h-4 w-4" aria-hidden="true" />
-            Sent to their Inbox
-          </span>
-        ) : intro === "rate-limited" ? (
-          <span role="status" className="text-sm text-muted-foreground">
-            You&apos;ve sent a lot of introductions. Try again later.
-          </span>
-        ) : (
-          <ReplyChip primary disabled={intro === "sending"} onClick={() => onIntroduce(person)}>
-            {intro === "sending" ? (
-              <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-            ) : (
-              <Hand className="h-4 w-4" aria-hidden="true" />
-            )}
-            {helloLabel(kind)}
-          </ReplyChip>
+        {intro === "failed" && (
+          <p role="alert" className="text-xs text-destructive">
+            Couldn&apos;t send that. Please try again.
+          </p>
         )}
-        {/* Private follow ("My people"), same button as the Directory; stays in the pane. */}
-        <span onClickCapture={onFollow} className="contents">
-          <FollowMemberButton memberId={person.id} memberName={person.name} className="h-[34px] rounded-full px-3.5 text-sm" />
-        </span>
       </div>
-      {intro === "failed" && (
-        <p role="alert" className="text-xs text-destructive">
-          Couldn&apos;t send that. Please try again.
-        </p>
-      )}
     </li>
   );
 }

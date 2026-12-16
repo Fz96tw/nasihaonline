@@ -290,7 +290,13 @@ describe("Spotlight tab (1.13)", () => {
     // The feed's look (feed-list.tsx / whats-new page): a rounded border around rows split by thick grey dividers.
     assert.match(rails, /data-spotlight-rails className="[^"]*divide-y-8 divide-muted[^"]*rounded-\[10px\] border/);
     assert.match(rails, /<ul aria-label=\{card\.eyebrow\} className="flex flex-col divide-y-8 divide-muted/);
-    assert.match(rails, /const ROW = "flex flex-col gap-2 p-4 /);
+    // Rows keep the feed's padding; the avatar sits left of a column holding the name, the speech bubble and the actions.
+    assert.match(rails, /const ROW = "flex gap-3 p-4 /);
+    // Each kind's member speaks in a bubble pointing at their avatar.
+    assert.match(rails, /help: "Can you help\?"/);
+    assert.match(rails, /unanswered: "Please share your thoughts"/);
+    assert.match(rails, /people: "We like the same things!"/);
+    assert.match(rails, /"new-members": "Hi, I just joined!"/);
     // No sideways cards any more: nothing in the pane scrolls or snaps sideways.
     assert.doesNotMatch(rails, /overflow-x-|snap-x|RAIL_CARD/);
     assert.match(rails, /data-rail-see-all\s+href=\{card\.seeAll\.href\}/);
