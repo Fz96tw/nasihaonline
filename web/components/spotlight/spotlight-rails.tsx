@@ -208,7 +208,7 @@ function ThreadRow({
               href={item.href}
               onClick={onEngage}
               tabIndex={-1}
-              className="line-clamp-2 text-lg font-bold leading-snug"
+              className="line-clamp-2 text-base font-bold leading-snug"
             >
               {item.title}
             </Link>
