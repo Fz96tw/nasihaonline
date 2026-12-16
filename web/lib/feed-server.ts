@@ -1327,6 +1327,8 @@ export async function getFeedPage(params: {
         type: "event",
         id: reply.id,
         title: event.title,
+        // The subtitle too, so the row names the event the way its own row does (shown smaller here).
+        ...(event.subtitle ? { eventSubtitle: event.subtitle } : {}),
         excerpt: "Replied in the event discussion",
         // The event page embeds its discussion thread, so this links
         // straight to the reply (same #post-<id> anchor as forum_thread rows).

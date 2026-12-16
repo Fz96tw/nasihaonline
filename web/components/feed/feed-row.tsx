@@ -516,8 +516,14 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                           </Badge>
                         )}
                       </div>
-                      {item.eventSubtitle && !isDiscussionReplyRow && (
-                        <div className="line-clamp-2 text-xl font-medium text-muted-foreground">
+                      {item.eventSubtitle && (
+                        // On a reply row (e.g. a meeting's chat transcript) it sits under the smaller title, so it's smaller too.
+                        <div
+                          className={cn(
+                            "line-clamp-2 font-medium text-muted-foreground",
+                            isDiscussionReplyRow ? "text-sm" : "text-xl",
+                          )}
+                        >
                           <HighlightText text={item.eventSubtitle} query={q} />
                         </div>
                       )}
