@@ -522,14 +522,8 @@ export const SEEN_ITEM_TTL_DAYS = 90;
 
 // --- Spotlight summary row in the All feed (1.16, carousel since 1.20) ------
 
-/**
- * One slide of the summary row's carousel (1.20): one person from one
- * Spotlight category, shown the way the pane shows them.
- */
-export type SummarySlide = {
-  kind: SpotlightRailKind;
-  /** The category's heading, as on its rail (e.g. "Can you help?"). */
-  eyebrow: string;
+/** One person (or question) a slide can show. */
+export type SummaryPick = {
   /** Who: the member (people kinds) or who asked (thread kinds); "A member" when unknown. */
   name: string;
   avatarUrl: string | null;
@@ -539,6 +533,20 @@ export type SummarySlide = {
   href: string;
   /** Whether this item is new to the member (not yet on screen in the pane). */
   isNew: boolean;
+};
+
+/**
+ * One slide of the summary row's carousel (1.20): one Spotlight category,
+ * showing one person at a time the way the pane shows them. Its own fields
+ * are the first pick; `more` holds the next ones, shown one per loop of the
+ * carousel so each pass brings a different face (1.20, 2026-12-16).
+ */
+export type SummarySlide = SummaryPick & {
+  kind: SpotlightRailKind;
+  /** The category's heading, as on its rail (e.g. "Can you help?"). */
+  eyebrow: string;
+  /** The category's next picks after this one, in the same order (new first, then rail order). */
+  more: SummaryPick[];
 };
 
 /** What the All feed's summary row shows. */
@@ -605,11 +613,16 @@ export function summaryDismissed(
   return recent.some((row) => row.cardKey === key) || (newTotal === 0 && recent.length > 0);
 }
 
+/** How many people (or questions) each category's slide takes turns showing, one per loop. */
+export const SUMMARY_PICKS_PER_SLIDE = 5;
+
 /**
  * The summary row's slides from the member's rails and the new items in
- * them (spotlightNewItems): one per rail with anything in it, showing its top
- * new item, or its top item when nothing in it is new. Categories with
- * something new come first; each group keeps rail order.
+ * them (spotlightNewItems): one per rail with anything in it. Each slide
+ * holds up to SUMMARY_PICKS_PER_SLIDE of the rail's items, its new ones
+ * first, then the rest, each group in rail order; the first is shown on the
+ * first loop, the next on the second, and so on. Categories with something
+ * new come first; each group keeps rail order.
  */
 export function summaryContent(
   rails: SpotlightCard[],
@@ -622,37 +635,49 @@ export function summaryContent(
   for (const kind of RAIL_KINDS as SpotlightRailKind[]) {
     const card = rails.find((candidate) => candidate.kind === kind);
     if (!card) continue;
-    if (card.people) {
-      totals[kind] = card.people.length;
-      const person = card.people.find((candidate) => isNew.has(seenItemKey(kind, candidate.id))) ?? card.people[0];
-      if (!person) continue;
-      slides.push({
-        kind,
-        eyebrow: card.eyebrow,
-        name: person.name || "A member",
-        avatarUrl: person.avatarUrl,
-        title: null,
-        href: person.profileHref,
-        isNew: isNew.has(seenItemKey(kind, person.id)),
-      });
-      continue;
-    }
-    totals[kind] = card.items.length;
-    const item = card.items.find((candidate) => isNew.has(seenItemKey(kind, candidate.id))) ?? card.items[0];
-    if (!item) continue;
-    slides.push({
-      kind,
-      eyebrow: card.eyebrow,
-      name: item.author?.name || "A member",
-      avatarUrl: item.author?.avatarUrl ?? null,
-      title: item.title,
-      href: item.href,
-      isNew: isNew.has(seenItemKey(kind, item.id)),
-    });
+    const picks: SummaryPick[] = card.people
+      ? card.people.map((person) => ({
+          name: person.name || "A member",
+          avatarUrl: person.avatarUrl,
+          title: null,
+          href: person.profileHref,
+          isNew: isNew.has(seenItemKey(kind, person.id)),
+        }))
+      : card.items.map((item) => ({
+          name: item.author?.name || "A member",
+          avatarUrl: item.author?.avatarUrl ?? null,
+          title: item.title,
+          href: item.href,
+          isNew: isNew.has(seenItemKey(kind, item.id)),
+        }));
+    totals[kind] = picks.length;
+    const [first, ...more] = [...picks.filter((pick) => pick.isNew), ...picks.filter((pick) => !pick.isNew)].slice(
+      0,
+      SUMMARY_PICKS_PER_SLIDE,
+    );
+    if (!first) continue;
+    slides.push({ kind, eyebrow: card.eyebrow, ...first, more });
   }
 
   const ordered = [...slides.filter((slide) => slide.isNew), ...slides.filter((slide) => !slide.isNew)];
   return { slides: ordered, totals, empty: ordered.length === 0 };
+}
+
+/**
+ * Which loop of the carousel the slide at `slideIndex` last showed (or is
+ * showing): the current loop for slides up to the one on screen, the one
+ * before for slides still to come. A slide fading out therefore keeps its
+ * face; one about to fade in changes its face while it is still hidden.
+ */
+export function slidePass(slideIndex: number, current: number, pass: number): number {
+  return slideIndex <= current ? pass : Math.max(pass - 1, 0);
+}
+
+/** The person a slide shows on a given loop: its picks in turn, starting again after the last. */
+export function slidePick(slide: SummarySlide, pass: number): SummaryPick {
+  const picks: SummaryPick[] = [slide, ...slide.more];
+  const pick = picks[pass % picks.length];
+  return { name: pick.name, avatarUrl: pick.avatarUrl, title: pick.title, href: pick.href, isNew: pick.isNew };
 }
 
 const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {

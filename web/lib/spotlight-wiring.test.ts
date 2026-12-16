@@ -490,8 +490,10 @@ describe("Spotlight summary row (1.16)", () => {
     // The progress line's animation (SUMMARY_SLIDE_MS long) moves the carousel on when it ends, and pauses with it.
     assert.match(row, /animate-spotlight-progress/);
     assert.match(row, /animationDuration: `\$\{SUMMARY_SLIDE_MS\}ms`, animationPlayState: rotating \? "running" : "paused"/);
-    assert.match(row, /onAnimationEnd=\{\(\) => setIndex\(\(at\) => nextSlideIndex\(at, slideCount\)\)\}/);
-    assert.match(row, /key=\{current\}/);
+    assert.match(row, /const next = nextSlideIndex\(current, slideCount\);\s*if \(next === 0\) setPass\(\(at\) => at \+ 1\);\s*setIndex\(next\);/);
+    assert.match(row, /key=\{`\$\{pass\}-\$\{current\}`\}/);
+    // Each loop shows each category's next pick; a slide fading out keeps its face.
+    assert.match(row, /const shown = slidePick\(item, slidePass\(slideIndex, current, pass\)\);/);
     assert.doesNotMatch(row, /setInterval/);
     assert.match(row, /const rotating = visible && carouselRotates\(\{ slideCount, reducedMotion, hovered, focused, onScreen \}\);/);
     // Crossfade in one grid cell, never a sideways slide.

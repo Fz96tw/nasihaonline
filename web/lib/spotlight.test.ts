@@ -50,7 +50,10 @@ import {
   summaryKey,
   summaryRowAllowed,
   nextSlideIndex,
+  slidePass,
+  slidePick,
   carouselRotates,
+  SUMMARY_PICKS_PER_SLIDE,
   ADD_INTERESTS_HREF,
   SUMMARY_DISMISS_DAYS,
   SUMMARY_SLIDE_MS,
@@ -362,7 +365,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     counts: counts(1, 0, 0, 0),
     totals: { help: 1, unanswered: 0, people: 0, "new-members": 0 },
     slides: [
-      { kind: "help", eyebrow: "Can you help?", name: "Sara", avatarUrl: null, title: "Help me", href: "/forums/x/1", isNew: true },
+      { kind: "help", eyebrow: "Can you help?", name: "Sara", avatarUrl: null, title: "Help me", href: "/forums/x/1", isNew: true, more: [] },
     ],
     empty: false,
     key: "spotlight-summary:1-0-0-0-x",
@@ -434,6 +437,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
       title: "Title h1",
       href: "/forums/f/h1",
       isNew: false,
+      more: [{ name: "Author h2", avatarUrl: "/avatars/a-h2", title: "Title h2", href: "/forums/f/h2", isNew: false }],
     });
     // People: the member, no title, their profile.
     assert.deepEqual(slides[2], {
@@ -444,6 +448,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
       title: null,
       href: "/members/p1",
       isNew: false,
+      more: [{ name: "Member p2", avatarUrl: "/avatars/p2", title: null, href: "/members/p2", isNew: false }],
     });
     // h1 seen, h2 new: the help slide shows h2.
     const seen = new Set([seenItemKey("help", "h1")]);
@@ -478,6 +483,25 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     assert.equal(nextSlideIndex(0, 4), 1);
     assert.equal(nextSlideIndex(3, 4), 0, "loops back to the first");
     assert.equal(carouselRotates({ slideCount: 2, reducedMotion: false, hovered: false, focused: false, onScreen: true }), true);
+  });
+
+  test("each time the carousel comes back to a category it shows that category's next person, new ones first", () => {
+    const rails = [railWithAuthors("help", ["h1", "h2", "h3"], "Can you help?"), people("people", ["p1"], "Start a conversation")];
+    // h3 is new, so it leads; then h1, h2 in rail order.
+    const [help, solo] = summaryContent(rails, [{ kind: "help", id: "h3" }]).slides;
+    assert.deepEqual([0, 1, 2, 3].map((pass) => slidePick(help, pass).title), ["Title h3", "Title h1", "Title h2", "Title h3"]);
+    assert.equal(slidePick(help, 1).isNew, false);
+    // A category with one item always shows it.
+    assert.deepEqual([0, 1, 2].map((pass) => slidePick(solo, pass).name), ["Member p1", "Member p1", "Member p1"]);
+    // Slides already reached this loop show this loop's pick; those still to come keep last loop's until they fade in.
+    assert.equal(slidePass(0, 1, 2), 2);
+    assert.equal(slidePass(1, 1, 2), 2);
+    assert.equal(slidePass(2, 1, 2), 1);
+    assert.equal(slidePass(3, 0, 0), 0, "never below the first loop");
+    // Capped per category.
+    const many = Array.from({ length: SUMMARY_PICKS_PER_SLIDE + 3 }, (_, i) => `h${i}`);
+    const [capped] = summaryContent([railWithAuthors("help", many)], []).slides;
+    assert.equal(capped.more.length, SUMMARY_PICKS_PER_SLIDE - 1);
   });
 
   test("[AC:3c6da9e8:ac_4] rotation pauses while hovered, focused or off screen", () => {
@@ -678,7 +702,7 @@ describe("Waiting to hear from you: up to 2 other people (1.22)", () => {
     assert.equal(unansweredRailTitle(5, 0), "5 conversations are waiting for a reply.");
     assert.equal(unansweredRailTitle(5, 2), "5 conversations are waiting for a reply, 2 in your field.");
     const chips = summaryChips({
-      slides: [{ kind: "unanswered", eyebrow: "Waiting to hear from you", name: "A", avatarUrl: null, title: "Q", href: "#", isNew: true }],
+      slides: [{ kind: "unanswered", eyebrow: "Waiting to hear from you", name: "A", avatarUrl: null, title: "Q", href: "#", isNew: true, more: [] }],
       counts: { help: 0, unanswered: 3, people: 0, "new-members": 0, total: 3 },
       totals: { help: 0, unanswered: 7, people: 0, "new-members": 0 },
     });

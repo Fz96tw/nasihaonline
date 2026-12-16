@@ -53,15 +53,15 @@ export const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
 };
 
 /**
- * A bubble's colours, one colour family per section so they're easy to tell apart (amber for help, beige for
+ * A bubble's colours, one colour family per section so they're easy to tell apart (orange for help, beige for
  * questions, blue for shared interests, green for new members), in their palest shade so the page stays light.
  * `box` styles the bubble; the tail is an SVG, so it gets the same colours as plain CSS values (`base` is the
  * bubble's fill, `stroke` its border).
  */
 type BubbleTone = { box: string; base: string; tint: string; stroke: string };
 const BUBBLE_TONES: Partial<Record<SpotlightCardKind, BubbleTone>> = {
-  // Tailwind amber-50 / amber-200.
-  help: { box: "border-amber-200 bg-amber-50", base: "#fffbeb", tint: "transparent", stroke: "#fde68a" },
+  // Tailwind orange-50 / orange-200.
+  help: { box: "border-orange-200 bg-orange-50", base: "#fff7ed", tint: "transparent", stroke: "#fed7aa" },
   // Beige (no Tailwind shade): a warm, light tan.
   unanswered: { box: "border-[#e8dcc4] bg-[#faf6ee]", base: "#faf6ee", tint: "transparent", stroke: "#e8dcc4" },
   // emerald-50 / emerald-200.
@@ -111,7 +111,7 @@ export function SpeechBubble({
  */
 export type SectionTone = { heading: string; band: string; label: string; fill: string };
 const SECTION_TONES: Partial<Record<SpotlightCardKind, SectionTone>> = {
-  help: { heading: "border-l-amber-400 bg-amber-50", band: "border-l-amber-500 bg-amber-100", label: "text-amber-800", fill: "bg-amber-500" },
+  help: { heading: "border-l-orange-400 bg-orange-50", band: "border-l-orange-500 bg-orange-100", label: "text-orange-800", fill: "bg-orange-500" },
   unanswered: {
     heading: "border-l-[#c2a878] bg-[#faf6ee]",
     band: "border-l-[#c2a878] bg-[#f3ead9]",

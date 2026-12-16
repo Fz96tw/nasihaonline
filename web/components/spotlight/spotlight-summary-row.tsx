@@ -14,6 +14,8 @@ import {
   carouselRotates,
   nextSlideIndex,
   showSpotlightSummary,
+  slidePass,
+  slidePick,
   spotlightHref,
   summaryChips,
 } from "@/lib/spotlight";
@@ -21,7 +23,8 @@ import { cn } from "@/lib/utils";
 
 // The All feed's Spotlight summary row (PRD §4.19, 1.16; a carousel since
 // 1.20): one row, placed once after about the 5th feed item, that cycles
-// through one person per Spotlight category every SUMMARY_SLIDE_MS. The
+// through one person per Spotlight category every SUMMARY_SLIDE_MS, showing
+// the category's next person (or question) each time it comes round. The
 // count chips under it double as the carousel's position: the chip for the
 // slide on screen is highlighted. Tapping the slide or a chip opens the
 // Spotlight pane at the top, unfiltered (All), so the member explores from there. It shows whenever the summary
@@ -53,6 +56,8 @@ export function SpotlightSummaryRow() {
   const tracked = useRef(false);
   const rowRef = useRef<HTMLLIElement>(null);
   const [index, setIndex] = useState(0);
+  // How many times the carousel has looped back to its first slide: each loop shows each category's next pick.
+  const [pass, setPass] = useState(0);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
@@ -89,6 +94,7 @@ export function SpotlightSummaryRow() {
   // With reduced motion, always the first slide.
   const current = reducedMotion || slideCount === 0 ? 0 : index % slideCount;
   const slide = slides[current] ?? null;
+  const pick = slide ? slidePick(slide, pass) : null;
   const tone = sectionTone(slide?.kind ?? "people");
   // Once the pane has been opened on this page view, nothing in it is new any more.
   const showNew = !context.spotlightOpened;
@@ -108,7 +114,7 @@ export function SpotlightSummaryRow() {
     </button>
   );
 
-  if (!slide) {
+  if (!slide || !pick) {
     // Nothing in any category: ask for interests instead (1.20).
     return (
       <li data-spotlight-summary data-spotlight-summary-empty aria-labelledby="spotlight-summary-title" className={cn("flex flex-col gap-3 border-l-4 p-4", tone.band)}>
@@ -129,7 +135,7 @@ export function SpotlightSummaryRow() {
     );
   }
 
-  const slideLabel = `${slide.eyebrow}: ${slide.name}${slide.title ? `, ${slide.title}` : ""}. Open in Spotlight`;
+  const slideLabel = `${slide.eyebrow}: ${pick.name}${pick.title ? `, ${pick.title}` : ""}. Open in Spotlight`;
 
   return (
     <li
@@ -168,28 +174,32 @@ export function SpotlightSummaryRow() {
 
       {/* Slides stacked in one grid cell and crossfaded (never slid sideways, so a swipe here still switches panes). */}
       <div className="relative grid">
-        {slides.map((item, slideIndex) => (
-          <div
-            key={item.kind}
-            data-spotlight-summary-slide={item.kind}
-            data-active={slideIndex === current ? "true" : undefined}
-            aria-hidden="true"
-            className={cn(
-              "flex gap-7 transition-opacity duration-500 ease-in-out [grid-area:1/1] motion-reduce:transition-none",
-              slideIndex === current ? "opacity-100" : "pointer-events-none opacity-0",
-            )}
-          >
-            <Avatar name={item.name} src={item.avatarUrl} size="lg" className="mt-3 h-14 w-14 flex-shrink-0 text-lg" />
-            <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-              <span className="truncate text-sm font-semibold">{item.name}</span>
-              {/* White on the row's category colour, so the question stands out from the band behind it. */}
-              <SpeechBubble kind={item.kind} white>
-                <p className="text-sm font-medium text-muted-foreground">{BUBBLE_LINE[item.kind]}</p>
-                {item.title && <p className="line-clamp-2 text-base font-bold leading-snug">{item.title}</p>}
-              </SpeechBubble>
+        {slides.map((item, slideIndex) => {
+          // Each category's own pick for its latest loop, so a slide fading out keeps its face.
+          const shown = slidePick(item, slidePass(slideIndex, current, pass));
+          return (
+            <div
+              key={item.kind}
+              data-spotlight-summary-slide={item.kind}
+              data-active={slideIndex === current ? "true" : undefined}
+              aria-hidden="true"
+              className={cn(
+                "flex gap-7 transition-opacity duration-500 ease-in-out [grid-area:1/1] motion-reduce:transition-none",
+                slideIndex === current ? "opacity-100" : "pointer-events-none opacity-0",
+              )}
+            >
+              <Avatar name={shown.name} src={shown.avatarUrl} size="lg" className="mt-3 h-14 w-14 flex-shrink-0 text-lg" />
+              <div className="flex min-w-0 flex-1 flex-col gap-1.5">
+                <span className="truncate text-sm font-semibold">{shown.name}</span>
+                {/* White on the row's category colour, so the question stands out from the band behind it. */}
+                <SpeechBubble kind={item.kind} white>
+                  <p className="text-sm font-medium text-muted-foreground">{BUBBLE_LINE[item.kind]}</p>
+                  {shown.title && <p className="line-clamp-2 text-base font-bold leading-snug">{shown.title}</p>}
+                </SpeechBubble>
+              </div>
             </div>
-          </div>
-        ))}
+          );
+        })}
         {/* The whole slide opens the pane at the top, under All. */}
         <a
           data-spotlight-summary-open
@@ -238,11 +248,15 @@ export function SpotlightSummaryRow() {
       {slideCount > 1 && !reducedMotion && (
         <div aria-hidden="true" className="h-1 overflow-hidden rounded-full bg-black/10">
           <div
-            key={current}
+            key={`${pass}-${current}`}
             data-spotlight-summary-progress
             className={cn("h-full animate-spotlight-progress rounded-full", tone.fill)}
             style={{ animationDuration: `${SUMMARY_SLIDE_MS}ms`, animationPlayState: rotating ? "running" : "paused" }}
-            onAnimationEnd={() => setIndex((at) => nextSlideIndex(at, slideCount))}
+            onAnimationEnd={() => {
+              const next = nextSlideIndex(current, slideCount);
+              if (next === 0) setPass((at) => at + 1);
+              setIndex(next);
+            }}
           />
         </div>
       )}
