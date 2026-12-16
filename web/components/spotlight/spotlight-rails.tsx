@@ -175,14 +175,19 @@ function Rail({
   const headingId = `spotlight-rail-${anchor}`;
 
   return (
-    <section id={anchor} data-spotlight-rail={card.kind} aria-labelledby={headingId} className="scroll-mt-24">
-      <div className="bg-primary/[0.03] px-4 py-3">
-        <h2 id={headingId} className="text-base font-bold leading-tight">
-          {card.eyebrow}
-        </h2>
-        <p className="mt-0.5 text-sm text-muted-foreground">{card.title}</p>
+    <section id={anchor} data-spotlight-rail={card.kind} aria-labelledby={headingId} className="scroll-mt-[calc(var(--header-height)+var(--search-row-height)+var(--live-strip-height))]">
+      {/* Pins under the site header while its section scrolls by; the next
+          section's heading pushes it out because sticky stays inside its <section>.
+          Opaque base under the tint so rows don't show through. */}
+      <div data-spotlight-rail-heading className="sticky top-[calc(var(--header-height)+var(--search-row-height)+var(--live-strip-height))] z-10 border-b bg-background">
+        <div className="bg-primary/[0.03] px-4 py-3">
+          <h2 id={headingId} className="text-base font-bold leading-tight">
+            {card.eyebrow}
+          </h2>
+          <p className="mt-0.5 text-sm text-muted-foreground">{card.title}</p>
+        </div>
       </div>
-      <ul aria-label={card.eyebrow} className="flex flex-col divide-y-8 divide-muted border-t">
+      <ul aria-label={card.eyebrow} className="flex flex-col divide-y-8 divide-muted">
         {people.length > 0
           ? people.map((person) => (
               <PersonRow
@@ -428,7 +433,7 @@ export function SpotlightPane({
     <div className="flex flex-col gap-3">
       {pills.length > 0 && <RailFilters pills={pills} selected={railFilter} onSelect={chooseRail} />}
       {/* One bordered list like the What's New feed; each kind's section is split from the next by the feed's thick divider. */}
-      <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border">
+      <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border supports-[overflow:clip]:overflow-clip">
         {visibleRails(rails, railFilter).map((card) => (
           <Rail key={card.key} card={card} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
         ))}

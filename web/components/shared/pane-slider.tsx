@@ -279,7 +279,9 @@ export function PaneSlider({
           // strip), so finger swipes on them stopped scrolling. The swipe is
           // JS-driven from touch events either way, and this container clips
           // its overflow, so the browser has nothing sideways to pan here.
-          className={cn("overflow-hidden", switching && "motion-safe:transition-[height] motion-safe:duration-300")}
+          // overflow: clip (not hidden) so sticky headers inside a pane still pin to
+          // the viewport; hidden would make this the sticky scroll container.
+          className={cn("overflow-hidden supports-[overflow:clip]:overflow-clip", switching && "motion-safe:transition-[height] motion-safe:duration-300")}
           style={{ height: heights[active] }}
         >
           <div
