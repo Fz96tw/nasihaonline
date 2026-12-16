@@ -129,7 +129,8 @@ function ThreadRow({ card, item, onEngage }: { card: SpotlightCard; item: Spotli
       <div className={ROW_FOOT}>
         {item.subtitle && <p className="line-clamp-2 min-w-0 flex-1 text-sm text-muted-foreground">{item.subtitle}</p>}
         <div className={ROW_ACTION}>
-          <ReplyChip href={item.href} onClick={onEngage}>
+          {/* Solid like every Spotlight row button, so it never reads as one of the outlined interest/expertise pills. */}
+          <ReplyChip primary href={item.href} onClick={onEngage}>
             {item.actionLabel ?? "Open"}
           </ReplyChip>
         </div>
