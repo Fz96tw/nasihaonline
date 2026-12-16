@@ -392,7 +392,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
   ];
   const everythingSeen = (rails: SpotlightCard[]) => new Set(railItemRefs(rails).map((ref) => seenItemKey(ref.kind, ref.id)));
 
-  test("[AC:3c6da9e8:ac_1] the row shows whenever Spotlight has anything, new or not, at one fixed place after the 5th item", () => {
+  test("[AC:3c6da9e8:ac_1] [AC:c2a563ab:ac_2] the row shows whenever Spotlight has anything, new or not, at one fixed place after the 5th item", () => {
     const rails = allRails();
     const seen = everythingSeen(rails);
     const nothingNew = summary({ counts: counts(0, 0, 0, 0), ...summaryContent(rails, spotlightNewItems(rails, seen)) });
