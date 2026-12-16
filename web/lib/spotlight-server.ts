@@ -300,7 +300,8 @@ type DirectoryMatch = {
   name: string | null;
   avatarUrl: string | null;
   location: string | null;
-  createdAt: Date;
+  /** First signed in (the welcome shout-out's stamp, lib/auth.ts), or null if they never have. */
+  firstSignedInAt: Date | null;
   sharedInterests: string[];
   sharedExpertise: string[];
   shared: string[];
@@ -334,7 +335,7 @@ export async function inboxThreadsByMember(userId: string): Promise<Map<string, 
  * who share at least one interest area or tagged skill with the member, with
  * what they share. Members who opted out of the Directory are never returned.
  */
-async function directoryMatches(userId: string, profile: MemberProfile, createdSince?: Date): Promise<DirectoryMatch[]> {
+async function directoryMatches(userId: string, profile: MemberProfile, firstSignedInSince?: Date): Promise<DirectoryMatch[]> {
   const skillIds = profile.skills.map(({ skill }) => skill.id);
   if (profile.interestAreas.length === 0 && skillIds.length === 0) return [];
   const threads = await inboxThreadsByMember(userId);
@@ -342,7 +343,11 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
     where: {
       userId: { not: userId },
       listInDirectory: true,
-      user: { tier: { in: DIRECTORY_TIERS }, suspended: false, ...(createdSince ? { createdAt: { gte: createdSince } } : {}) },
+      user: {
+        tier: { in: DIRECTORY_TIERS },
+        suspended: false,
+        ...(firstSignedInSince ? { welcomeAnnouncementSentAt: { gte: firstSignedInSince } } : {}),
+      },
       OR: [
         ...(profile.interestAreas.length > 0 ? [{ interestAreas: { hasSome: profile.interestAreas } }] : []),
         ...(skillIds.length > 0 ? [{ skills: { some: { skillId: { in: skillIds } } } }] : []),
@@ -357,7 +362,7 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
       interestAreas: true,
       openTo: true,
       skills: { select: { skillId: true, skill: { select: { name: true } } } },
-      user: { select: { name: true, createdAt: true } },
+      user: { select: { name: true, welcomeAnnouncementSentAt: true } },
     },
   });
   const myAreas = new Set<InterestArea>(profile.interestAreas);
@@ -371,7 +376,7 @@ async function directoryMatches(userId: string, profile: MemberProfile, createdS
         name: row.user.name,
         avatarUrl: getProfileAvatarUrl(row.avatarUrl),
         location: [row.city?.trim(), row.countryRegion?.trim()].filter(Boolean).join(", ") || null,
-        createdAt: row.user.createdAt,
+        firstSignedInAt: row.user.welcomeAnnouncementSentAt,
         openTo: row.openTo,
         sharedInterests,
         sharedExpertise,
@@ -433,12 +438,15 @@ function preferredOpenToOf(profile: MemberProfile): string {
   return profile.careerStage === "expert" ? "being_mentored" : "mentoring";
 }
 
-/** New members in your field: joined in the last 14 days and sharing an interest or skill. */
+/**
+ * New members in your field: first signed in during the last 14 days (not when their account was made: the
+ * welcome shout-out's stamp, set on their first signed-in visit once they have a name) and sharing an interest or skill.
+ */
 async function newMembersCard(userId: string, profile: MemberProfile, limit = CARD_MAX_PEOPLE): Promise<SpotlightCard | null> {
   const matches = await directoryMatches(userId, profile, new Date(Date.now() - DISCOVERY_WINDOW_MS));
   if (matches.length === 0) return null;
   // Most in common first (2026-12-12), then newest; members already in touch after the rest.
-  matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || b.createdAt.getTime() - a.createdAt.getTime());
+  matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || (b.firstSignedInAt?.getTime() ?? 0) - (a.firstSignedInAt?.getTime() ?? 0));
   const shown = matches.slice(0, limit);
   return {
     key: `new-members:${shown[0].userId}`,

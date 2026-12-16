@@ -69,6 +69,8 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
         name: `SPOT ${key} ${suffix}`,
         role: "member",
         tier: "active",
+        // Signed in when their account was made, unless a test says otherwise (New members counts from first sign-in).
+        welcomeAnnouncementSentAt: (data.createdAt as Date | undefined) ?? new Date(),
         ...data,
         profile: {
           create: {
@@ -581,6 +583,28 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const listed = await member("e12-listed", {}, { interestAreas: ["diy"] });
     await assert.rejects(intro.introduceMember(await fresh(friendSender), listed.id), (error: { status?: number }) => error.status === 404);
     assert.equal(await db.inboxMessage.count({ where: { senderId: { in: [sender.id, friendSender.id] } } }), 0);
+  });
+
+  it("new members count from first sign-in, not account creation", async () => {
+    const viewer = await member("fs-viewer", {}, { ...completeProfile, careerStage: "expert", interestAreas: ["nature_wildlife"] });
+    // Account made two months ago, but only signed in for the first time yesterday: new.
+    const lateStarter = await member(
+      "fs-late",
+      { createdAt: new Date(Date.now() - 60 * DAY), welcomeAnnouncementSentAt: new Date(Date.now() - 1 * DAY) },
+      { interestAreas: ["nature_wildlife"] },
+    );
+    // Account made yesterday but never signed in: not yet new (they haven't arrived).
+    const neverIn = await member("fs-never", { welcomeAnnouncementSentAt: null }, { interestAreas: ["nature_wildlife"] });
+    // Signed in for the first time a month ago: not new any more.
+    const settled = await member(
+      "fs-settled",
+      { createdAt: new Date(Date.now() - 30 * DAY) },
+      { interestAreas: ["nature_wildlife"] },
+    );
+    const ids = itemIds(await cardOf(viewer, "new-members"));
+    assert.ok(ids.includes(lateStarter.id));
+    assert.ok(!ids.includes(neverIn.id));
+    assert.ok(!ids.includes(settled.id));
   });
 
   it("[INV:directory-opt-out-respected] [AC:6a458de9:ac_8] new-member cards name recent, listed members who share an interest, never unlisted ones", async () => {
