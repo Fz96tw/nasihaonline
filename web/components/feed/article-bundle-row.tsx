@@ -3,52 +3,18 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Eye, MessageSquare, Newspaper } from "lucide-react";
-import { type ArticleBundleSlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
+import { type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
 import { formatRelativeTime } from "@/lib/format-date";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ArticleDiscussButton } from "@/components/feed/article-row-actions";
+import { BannerParticipants } from "@/components/feed/banner-participants";
 import { cn } from "@/lib/utils";
 
 /** How long each slide stays up before the carousel moves on by itself. */
 const AUTO_ADVANCE_MS = 3000;
 /** After a swipe, arrow or dot click, auto-advance waits this long. */
 const USER_PAUSE_MS = 5000;
-/** Phones show this many participant faces over the banner, then "+N" (wider screens show all the slide carries). */
-const MOBILE_BANNER_PARTICIPANTS = 4;
-
-/**
- * Who's in a slide's discussion, as overlapping faces in the banner's top-right corner. Display only: the
- * slide is a link to the article, so the names are in the tooltip and the label instead.
- */
-function BannerParticipants({ participants }: { participants: NonNullable<ArticleBundleSlide["participants"]> }) {
-  const { people, total } = participants;
-  const names = people.map((person) => person.name ?? "NASIHA Member");
-  const desktopMore = total - people.length;
-  const mobileMore = total - Math.min(people.length, MOBILE_BANNER_PARTICIPANTS);
-  const label = `In the discussion: ${names.join(", ")}${desktopMore > 0 ? ` and ${desktopMore} more` : ""}`;
-  const moreChip =
-    "-ml-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-white px-1.5 text-xs font-semibold text-neutral-800 shadow-md ring-2 ring-white";
-  return (
-    <div data-banner-participants className="absolute right-2 top-2 z-10 flex items-center sm:right-3 sm:top-3" title={label} aria-label={label} role="img">
-      {people.map((person, index) => (
-        <span
-          key={person.id}
-          className={cn(
-            "inline-flex rounded-full shadow-md ring-2 ring-white",
-            index > 0 && "-ml-2",
-            index >= MOBILE_BANNER_PARTICIPANTS && "hidden sm:inline-flex",
-          )}
-        >
-          <Avatar name={person.name ?? "NASIHA Member"} src={person.avatarUrl} size="xs" className="h-7 w-7 text-[10px]" />
-        </span>
-      ))}
-      {mobileMore > 0 && <span className={cn(moreChip, "sm:hidden")}>+{mobileMore}</span>}
-      {desktopMore > 0 && <span className={cn(moreChip, "hidden sm:flex")}>+{desktopMore}</span>}
-    </div>
-  );
-}
-
 /**
  * What's New's single "From the Web" row (§4.18): the newest curated articles
  * as a carousel, newest first, ending in a "See all" slide. Auto-advances

@@ -67,9 +67,12 @@ export type ArticleBundleSlide = {
   threadHref: string | null;
   replyCount: number;
   /** Members who've posted in its discussion (not counting the automatic opening post), shown over the banner. */
-  participants?: { people: FeedThreadParticipant[]; total: number };
+  participants?: FeedBannerParticipants;
   communities?: string[];
 };
+
+/** A From the Web article's discussion participants, shown over its image (the carousel and the pill's rows). */
+export type FeedBannerParticipants = { people: FeedThreadParticipant[]; total: number };
 
 /** id prefix of the "From the Web" carousel row — never a real article id. */
 export const ARTICLE_BUNDLE_ID_PREFIX = "from-the-web:";
@@ -197,6 +200,8 @@ export type FeedItem = {
    * newest slide's, so a new release lifts it back to the top (§4.18).
    */
   articleBundle?: { slides: ArticleBundleSlide[]; seeAllHref: string };
+  /** A From the Web article's own row: who's in its discussion (not counting the automatic opening post), over its image. */
+  bannerParticipants?: FeedBannerParticipants;
   /** Only a weekly-digest "announcement" item carries this — true when the row is the community's weekly digest, so FeedRow prefixes the title with a digest icon. */
   isDigest?: boolean;
   /**

@@ -8,6 +8,7 @@ import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import { Avatar } from "@/components/ui/avatar";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
+import { BannerParticipants } from "@/components/feed/banner-participants";
 import { Badge } from "@/components/ui/badge";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
 import { chipClassName } from "@/components/ui/chip";
@@ -585,17 +586,31 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                   </div>
                 ) : (
                   !isForumThread && item.imageUrl && !item.youtubeEmbedUrl && !item.gallery && (
-                    // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
-                    <img
-                      src={item.imageUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className={cn(
-                        "mt-2 rounded-md",
-                        // Body images render at natural size (capped) rather than letterboxed in a full-width grey box.
-                        item.imageIsBodyImage ? "mx-auto block max-h-48 max-w-full" : "w-full bg-muted aspect-video sm:aspect-[2/1] object-cover object-center",
-                      )}
-                    />
+                    item.bannerParticipants ? (
+                      // A From the Web article with a discussion: who's in it, in the image's top-right corner (like the carousel).
+                      <div className="relative mt-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale */}
+                        <img
+                          src={item.imageUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-full rounded-md bg-muted aspect-video sm:aspect-[2/1] object-cover object-center"
+                        />
+                        <BannerParticipants participants={item.bannerParticipants} />
+                      </div>
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
+                      <img
+                        src={item.imageUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className={cn(
+                          "mt-2 rounded-md",
+                          // Body images render at natural size (capped) rather than letterboxed in a full-width grey box.
+                          item.imageIsBodyImage ? "mx-auto block max-h-48 max-w-full" : "w-full bg-muted aspect-video sm:aspect-[2/1] object-cover object-center",
+                        )}
+                      />
+                    )
                   )
                 )}
               </>

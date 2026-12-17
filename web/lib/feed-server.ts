@@ -1222,22 +1222,25 @@ export async function getFeedPage(params: {
   // holds that timestamp.
   const bundleSource = bundleArticles ? articles.slice(0, ARTICLE_BUNDLE_SIZE) : [];
   const newestArticle = bundleSource[0];
-  // Each slide's discussion participants, shown over its banner. The thread's opening post is the automatic
+  // Each shown article's discussion participants, over its image: the carousel's slides, or (with no carousel,
+  // e.g. under the From the Web pill) every article's own row. The thread's opening post is the automatic
   // "share your thoughts below" from whoever clicked Discuss, so it doesn't count: the starter shows only once
   // they've really replied.
-  const bundleThreadIds = bundleSource.flatMap((article) => (article.forumThread ? [article.forumThread.id] : []));
-  const bundleOpeningPosts = bundleThreadIds.length
+  const articleThreadIds = (bundleArticles ? bundleSource : articles).flatMap((article) =>
+    article.forumThread ? [article.forumThread.id] : [],
+  );
+  const articleOpeningPosts = articleThreadIds.length
     ? await db.forumPost.findMany({
-        where: { threadId: { in: bundleThreadIds } },
+        where: { threadId: { in: articleThreadIds } },
         distinct: ["threadId"],
         orderBy: { createdAt: "asc" },
         select: { id: true },
       })
     : [];
-  const bundleParticipants = await loadThreadParticipants(
-    bundleThreadIds,
+  const articleParticipants = await loadThreadParticipants(
+    articleThreadIds,
     viewerId,
-    bundleOpeningPosts.map((post) => post.id),
+    articleOpeningPosts.map((post) => post.id),
   );
   const articleBundleRows: FeedItem[] =
     newestArticle && (isBefore(newestArticle.approvedAt as Date))
@@ -1267,7 +1270,7 @@ export async function getFeedPage(params: {
                   viewCount: article._count.views,
                   threadHref: thread ? withFeedRef(`/forums/${FROM_THE_WEB_FORUM_SLUG}/${thread.id}`) : null,
                   replyCount,
-                  participants: threadParticipantsForRow(thread ? bundleParticipants.get(thread.id) : undefined, null),
+                  participants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, null),
                   communities: communityNamesOf(article.communities),
                 };
               }),
@@ -1729,6 +1732,7 @@ export async function getFeedPage(params: {
         articleViewCount: article._count.views,
         // Same convention as library rows: shown once a discussion exists.
         forumReplyCount: thread ? thread._count.posts - 1 : undefined,
+        bannerParticipants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, null),
         communities: communityNamesOf(article.communities),
       };
       const rows = !bundleArticles && (isBefore(approvedAt)) ? [ownRow] : [];
