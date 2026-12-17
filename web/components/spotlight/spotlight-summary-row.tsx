@@ -10,6 +10,7 @@ import { BUBBLE_LINE, SpeechBubble, sectionTone } from "@/components/spotlight/s
 import { trackSpotlight } from "@/lib/analytics";
 import {
   ADD_INTERESTS_HREF,
+  SUMMARY_DISMISS_DAYS,
   SUMMARY_SLIDE_MS,
   carouselRotates,
   nextSlideIndex,
@@ -111,10 +112,13 @@ export function SpotlightSummaryRow() {
   const showNew = !context.spotlightOpened;
   const chips = summaryChips(summary);
 
+  const dismissHint = `Hide for ${SUMMARY_DISMISS_DAYS} days, or until something new shows up in Spotlight`;
   const dismiss = (
     <button
       type="button"
-      aria-label="Dismiss Spotlight for you"
+      // The browser's own tooltip (mouse hover), like other controls; the label says the same for screen readers.
+      title={dismissHint}
+      aria-label={`Dismiss Spotlight for you. ${dismissHint}`}
       onClick={() => {
         context.dismissSummary();
         trackSpotlight("summary-dismissed", { cardType: "spotlight-summary" });
