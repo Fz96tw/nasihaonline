@@ -66,6 +66,8 @@ export type ArticleBundleSlide = {
   viewCount: number;
   threadHref: string | null;
   replyCount: number;
+  /** Members who've posted in its discussion (not counting the automatic opening post), shown over the banner. */
+  participants?: { people: FeedThreadParticipant[]; total: number };
   communities?: string[];
 };
 

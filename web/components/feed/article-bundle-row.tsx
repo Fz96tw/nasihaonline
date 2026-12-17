@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowRight, ChevronLeft, ChevronRight, Eye, MessageSquare, Newspaper } from "lucide-react";
-import { type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
+import { type ArticleBundleSlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
 import { formatRelativeTime } from "@/lib/format-date";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
@@ -14,6 +14,40 @@ import { cn } from "@/lib/utils";
 const AUTO_ADVANCE_MS = 3000;
 /** After a swipe, arrow or dot click, auto-advance waits this long. */
 const USER_PAUSE_MS = 5000;
+/** Phones show this many participant faces over the banner, then "+N" (wider screens show all the slide carries). */
+const MOBILE_BANNER_PARTICIPANTS = 4;
+
+/**
+ * Who's in a slide's discussion, as overlapping faces in the banner's top-right corner. Display only: the
+ * slide is a link to the article, so the names are in the tooltip and the label instead.
+ */
+function BannerParticipants({ participants }: { participants: NonNullable<ArticleBundleSlide["participants"]> }) {
+  const { people, total } = participants;
+  const names = people.map((person) => person.name ?? "NASIHA Member");
+  const desktopMore = total - people.length;
+  const mobileMore = total - Math.min(people.length, MOBILE_BANNER_PARTICIPANTS);
+  const label = `In the discussion: ${names.join(", ")}${desktopMore > 0 ? ` and ${desktopMore} more` : ""}`;
+  const moreChip =
+    "-ml-2 flex h-7 min-w-7 items-center justify-center rounded-full bg-white px-1.5 text-xs font-semibold text-neutral-800 shadow-md ring-2 ring-white";
+  return (
+    <div data-banner-participants className="absolute right-2 top-2 z-10 flex items-center sm:right-3 sm:top-3" title={label} aria-label={label} role="img">
+      {people.map((person, index) => (
+        <span
+          key={person.id}
+          className={cn(
+            "inline-flex rounded-full shadow-md ring-2 ring-white",
+            index > 0 && "-ml-2",
+            index >= MOBILE_BANNER_PARTICIPANTS && "hidden sm:inline-flex",
+          )}
+        >
+          <Avatar name={person.name ?? "NASIHA Member"} src={person.avatarUrl} size="xs" className="h-7 w-7 text-[10px]" />
+        </span>
+      ))}
+      {mobileMore > 0 && <span className={cn(moreChip, "sm:hidden")}>+{mobileMore}</span>}
+      {desktopMore > 0 && <span className={cn(moreChip, "hidden sm:flex")}>+{desktopMore}</span>}
+    </div>
+  );
+}
 
 /**
  * What's New's single "From the Web" row (§4.18): the newest curated articles
@@ -155,6 +189,7 @@ export function ArticleBundleRow({ item }: { item: FeedItem & { articleBundle: N
                     className="absolute inset-0 h-full w-full object-cover object-center"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" aria-hidden />
+                  {slide.participants && <BannerParticipants participants={slide.participants} />}
                   {/* Padding on the wrapper, not the clamped h3 — padding there would show a 4th line peeking out. */}
                   <div className="absolute inset-x-0 bottom-0 p-3 sm:px-4">
                     {/* sm+: the same text-2xl/font-bold as other feed rows' titles (FeedRow); mobile keeps text-lg so 4 lines fit the narrower banner. */}

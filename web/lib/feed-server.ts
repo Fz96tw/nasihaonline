@@ -110,6 +110,57 @@ type DiscussionThreadForFeed = {
 } | null;
 
 /**
+ * Everyone with a live (non-removed) post in each of these threads, for a
+ * participant avatar stack: one GROUP BY, then one user lookup. Suspended
+ * members are left out, same as the feed's own author filter. Ordered for
+ * the viewer: members they follow first, then most recently active.
+ * `skipPostIds` leaves posts out (e.g. a From the Web thread's automatic
+ * opening post, so its starter only counts once they've really replied).
+ */
+async function loadThreadParticipants(
+  threadIds: string[],
+  viewerId: string | null | undefined,
+  skipPostIds: string[] = [],
+): Promise<Map<string, FeedThreadParticipant[]>> {
+  const participantsByThread = new Map<string, FeedThreadParticipant[]>();
+  if (threadIds.length === 0) return participantsByThread;
+  const [groups, viewerFollows] = await Promise.all([
+    db.forumPost.groupBy({
+      by: ["threadId", "authorId"],
+      where: {
+        threadId: { in: threadIds },
+        removed: false,
+        ...(skipPostIds.length > 0 ? { id: { notIn: skipPostIds } } : {}),
+      },
+      _max: { createdAt: true },
+    }),
+    viewerId
+      ? db.memberFollow.findMany({ where: { followerId: viewerId }, select: { followedId: true } })
+      : Promise.resolve([]),
+  ]);
+  const participantUsers = groups.length
+    ? await db.user.findMany({
+        where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) }, suspended: false },
+        select: AUTHOR_SELECT,
+      })
+    : [];
+  const participantById = new Map(participantUsers.map((user) => [user.id, authorOf(user)]));
+  const viewerFollowSet = new Set(viewerFollows.map((row) => row.followedId));
+  const unranked = new Map<string, (FeedThreadParticipant & { lastPostAt: Date })[]>();
+  for (const group of groups) {
+    const author = participantById.get(group.authorId);
+    if (!author?.id || !group._max.createdAt) continue;
+    const list = unranked.get(group.threadId) ?? [];
+    list.push({ id: author.id, name: author.name, avatarUrl: author.avatarUrl, lastPostAt: group._max.createdAt });
+    unranked.set(group.threadId, list);
+  }
+  unranked.forEach((people, threadId) => {
+    participantsByThread.set(threadId, rankThreadParticipants(people, viewerFollowSet));
+  });
+  return participantsByThread;
+}
+
+/**
  * The latest reply that bumped an event/Library item's feed row, or null
  * when the row sits at its original position (lastActivityAt still equals
  * `baseTime`, or the thread holds only its auto-created opening post).
@@ -1054,38 +1105,10 @@ export async function getFeedPage(params: {
   // page's threads, then one user lookup. Suspended members are left out,
   // same as the feed's own author filter. Ordered for the viewer: members
   // they follow first, then most recently active.
-  const participantsByThread = new Map<string, FeedThreadParticipant[]>();
-  if (forumThreads.length > 0) {
-    const [groups, viewerFollows] = await Promise.all([
-      db.forumPost.groupBy({
-        by: ["threadId", "authorId"],
-        where: { threadId: { in: forumThreads.map((thread) => thread.id) }, removed: false },
-        _max: { createdAt: true },
-      }),
-      viewerId
-        ? db.memberFollow.findMany({ where: { followerId: viewerId }, select: { followedId: true } })
-        : Promise.resolve([]),
-    ]);
-    const participantUsers = groups.length
-      ? await db.user.findMany({
-          where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) }, suspended: false },
-          select: AUTHOR_SELECT,
-        })
-      : [];
-    const participantById = new Map(participantUsers.map((user) => [user.id, authorOf(user)]));
-    const viewerFollowSet = new Set(viewerFollows.map((row) => row.followedId));
-    const unranked = new Map<string, (FeedThreadParticipant & { lastPostAt: Date })[]>();
-    for (const group of groups) {
-      const author = participantById.get(group.authorId);
-      if (!author?.id || !group._max.createdAt) continue;
-      const list = unranked.get(group.threadId) ?? [];
-      list.push({ id: author.id, name: author.name, avatarUrl: author.avatarUrl, lastPostAt: group._max.createdAt });
-      unranked.set(group.threadId, list);
-    }
-    unranked.forEach((people, threadId) => {
-      participantsByThread.set(threadId, rankThreadParticipants(people, viewerFollowSet));
-    });
-  }
+  const participantsByThread = await loadThreadParticipants(
+    forumThreads.map((thread) => thread.id),
+    viewerId,
+  );
 
   // Following mode: the newest non-removed post by a followed member in each
   // event/library discussion thread and standalone forum thread, flagged as a
@@ -1199,6 +1222,23 @@ export async function getFeedPage(params: {
   // holds that timestamp.
   const bundleSource = bundleArticles ? articles.slice(0, ARTICLE_BUNDLE_SIZE) : [];
   const newestArticle = bundleSource[0];
+  // Each slide's discussion participants, shown over its banner. The thread's opening post is the automatic
+  // "share your thoughts below" from whoever clicked Discuss, so it doesn't count: the starter shows only once
+  // they've really replied.
+  const bundleThreadIds = bundleSource.flatMap((article) => (article.forumThread ? [article.forumThread.id] : []));
+  const bundleOpeningPosts = bundleThreadIds.length
+    ? await db.forumPost.findMany({
+        where: { threadId: { in: bundleThreadIds } },
+        distinct: ["threadId"],
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+    : [];
+  const bundleParticipants = await loadThreadParticipants(
+    bundleThreadIds,
+    viewerId,
+    bundleOpeningPosts.map((post) => post.id),
+  );
   const articleBundleRows: FeedItem[] =
     newestArticle && (isBefore(newestArticle.approvedAt as Date))
       ? [
@@ -1227,6 +1267,7 @@ export async function getFeedPage(params: {
                   viewCount: article._count.views,
                   threadHref: thread ? withFeedRef(`/forums/${FROM_THE_WEB_FORUM_SLUG}/${thread.id}`) : null,
                   replyCount,
+                  participants: threadParticipantsForRow(thread ? bundleParticipants.get(thread.id) : undefined, null),
                   communities: communityNamesOf(article.communities),
                 };
               }),
