@@ -33,6 +33,9 @@ import { cn } from "@/lib/utils";
 // loaded (new or not; an empty Spotlight gets an add-interests slide) unless
 // the member dismissed it recently, and renders nothing if it couldn't load.
 
+/** How long the "Hidden for N days" note stays in the row's place after the x. */
+const DISMISSED_NOTE_MS = 6000;
+
 const countChipClassName =
   "inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm font-medium transition-colors focus:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const countChipIdle = "border-primary/40 bg-background text-primary [@media(hover:hover)]:hover:bg-primary/10";
@@ -63,6 +66,8 @@ export function SpotlightSummaryRow() {
   // Where each category's rotation starts on this page view (random unless it has something new). Set after
   // mount, so the server's render and the first client render agree; until then every category starts at its first.
   const [offsets, setOffsets] = useState<ReturnType<typeof slideStartOffsets>>({});
+  // Just dismissed on this page view: a short note in the row's place says what the x did (phones show no tooltip).
+  const [justDismissed, setJustDismissed] = useState(false);
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
@@ -85,6 +90,13 @@ export function SpotlightSummaryRow() {
     // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on slidesKey, the slides' shape
   }, [slidesKey]);
 
+  // The note goes after a few seconds.
+  useEffect(() => {
+    if (!justDismissed) return;
+    const timer = window.setTimeout(() => setJustDismissed(false), DISMISSED_NOTE_MS);
+    return () => window.clearTimeout(timer);
+  }, [justDismissed]);
+
   // Off screen, the carousel holds still (and resumes where it was).
   useEffect(() => {
     const row = rowRef.current;
@@ -100,6 +112,14 @@ export function SpotlightSummaryRow() {
 
   // No timer: the progress line's own animation moves the carousel on when it ends (below), so holding it
   // (hover, focus, off screen) pauses the line and the rotation together and they never drift apart.
+
+  if (justDismissed) {
+    return (
+      <li data-spotlight-summary-dismissed role="status" className="px-4 py-3 text-center text-sm text-muted-foreground">
+        Hidden for {SUMMARY_DISMISS_DAYS} days, or until something new shows up in Spotlight.
+      </li>
+    );
+  }
 
   if (!visible || !context || !summary) return null;
 
@@ -120,6 +140,7 @@ export function SpotlightSummaryRow() {
       title={dismissHint}
       aria-label={`Dismiss Spotlight for you. ${dismissHint}`}
       onClick={() => {
+        setJustDismissed(true);
         context.dismissSummary();
         trackSpotlight("summary-dismissed", { cardType: "spotlight-summary" });
       }}
