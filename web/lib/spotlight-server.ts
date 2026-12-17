@@ -273,7 +273,8 @@ async function waitingThreads(userId: string): Promise<Map<string, number>> {
  * come first, naming the field, then every other one (1.18); each group keeps
  * the last DISCOVERY_WINDOW_DAYS (60 since 1.21), topped up with older ones to 10 (fieldFirst, 1.17). Never help requests (the help card has
  * those), never removed, invite-only or group-message threads, never one in a
- * community forum the member can't open, never the member's own. No See all
+ * community forum the member can't open, never the member's own, and never an
+ * event's or library item's discussion (From the Web article discussions do count, since 2026-12-17). No See all
  * link: the rail sends up to RAIL_UNANSWERED_MAX_ITEMS and shows the rest in place (railFooter, 1.21).
  */
 async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_MAX_ITEMS): Promise<SpotlightCard | null> {
@@ -293,7 +294,8 @@ async function unansweredCard(user: UserModel, terms: Set<string>, limit = CARD_
         visibility: ForumThreadVisibility.community,
         eventId: null,
         knowledgeItemId: null,
-        externalArticleId: null,
+        // A From the Web article's discussion counts (2026-12-17): a quiet one is waiting for thoughts like any
+        // thread. Hiding the article marks its thread removed, so a hidden article's thread never shows.
         authorId: { not: user.id },
         author: { suspended: false },
       },
