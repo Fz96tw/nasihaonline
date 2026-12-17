@@ -237,8 +237,10 @@ const UNANSWERED_CANDIDATES = 500;
  * (1.21 allowed none), and the viewer has no live post in them. Found in the
  * database itself rather than by checking a batch of recent threads, so newer
  * threads never push an older one out. `others` is how many other people have
- * posted, for the ordering. Only the cheap exclusions are here; unansweredCard
- * applies the rest.
+ * posted, for the ordering. A From the Web article's thread needs a live post
+ * besides its automatic opening one (clicking Discuss alone isn't a
+ * conversation). Only the cheap exclusions are here; unansweredCard applies
+ * the rest.
  */
 async function waitingThreads(userId: string): Promise<Map<string, number>> {
   const rows = await db.$queryRaw<{ id: string; others: number }[]>`
@@ -258,6 +260,21 @@ async function waitingThreads(userId: string): Promise<Map<string, number>> {
       AND NOT EXISTS (
         SELECT 1 FROM "forum_posts" mine
         WHERE mine."threadId" = t."id" AND mine."removed" = false AND mine."authorId" = ${userId}
+      )
+      -- A From the Web article's thread opens with an automatic "share your thoughts" post from whoever clicked
+      -- Discuss: it only counts once someone (the starter included) has posted something real after that.
+      AND (
+        t."externalArticleId" IS NULL
+        OR EXISTS (
+          SELECT 1 FROM "forum_posts" reply
+          WHERE reply."threadId" = t."id" AND reply."removed" = false
+            AND reply."id" <> (
+              SELECT opening."id" FROM "forum_posts" opening
+              WHERE opening."threadId" = t."id"
+              ORDER BY opening."createdAt" ASC, opening."id" ASC
+              LIMIT 1
+            )
+        )
       )
     ORDER BY t."createdAt" DESC
     LIMIT ${UNANSWERED_CANDIDATES}

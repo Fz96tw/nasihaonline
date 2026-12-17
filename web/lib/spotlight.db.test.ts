@@ -822,6 +822,32 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.deepEqual(await fieldIds(viewer, "unanswered"), [question.id], "a removed post doesn't count");
   });
 
+  it("a From the Web article's discussion waits only once someone has posted after its automatic opening post", async () => {
+    const field = await windowField("article");
+    const starter = await member("art-starter", {}, { careerStage: "student" });
+    const viewer = await member("art-viewer", {}, { careerStage: "student", expertiseAreas: [field.name] });
+    const article = await db.externalArticle.create({
+      data: { url: `https://example.test/article-${suffix}`, title: `Article ${suffix}`, excerpt: "A story", sourceName: "Example", status: "approved" },
+    });
+    try {
+      // Clicking Discuss: the thread plus its automatic opening post, nothing else.
+      const discussion = await thread(otherForumId, starter.id, `Article ${suffix}`, { categoryIds: [field.categoryId] });
+      await db.forumThread.update({ where: { id: discussion.id }, data: { externalArticleId: article.id } });
+      assert.deepEqual(await fieldIds(viewer, "unanswered"), [], "Discuss alone isn't a conversation");
+
+      // The starter's own real reply makes it a conversation waiting for others.
+      const reply = await db.forumPost.create({ data: { threadId: discussion.id, authorId: starter.id, body: "What do you all think?" } });
+      assert.deepEqual(await fieldIds(viewer, "unanswered"), [discussion.id]);
+
+      // A removed reply doesn't count.
+      await db.forumPost.update({ where: { id: reply.id }, data: { removed: true } });
+      assert.deepEqual(await fieldIds(viewer, "unanswered"), []);
+    } finally {
+      await db.forumThread.updateMany({ where: { externalArticleId: article.id }, data: { externalArticleId: null } });
+      await db.externalArticle.delete({ where: { id: article.id } });
+    }
+  });
+
   it("[AC:cc00e2e2:ac_3] [AC:cc00e2e2:ac_7] a thread the viewer has posted in never shows for them, unless their post was removed; their own never shows", async () => {
     const field = await windowField("mine");
     const author = await member("mine-author", {}, { careerStage: "student" });
