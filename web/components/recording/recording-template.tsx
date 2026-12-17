@@ -62,7 +62,18 @@ export type RecordingTemplateProps = {
 export function RecordingTemplate({ serverUrl, token, title, dateLabel, showPhotos }: RecordingTemplateProps) {
   return (
     <div className="fixed inset-0 z-[100] flex flex-col overflow-hidden bg-black text-white">
-      <LiveKitRoom serverUrl={serverUrl} token={token} connect audio={false} video={false} options={{ adaptiveStream: false }}>
+      {/* LiveKitRoom renders its own wrapper div: it has to carry the flex
+          column too, or the stage below gets no height and the strip
+          measures itself as one tile tall ("+2" and no cameras). */}
+      <LiveKitRoom
+        serverUrl={serverUrl}
+        token={token}
+        connect
+        audio={false}
+        video={false}
+        options={{ adaptiveStream: false }}
+        className="flex min-h-0 flex-1 flex-col"
+      >
         <TitleBar title={title} dateLabel={dateLabel} />
         <RecordingStage photoToken={showPhotos ? token : null} />
         <RoomAudioRenderer />
@@ -195,18 +206,21 @@ function SpeakerLayout({
   cameras: TrackReferenceOrPlaceholder[];
   photoToken: string | null;
 }) {
-  const [stripRef, strip] = useElementSize<HTMLDivElement>();
-  const capacity = strip.height > 0 ? stripCapacity(strip.height) : 1;
+  // Measure the stage, not the strip: the strip's own height follows its
+  // tiles, so sizing slots from it would feed back on itself.
+  const [stageRef, stage] = useElementSize<HTMLDivElement>();
+  const measured = stage.height > 2 * TILE_GAP;
+  const capacity = measured ? stripCapacity(stage.height - 2 * TILE_GAP) : 1;
   const { tiles, hidden } = useOrderedTiles(cameras, capacity);
   const presenter = share.participant.name || share.participant.identity;
 
   return (
-    <div className="flex h-full gap-2 p-2">
-      <div ref={stripRef} className="flex h-full shrink-0 flex-col" style={{ width: STRIP_WIDTH, gap: TILE_GAP }}>
-        {tiles.map((trackRef) => (
+    <div ref={stageRef} className="absolute inset-0 flex gap-2 p-2">
+      <div className="flex h-full shrink-0 flex-col" style={{ width: STRIP_WIDTH, gap: TILE_GAP }}>
+        {measured && tiles.map((trackRef) => (
           <ParticipantTile key={trackRef.participant.identity} trackRef={trackRef} photoToken={photoToken} height={STRIP_TILE_HEIGHT} />
         ))}
-        {hidden > 0 ? <MoreTile count={hidden} height={STRIP_TILE_HEIGHT} /> : null}
+        {measured && hidden > 0 ? <MoreTile count={hidden} height={STRIP_TILE_HEIGHT} /> : null}
       </div>
       <div className="relative min-w-0 flex-1 overflow-hidden rounded-md bg-neutral-900">
         {isTrackReference(share) ? <VideoTrack trackRef={share} className="h-full w-full object-contain" /> : null}
@@ -220,7 +234,7 @@ function SpeakerLayout({
 
 function GridLayout({ cameras, photoToken }: { cameras: TrackReferenceOrPlaceholder[]; photoToken: string | null }) {
   const [areaRef, area] = useElementSize<HTMLDivElement>();
-  const capacity = area.width > 0 ? gridCapacity(area.width, area.height) : 1;
+  const capacity = area.width > 0 && area.height > 0 ? gridCapacity(area.width, area.height) : 1;
   const { tiles, hidden } = useOrderedTiles(cameras, capacity);
   const slots = tiles.length + (hidden > 0 ? 1 : 0);
   const shape = gridShape(Math.max(1, slots), area.width, area.height);
@@ -230,10 +244,11 @@ function GridLayout({ cameras, photoToken }: { cameras: TrackReferenceOrPlacehol
     <div ref={areaRef} className="absolute inset-2 flex items-center justify-center">
       {slots === 0 ? (
         <p className="text-sm text-white/50">Waiting for participants…</p>
-      ) : area.width > 0 ? (
+      ) : area.width > 0 && area.height > 0 ? (
+        // Wrapping row, not a CSS grid, so a part-filled last row is centred.
         <div
-          className="grid content-center justify-center"
-          style={{ gridTemplateColumns: `repeat(${shape.cols}, ${Math.floor(shape.tileWidth)}px)`, gap: TILE_GAP }}
+          className="flex flex-wrap content-center justify-center"
+          style={{ width: Math.ceil((shape.cols * tileHeight * 16) / 9 + (shape.cols - 1) * TILE_GAP) + 1, gap: TILE_GAP }}
         >
           {tiles.map((trackRef) => (
             <ParticipantTile key={trackRef.participant.identity} trackRef={trackRef} photoToken={photoToken} height={tileHeight} />

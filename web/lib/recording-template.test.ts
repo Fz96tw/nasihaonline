@@ -48,6 +48,15 @@ describe("Recording template: who gets a tile", () => {
     assert.doesNotMatch(stage, /Track\.Kind\.Video/, "tiles must not be limited to video tracks");
   });
 
+  test("[AC:c641bb00:ac_1] the stage gets real height, so slots are sized from the space, not from one tile", () => {
+    // LiveKitRoom wraps its children in its own div; without the flex column
+    // on it, the strip measured itself one tile tall and drew only "+2".
+    assert.match(component("RecordingTemplate"), /className="flex min-h-0 flex-1 flex-col"/);
+    const speaker = component("SpeakerLayout");
+    assert.match(speaker, /const \[stageRef, stage\] = useElementSize/);
+    assert.match(speaker, /<div ref=\{stageRef\} className="absolute inset-0/);
+  });
+
   test("[AC:c641bb00:ac_1] when everyone fits, every participant is drawn", () => {
     for (let total = 0; total <= 12; total++) assert.deepEqual(planSlots(total, 12), { shown: total, hidden: 0 });
     // 10 people, 7 of them camera-off, at the recording's 1280x720 (minus the 40px title bar): the grid holds them all.
