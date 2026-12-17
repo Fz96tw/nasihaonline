@@ -16,6 +16,7 @@ import {
   showSpotlightSummary,
   slidePass,
   slidePick,
+  slideStartOffsets,
   spotlightHref,
   summaryChips,
 } from "@/lib/spotlight";
@@ -58,6 +59,9 @@ export function SpotlightSummaryRow() {
   const [index, setIndex] = useState(0);
   // How many times the carousel has looped back to its first slide: each loop shows each category's next pick.
   const [pass, setPass] = useState(0);
+  // Where each category's rotation starts on this page view (random unless it has something new). Set after
+  // mount, so the server's render and the first client render agree; until then every category starts at its first.
+  const [offsets, setOffsets] = useState<ReturnType<typeof slideStartOffsets>>({});
   const [hovered, setHovered] = useState(false);
   const [focused, setFocused] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
@@ -72,6 +76,13 @@ export function SpotlightSummaryRow() {
     tracked.current = true;
     trackSpotlight("summary-shown", { cardType: "spotlight-summary" });
   }, [visible]);
+
+  // A new random start whenever the slides themselves change (a new summary), not on every render.
+  const slidesKey = (summary?.slides ?? []).map((item) => `${item.kind}:${item.more.length}`).join("|");
+  useEffect(() => {
+    setOffsets(slideStartOffsets(summary?.slides ?? []));
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on slidesKey, the slides' shape
+  }, [slidesKey]);
 
   // Off screen, the carousel holds still (and resumes where it was).
   useEffect(() => {
@@ -94,7 +105,7 @@ export function SpotlightSummaryRow() {
   // With reduced motion, always the first slide.
   const current = reducedMotion || slideCount === 0 ? 0 : index % slideCount;
   const slide = slides[current] ?? null;
-  const pick = slide ? slidePick(slide, pass) : null;
+  const pick = slide ? slidePick(slide, pass + (offsets[slide.kind] ?? 0)) : null;
   const tone = sectionTone(slide?.kind ?? "people");
   // Once the pane has been opened on this page view, nothing in it is new any more.
   const showNew = !context.spotlightOpened;
@@ -176,7 +187,7 @@ export function SpotlightSummaryRow() {
       <div className="relative grid">
         {slides.map((item, slideIndex) => {
           // Each category's own pick for its latest loop, so a slide fading out keeps its face.
-          const shown = slidePick(item, slidePass(slideIndex, current, pass));
+          const shown = slidePick(item, slidePass(slideIndex, current, pass) + (offsets[item.kind] ?? 0));
           return (
             <div
               key={item.kind}

@@ -496,7 +496,9 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(row, /const next = nextSlideIndex\(current, slideCount\);\s*if \(next === 0\) setPass\(\(at\) => at \+ 1\);\s*setIndex\(next\);/);
     assert.match(row, /key=\{`\$\{pass\}-\$\{current\}`\}/);
     // Each loop shows each category's next pick; a slide fading out keeps its face.
-    assert.match(row, /const shown = slidePick\(item, slidePass\(slideIndex, current, pass\)\);/);
+    assert.match(row, /const shown = slidePick\(item, slidePass\(slideIndex, current, pass\) \+ \(offsets\[item\.kind\] \?\? 0\)\);/);
+    // Each page view starts each category at a random person (after mount), unless it has something new.
+    assert.match(row, /setOffsets\(slideStartOffsets\(summary\?\.slides \?\? \[\]\)\);/);
     assert.doesNotMatch(row, /setInterval/);
     assert.match(row, /const rotating = visible && carouselRotates\(\{ slideCount, reducedMotion, hovered, focused, onScreen \}\);/);
     // Crossfade in one grid cell, never a sideways slide.

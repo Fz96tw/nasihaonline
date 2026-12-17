@@ -52,8 +52,8 @@ import {
   nextSlideIndex,
   slidePass,
   slidePick,
+  slideStartOffsets,
   carouselRotates,
-  SUMMARY_PICKS_PER_SLIDE,
   ADD_INTERESTS_HREF,
   SUMMARY_DISMISS_DAYS,
   SUMMARY_SLIDE_MS,
@@ -504,10 +504,21 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     assert.equal(slidePass(1, 1, 2), 2);
     assert.equal(slidePass(2, 1, 2), 1);
     assert.equal(slidePass(3, 0, 0), 0, "never below the first loop");
-    // Capped per category.
-    const many = Array.from({ length: SUMMARY_PICKS_PER_SLIDE + 3 }, (_, i) => `h${i}`);
-    const [capped] = summaryContent([railWithAuthors("help", many)], []).slides;
-    assert.equal(capped.more.length, SUMMARY_PICKS_PER_SLIDE - 1);
+    // Every item in the rail takes a turn, however many.
+    const many = Array.from({ length: 12 }, (_, i) => `h${i}`);
+    const [all] = summaryContent([railWithAuthors("help", many)], []).slides;
+    assert.equal(all.more.length, 11);
+    assert.deepEqual(Array.from({ length: 12 }, (_, pass) => slidePick(all, pass).title), many.map((id) => `Title ${id}`));
+  });
+
+  test("each page view starts a category with nothing new at a random person; one with something new starts at its new item", () => {
+    const rails = [railWithAuthors("help", ["h1", "h2", "h3", "h4"], "Can you help?"), people("people", ["p1", "p2"], "Start a conversation")];
+    const [help, ppl] = summaryContent(rails, [{ kind: "help", id: "h3" }]).slides;
+    // random() = 0.99 picks the last position; the help slide has something new, so it still starts at 0.
+    assert.deepEqual(slideStartOffsets([help, ppl], () => 0.99), { help: 0, people: 1 });
+    assert.deepEqual(slideStartOffsets([help, ppl], () => 0), { help: 0, people: 0 });
+    // The offset shifts where the rotation starts; it still goes through everyone.
+    assert.deepEqual([0, 1, 2].map((pass) => slidePick(ppl, pass + 1).name), ["Member p2", "Member p1", "Member p2"]);
   });
 
   test("[AC:3c6da9e8:ac_4] rotation pauses while hovered, focused or off screen", () => {

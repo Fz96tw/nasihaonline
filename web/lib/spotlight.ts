@@ -548,7 +548,8 @@ export type SummaryPick = {
  * One slide of the summary row's carousel (1.20): one Spotlight category,
  * showing one person at a time the way the pane shows them. Its own fields
  * are the first pick; `more` holds the next ones, shown one per loop of the
- * carousel so each pass brings a different face (1.20, 2026-12-16).
+ * carousel so each pass brings a different face (1.20, 2026-12-16; every
+ * item in the rail since 2026-12-17).
  */
 export type SummarySlide = SummaryPick & {
   kind: SpotlightRailKind;
@@ -622,16 +623,13 @@ export function summaryDismissed(
   return recent.some((row) => row.cardKey === key) || (newTotal === 0 && recent.length > 0);
 }
 
-/** How many people (or questions) each category's slide takes turns showing, one per loop. */
-export const SUMMARY_PICKS_PER_SLIDE = 5;
-
 /**
  * The summary row's slides from the member's rails and the new items in
  * them (spotlightNewItems): one per rail with anything in it. Each slide
- * holds up to SUMMARY_PICKS_PER_SLIDE of the rail's items, its new ones
- * first, then the rest, each group in rail order; the first is shown on the
- * first loop, the next on the second, and so on. Categories with something
- * new come first; each group keeps rail order.
+ * holds all of the rail's items (since 2026-12-17; up to 5 before), its new
+ * ones first, then the rest, each group in rail order, and shows the next one
+ * each loop (from a random start when nothing in it is new: slideStartOffsets).
+ * Categories with something new come first; each group keeps rail order.
  */
 export function summaryContent(
   rails: SpotlightCard[],
@@ -660,10 +658,7 @@ export function summaryContent(
           isNew: isNew.has(seenItemKey(kind, item.id)),
         }));
     totals[kind] = picks.length;
-    const [first, ...more] = [...picks.filter((pick) => pick.isNew), ...picks.filter((pick) => !pick.isNew)].slice(
-      0,
-      SUMMARY_PICKS_PER_SLIDE,
-    );
+    const [first, ...more] = [...picks.filter((pick) => pick.isNew), ...picks.filter((pick) => !pick.isNew)];
     if (!first) continue;
     slides.push({ kind, eyebrow: card.eyebrow, ...first, more });
   }
@@ -680,6 +675,21 @@ export function summaryContent(
  */
 export function slidePass(slideIndex: number, current: number, pass: number): number {
   return slideIndex <= current ? pass : Math.max(pass - 1, 0);
+}
+
+/**
+ * Where each slide's rotation starts on this page view (added to the loop
+ * number in slidePick): a random pick for a category with nothing new, so
+ * every visit shows different faces and, over time, everyone gets a turn; the
+ * first pick (its first new item) for a category with something new, so new
+ * items still lead.
+ */
+export function slideStartOffsets(slides: SummarySlide[], random: () => number = Math.random): Partial<Record<SpotlightRailKind, number>> {
+  const offsets: Partial<Record<SpotlightRailKind, number>> = {};
+  for (const slide of slides) {
+    offsets[slide.kind] = slide.isNew ? 0 : Math.floor(random() * (slide.more.length + 1));
+  }
+  return offsets;
 }
 
 /** The person a slide shows on a given loop: its picks in turn, starting again after the last. */
