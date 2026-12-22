@@ -42,7 +42,8 @@ function isProtectedPageRoute(pathname: string) {
     pathname.startsWith("/inbox") ||
     pathname.startsWith("/calendar") ||
     pathname.startsWith("/whats-new") ||
-    pathname.startsWith("/welcome")
+    pathname.startsWith("/welcome") ||
+    pathname.startsWith("/wrap/")
   );
 }
 

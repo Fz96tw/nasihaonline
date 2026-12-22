@@ -7,6 +7,7 @@ import {
   assertWrapFields,
   canViewWrap,
   canViewWrapStats,
+  decideWrapView,
   getWrapWith,
   planWrapAction,
   planWrapEdit,
@@ -78,6 +79,51 @@ export async function getWrapForViewer(
   const pilot = wrap.status === "pilot" ? await isPilotMember(wrap.id, viewer.id) : false;
   if (!canViewWrapStats(viewer, wrap, targetUserId, { isPilotMember: pilot }, now)) return null;
   return getWrap(targetUserId, wrapId);
+}
+
+export type WrapView =
+  | { kind: "signin" }
+  | { kind: "not_found" }
+  | { kind: "not_ready"; wrap: { id: string; title: string } }
+  | {
+      kind: "ready";
+      wrap: { id: string; title: string; closingMessage: string | null };
+      member: { id: string; name: string };
+      stats: WrapStats;
+    };
+
+/**
+ * Everything /wrap/[id] and /wrap/[id]/image need for one request. The
+ * viewer sees their own wrap; `memberParam` (another member's id) is honoured
+ * only for admins previewing a member's slides. Access goes through
+ * decideWrapView before any stats are read or computed.
+ */
+export async function resolveWrapView(
+  viewer: WrapViewer,
+  wrapId: string,
+  memberParam?: string | null,
+  deps: WrapStatsDeps = wrapStatsDeps,
+  now = new Date(),
+): Promise<WrapView> {
+  if (!viewer) return { kind: "signin" };
+  const wrap = await db.wrap.findUnique({ where: { id: wrapId } });
+  const targetUserId = memberParam || viewer.id;
+  const pilot = wrap?.status === "pilot" ? await isPilotMember(wrap.id, viewer.id) : false;
+  const decision = decideWrapView(viewer, wrap, targetUserId, { isPilotMember: pilot }, now);
+  if (decision !== "ok" || !wrap) return { kind: decision === "signin" ? "signin" : "not_found" };
+
+  const member = await db.user.findUnique({ where: { id: targetUserId }, select: { id: true, name: true } });
+  if (!member) return { kind: "not_found" };
+
+  const result = await getWrapWith(deps, targetUserId, wrapId);
+  if (result.status === "not_found") return { kind: "not_found" };
+  if (result.status !== "ready") return { kind: "not_ready", wrap: { id: wrap.id, title: wrap.title } };
+  return {
+    kind: "ready",
+    wrap: { id: wrap.id, title: wrap.title, closingMessage: wrap.closingMessage },
+    member: { id: member.id, name: member.name ?? "NASIHA member" },
+    stats: result.stats,
+  };
 }
 
 // --- Admin ----------------------------------------------------------------

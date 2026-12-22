@@ -339,4 +339,60 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     assert.ok(actions.some((a) => a.action === "wrap.withdraw"));
     assert.ok(actions.some((a) => a.action === "wrap.relaunch"));
   });
+
+  // --- Part 2: the member's slides (resolveWrapView, used by /wrap/[id] and its image) ---
+
+  const wrapFields = (title: string, status: "draft" | "pilot" | "live" | "withdrawn") => ({
+    title,
+    activityStart: period.start,
+    activityEnd: period.end,
+    showStart: new Date(Date.now() - DAY),
+    showEnd: new Date(Date.now() + 30 * DAY),
+    closingMessage: "Thanks for a great year",
+    status,
+    createdById: ids.admin,
+  });
+
+  it("[AC:b02769f7:ac_1] a member's view carries the wrap's title, closing message, their name and stats for the slides", async () => {
+    const view = await server.resolveWrapView(viewer("a"), ids.wrap);
+    assert.equal(view.kind, "ready");
+    if (view.kind !== "ready") return;
+    assert.equal(view.wrap.title, "Your 2026 on NASIHA");
+    assert.equal(view.member.id, ids.a);
+    assert.equal(view.member.name, "Wrap A");
+    assert.ok(view.stats.sessionsAttended >= 1);
+  });
+
+  it("[AC:b02769f7:ac_8] [AC:b02769f7:ac_9] signed out goes to sign-in; drafts, other pilots, withdrawn and missing wraps and others' stats are not found", async () => {
+    assert.deepEqual(await server.resolveWrapView(null, ids.wrap), { kind: "signin" });
+    assert.deepEqual(await server.resolveWrapView(null, "no-such-wrap"), { kind: "signin" });
+
+    const draft = await db.wrap.create({ data: wrapFields("Slides draft", "draft") });
+    const pilot = await db.wrap.create({ data: { ...wrapFields("Slides pilot", "pilot"), pilotMembers: { create: { userId: ids.b } } } });
+    const withdrawn = await db.wrap.create({ data: wrapFields("Slides withdrawn", "withdrawn") });
+
+    assert.deepEqual(await server.resolveWrapView(viewer("a"), draft.id), { kind: "not_found" });
+    assert.deepEqual(await server.resolveWrapView(viewer("a"), pilot.id), { kind: "not_found" });
+    assert.equal((await server.resolveWrapView(viewer("b"), pilot.id)).kind, "ready", "a pilot member sees it");
+    assert.deepEqual(await server.resolveWrapView(viewer("a"), withdrawn.id), { kind: "not_found" });
+    assert.deepEqual(await server.resolveWrapView(viewer("a"), "no-such-wrap"), { kind: "not_found" });
+    assert.deepEqual(await server.resolveWrapView(viewer("c"), ids.wrap, ids.a), { kind: "not_found" }, "never another member's stats");
+    await db.wrap.deleteMany({ where: { id: { in: [draft.id, pilot.id, withdrawn.id] } } });
+  });
+
+  it("[AC:b02769f7:ac_7] an admin opens any member's slides, even for a draft", async () => {
+    const draft = await db.wrap.create({ data: wrapFields("Admin slides draft", "draft") });
+    const view = await server.resolveWrapView(viewer("admin", "admin"), draft.id, ids.a);
+    assert.equal(view.kind, "ready");
+    if (view.kind === "ready") assert.equal(view.member.id, ids.a);
+    await db.wrap.delete({ where: { id: draft.id } });
+  });
+
+  it("[AC:b02769f7:ac_10] when the stats can't be computed the view is not ready and nothing is cached", async () => {
+    const failing = { ...server.wrapStatsDeps, compute: async () => Promise.reject(new Error("timeout")), logError: () => {} };
+    const view = await server.resolveWrapView(viewer("c"), ids.wrap, undefined, failing);
+    assert.equal(view.kind, "not_ready");
+    if (view.kind === "not_ready") assert.equal(view.wrap.id, ids.wrap);
+    assert.equal(await db.wrapMemberStats.count({ where: { wrapId: ids.wrap, userId: ids.c } }), 0);
+  });
 });

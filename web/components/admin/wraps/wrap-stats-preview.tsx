@@ -57,6 +57,15 @@ function StatsTable({ result }: { result: WrapResult | "loading" | "error" }) {
   );
 }
 
+/** Opens the member-facing slides (part 2) in a new tab; admins can view any member's, in any state. */
+function SlidesLink({ href }: { href: string }) {
+  return (
+    <a href={href} target="_blank" rel="noopener" className="text-sm font-medium text-primary underline">
+      View as slides
+    </a>
+  );
+}
+
 async function fetchStats(wrapId: string, userId: string): Promise<WrapResult> {
   const res = await fetch(`/api/admin/wraps/${wrapId}/stats?userId=${encodeURIComponent(userId)}`);
   if (!res.ok) throw new Error();
@@ -65,7 +74,8 @@ async function fetchStats(wrapId: string, userId: string): Promise<WrapResult> {
 
 /**
  * Admin preview of a wrap's numbers, as a plain table: the admin's own, and
- * any member's by lookup. Works in every state, before launch included;
+ * any member's by lookup, each with a link to view it as slides. Works in
+ * every state, before launch included;
  * looking a member up computes and caches their stats like a real view does.
  */
 export function WrapStatsPreview({ wrapId, adminId }: { wrapId: string; adminId: string }) {
@@ -94,6 +104,7 @@ export function WrapStatsPreview({ wrapId, adminId }: { wrapId: string; adminId:
       <div className="flex flex-col gap-2">
         <h3 className="font-semibold">Your stats</h3>
         <StatsTable result={own} />
+        <SlidesLink href={`/wrap/${wrapId}`} />
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="font-semibold">Look up a member</h3>
@@ -110,6 +121,7 @@ export function WrapStatsPreview({ wrapId, adminId }: { wrapId: string; adminId:
           </Button>
         </div>
         {lookup && <StatsTable result={lookup} />}
+        {lookup && memberId && <SlidesLink href={`/wrap/${wrapId}?member=${encodeURIComponent(memberId)}`} />}
       </div>
     </div>
   );

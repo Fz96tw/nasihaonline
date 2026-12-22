@@ -629,7 +629,7 @@ An **open help request**: a member describes a need without addressing anyone in
 
 ### 4.21 Nasiha Wrap
 
-A personal, animated recap of each member's NASIHA activity over a period an admin chooses (a year, a quarter, a program), shown as full-screen story slides. The first one is "Your 2026 on NASIHA". It is built in three parts: (1) admin lifecycle and stats engine; (2) member slides at `/wrap/[id]` and a downloadable summary image; (3) a dashboard card, a What's New row and an All My Activity link. Part 1 shipped 2026-12-22.
+A personal, animated recap of each member's NASIHA activity over a period an admin chooses (a year, a quarter, a program), shown as full-screen story slides. The first one is "Your 2026 on NASIHA". It is built in three parts: (1) admin lifecycle and stats engine; (2) member slides at `/wrap/[id]` and a downloadable summary image; (3) a dashboard card, a What's New row and an All My Activity link. Parts 1 and 2 shipped 2026-12-22.
 
 - **Admin (`/admin/wraps`):** create a wrap with a title, an activity period (what it counts), a show window (when members see it) and an optional closing message. Dates are whole days in UTC, both ends included. A new wrap is a **Draft**. It can be edited in Draft, Pilot and Withdrawn. Each wrap's page previews the admin's own stats and any member's (looked up with the member picker) as a plain table.
 - **Lifecycle:**
@@ -655,6 +655,15 @@ A personal, animated recap of each member's NASIHA activity over a period an adm
   - a persona based on their dominant activity.
 
   Stats name no content, only topics and people the member met, so nothing restricted leaks. Lantern Tower runs are never read. Stats are computed on first request and cached per member. They are discarded on launch to everyone after a pilot, on relaunch, and when the activity period is edited. If computing fails, the result is "not ready", nothing is cached, and the next request tries again.
+- **Slides (`/wrap/[id]`, members only):**
+  - Full-screen story slides, with no site header and never indexed. In order: cover (the wrap's title and the member's name), sessions, Knowledge Hours, topics (the top topic word cycles), what you shared, your people (each linking to their profile), the summary card (persona plus up to 4 headline numbers, with **Download image**), and thank-you (the closing message, or a default one, with **Share image** and **Download image**).
+  - A slide with nothing to show is skipped, and so is any zero line within a slide, so a member with no activity still gets the cover, summary and thank-you.
+  - Slides move on about every 5.5 seconds; the current progress tick's animation is the timer, and **Pause** stops it where it is.
+  - Members move by swipe (touch events, as in What's New's pane slider), by tapping the left third (back) or the rest (forward), or with the arrow keys (space pauses). Numbers count up, background shapes drift, and the summary card arrives with a burst of confetti.
+  - **Reduced motion:** no auto-advance, no count-up, no cycling word (all topics are listed), and no moving shapes or confetti.
+  - The slides use no hover effects, which stall swipes in mobile Safari.
+- **Access to the slides:** signed-out visitors are sent to sign-in (middleware and the page both do this). A wrap the member can't see (draft, someone else's pilot, withdrawn, scheduled, or missing) is a 404 for both the page and the image. If the stats can't be computed, the page says "Your wrap isn't ready yet" instead of breaking. Admins can open any member's slides with `?member=<id>`, from the **View as slides** link in the admin preview; for anyone else that parameter is a 404.
+- **Image (`/wrap/[id]/image`):** a 1080×1350 PNG (`next/og`) of the summary card. It shows only the wrap's title, the persona and the headline numbers: no names (not even the member's own), no topics and no content titles. It is sent with `Cache-Control: private, no-store`. Sharing works by downloading the image or passing it to the device's share sheet; a wrap has no public URL.
 - **Entities:** `Wrap` (status `draft`/`pilot`/`live`/`ended`/`withdrawn`), `WrapPilotMember`, `WrapMemberStats`.
 
 ## 5. Information Architecture / Routing
@@ -1016,7 +1025,7 @@ MVP is considered feature-complete when:
 - [ ] Any forum post can be marked "I'm asking for help": it then shows as Help wanted, appears under the Help wanted pill and on the Spotlight help card, needs a category and can't be invite-only; a post that reads like a request offers to mark it. Old `/forums/need-help` links redirect (§4.13).
 - [ ] (Phase 2) A member can post a help request. Up to 10 matching members are notified (at most 3 per helper per week), helpers offer, and accepting an offer opens a meeting request or inbox thread. Knowledge Hours accrue only through the existing meeting/self-report rules (§4.20).
 - [x] An admin can create a Nasiha Wrap as a Draft, pilot it with chosen members (at least one), launch it to everyone, end it now, withdraw it after confirming, and edit and relaunch it. Overlapping live or scheduled show windows are refused, and a pilot never blocks. Members see only a Pilot they're in, or a Live/Ended wrap, and only their own stats. Stats count only the member's activity inside the period, name no content, skip Lantern Tower, are cached after the first computation and cleared on launch and relaunch, and come back "not ready" instead of failing (§4.21, Nasiha Wrap 1/3).
-- [ ] Members can open their wrap's animated slides at `/wrap/[id]` and download a summary image, with no public URL (§4.21, Nasiha Wrap 2/3).
+- [x] Members can open their wrap's animated slides at `/wrap/[id]` and download or share a summary image that shows no names or content, with no public URL. Zero slides are skipped; slides auto-advance with ticks and pause, and move by swipe, tap and arrow keys; reduced motion stops auto-advance and count-up. Signed-out visitors go to sign-in, refused wraps are a 404, unready stats get a friendly message, and admins can view any member's slides (§4.21, Nasiha Wrap 2/3).
 - [ ] A live wrap shows a dismissable dashboard card and What's New row, and past wraps are listed in All My Activity (§4.21, Nasiha Wrap 3/3).
 - [ ] All member and admin routes enforce server-side auth + RBAC.
 - [ ] All pages implement loading/empty/error states per ui-system.md.

@@ -1,0 +1,176 @@
+// Nasiha Wrap slides (PRD §4.21): which slides a member gets, the shareable
+// image's contents, deck navigation, and the member-view access decision.
+// Pure: loads lib/wrap-slides.ts and lib/wrap.ts directly.
+import assert from "node:assert/strict";
+import { describe, test } from "node:test";
+import {
+  DEFAULT_CLOSING_MESSAGE,
+  SLIDE_MS,
+  autoAdvanceMs,
+  buildWrapSlides,
+  deckReducer,
+  keyAction,
+  summaryNumbers,
+  swipeIntent,
+  tapDirection,
+  wrapImageModel,
+} from "./wrap-slides.ts";
+import { decideWrapView, type WrapStats, type WrapStatusValue } from "./wrap.ts";
+
+const ZERO: WrapStats = {
+  version: 1,
+  sessionsHosted: 0,
+  sessionsAttended: 0,
+  conferenceMinutes: 0,
+  oneOnOnes: 0,
+  hoursEarned: 0,
+  hoursGiven: 0,
+  libraryItems: 0,
+  forumThreads: 0,
+  forumReplies: 0,
+  peerReviews: 0,
+  reviewItemsSubmitted: 0,
+  opensOfWork: 0,
+  newFollowers: 0,
+  topTopics: [],
+  topPeople: [],
+  persona: "explorer",
+};
+
+const FULL: WrapStats = {
+  ...ZERO,
+  sessionsHosted: 2,
+  sessionsAttended: 9,
+  conferenceMinutes: 640,
+  oneOnOnes: 3,
+  hoursEarned: 6.5,
+  hoursGiven: 2,
+  libraryItems: 1,
+  forumThreads: 4,
+  forumReplies: 17,
+  peerReviews: 2,
+  opensOfWork: 85,
+  newFollowers: 5,
+  topTopics: ["Healthcare", "Data Science", "Law"],
+  topPeople: [
+    { id: "u1", name: "Amina Yusuf" },
+    { id: "u2", name: "Omar Khan" },
+  ],
+  persona: "conversationalist",
+};
+
+const WRAP = { title: "Your 2026 on NASIHA", closingMessage: "See you in 2027!", memberName: "Sara Ahmed" };
+
+describe("Nasiha Wrap: slides", () => {
+  test("[AC:b02769f7:ac_1] a member with activity gets all eight slides in order, using the wrap's title and closing message", () => {
+    const slides = buildWrapSlides(FULL, WRAP);
+    assert.deepEqual(
+      slides.map((s) => s.kind),
+      ["cover", "sessions", "hours", "topics", "shared", "people", "summary", "thanks"],
+    );
+    assert.deepEqual(slides[0], { kind: "cover", title: WRAP.title, memberName: "Sara Ahmed" });
+    const summary = slides.find((s) => s.kind === "summary");
+    assert.ok(summary && summary.kind === "summary");
+    assert.equal(summary.title, WRAP.title);
+    assert.equal(summary.persona, "The Conversationalist");
+    const thanks = slides.at(-1);
+    assert.ok(thanks && thanks.kind === "thanks");
+    assert.equal(thanks.closingMessage, "See you in 2027!");
+    const people = slides.find((s) => s.kind === "people");
+    assert.ok(people && people.kind === "people");
+    assert.deepEqual(people.people.map((p) => p.id), ["u1", "u2"], "people carry their ids for profile links");
+  });
+
+  test("[AC:b02769f7:ac_2] slides with nothing to show are skipped; a member with no activity gets the cover, summary and thank-you", () => {
+    assert.deepEqual(
+      buildWrapSlides(ZERO, { ...WRAP, closingMessage: null }).map((s) => s.kind),
+      ["cover", "summary", "thanks"],
+    );
+    const thanks = buildWrapSlides(ZERO, { ...WRAP, closingMessage: "   " }).at(-1);
+    assert.ok(thanks && thanks.kind === "thanks");
+    assert.equal(thanks.closingMessage, DEFAULT_CLOSING_MESSAGE);
+
+    const onlyReplies = buildWrapSlides({ ...ZERO, forumReplies: 3 }, WRAP);
+    assert.deepEqual(onlyReplies.map((s) => s.kind), ["cover", "shared", "summary", "thanks"]);
+    const shared = onlyReplies[1];
+    assert.ok(shared.kind === "shared");
+    assert.deepEqual(shared.stats, [{ label: "Forum replies", value: 3 }], "zero lines inside a slide are dropped too");
+  });
+
+  test("[AC:b02769f7:ac_6] the shareable image shows the title, persona and headline numbers only: no names, topics or content", () => {
+    const model = wrapImageModel(FULL, WRAP.title);
+    assert.deepEqual(Object.keys(model).sort(), ["numbers", "persona", "title"]);
+    assert.equal(model.persona, "The Conversationalist");
+    assert.ok(model.numbers.length > 0 && model.numbers.length <= 4);
+    assert.ok(model.numbers.every((n) => typeof n.value === "number" && n.value > 0));
+    const json = JSON.stringify(model);
+    for (const forbidden of ["Amina", "Omar", "Sara", "Healthcare", "Data Science", "u1"]) {
+      assert.ok(!json.includes(forbidden), `the image must not include "${forbidden}"`);
+    }
+    assert.deepEqual(summaryNumbers(ZERO), [], "a quiet member's card has no numbers rather than zeros");
+  });
+});
+
+describe("Nasiha Wrap: deck navigation", () => {
+  const start = { index: 0, paused: false };
+
+  test("[AC:b02769f7:ac_3] the deck auto-advances unless paused, and moves by swipe, tap left/right and arrow keys", () => {
+    assert.equal(autoAdvanceMs(false), SLIDE_MS);
+    assert.ok(SLIDE_MS >= 5000 && SLIDE_MS <= 6000, "about every 5 to 6 seconds");
+
+    assert.deepEqual(deckReducer(start, { type: "tick" }, 3), { index: 1, paused: false });
+    const paused = deckReducer(start, { type: "togglePause" }, 3);
+    assert.deepEqual(deckReducer(paused, { type: "tick" }, 3), paused, "a paused deck stays put");
+    assert.equal(deckReducer(paused, { type: "next" }, 3).index, 1, "moving by hand still works while paused");
+    assert.equal(deckReducer({ index: 2, paused: false }, { type: "tick" }, 3).index, 2, "stops on the last slide");
+    assert.equal(deckReducer(start, { type: "prev" }, 3).index, 0);
+    assert.equal(deckReducer(start, { type: "goto", index: 9 }, 3).index, 2);
+
+    assert.equal(swipeIntent(-80, 10), "next");
+    assert.equal(swipeIntent(80, -5), "prev");
+    assert.equal(swipeIntent(-20, 0), null, "a tap isn't a swipe");
+    assert.equal(swipeIntent(-60, 120), null, "a mostly vertical drag isn't a swipe");
+
+    assert.equal(tapDirection(50, 400), "prev");
+    assert.equal(tapDirection(300, 400), "next");
+
+    assert.deepEqual(keyAction("ArrowRight"), { type: "next" });
+    assert.deepEqual(keyAction("ArrowLeft"), { type: "prev" });
+    assert.deepEqual(keyAction(" "), { type: "togglePause" });
+    assert.equal(keyAction("a"), null);
+  });
+
+  test("[AC:b02769f7:ac_4] under reduced motion there's no auto-advance", () => {
+    assert.equal(autoAdvanceMs(true), null);
+  });
+});
+
+describe("Nasiha Wrap: member view access", () => {
+  const NOW = new Date("2026-12-28T12:00:00Z");
+  const wrap = (status: WrapStatusValue) => ({ status, showStart: new Date("2026-12-26Z"), showEnd: new Date("2027-02-01Z") });
+  const member = { id: "m1", role: "member", suspended: false };
+  const admin = { id: "a1", role: "admin", suspended: false };
+
+  test("[AC:b02769f7:ac_8] a signed-out visitor is sent to sign-in, whatever the wrap", () => {
+    for (const w of [wrap("live"), wrap("draft"), null]) {
+      assert.equal(decideWrapView(null, w, undefined, { isPilotMember: false }, NOW), "signin");
+    }
+  });
+
+  test("[AC:b02769f7:ac_9] drafts, pilots the member isn't in, withdrawn wraps, missing wraps and others' stats are all not found", () => {
+    assert.equal(decideWrapView(member, wrap("draft"), undefined, { isPilotMember: false }, NOW), "not_found");
+    assert.equal(decideWrapView(member, wrap("pilot"), undefined, { isPilotMember: false }, NOW), "not_found");
+    assert.equal(decideWrapView(member, wrap("withdrawn"), undefined, { isPilotMember: true }, NOW), "not_found");
+    assert.equal(decideWrapView(member, null, undefined, { isPilotMember: false }, NOW), "not_found");
+    assert.equal(decideWrapView(member, wrap("live"), "m2", { isPilotMember: false }, NOW), "not_found");
+    assert.equal(decideWrapView({ ...member, suspended: true }, wrap("live"), undefined, { isPilotMember: false }, NOW), "not_found");
+    assert.equal(decideWrapView(member, wrap("pilot"), undefined, { isPilotMember: true }, NOW), "ok");
+    assert.equal(decideWrapView(member, wrap("live"), "m1", { isPilotMember: false }, NOW), "ok");
+  });
+
+  test("[AC:b02769f7:ac_7] an admin can open any member's wrap as slides, in any state", () => {
+    for (const status of ["draft", "pilot", "live", "withdrawn"] as const) {
+      assert.equal(decideWrapView(admin, wrap(status), "m1", { isPilotMember: false }, NOW), "ok");
+    }
+  });
+});

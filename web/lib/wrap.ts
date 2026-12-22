@@ -388,3 +388,26 @@ export async function getWrapWith(deps: WrapStatsDeps, userId: string, wrapId: s
   }
   return { status: "ready", stats, computedAt };
 }
+
+// --- Member view ------------------------------------------------------------
+
+export type WrapViewDecision = "signin" | "not_found" | "ok";
+
+/**
+ * What /wrap/[id] and its image do for a request. Signed out: go to sign-in
+ * (nothing about the wrap is revealed, not even whether it exists). Refused
+ * by canViewWrapStats (a draft, a pilot they aren't in, a withdrawn or
+ * scheduled wrap, someone else's stats, a suspended account) or a wrap that
+ * doesn't exist: not found, the same answer in every case.
+ */
+export function decideWrapView(
+  viewer: WrapViewer,
+  wrap: Pick<WrapWindow, "status" | "showStart" | "showEnd"> | null,
+  targetUserId: string | undefined,
+  opts: { isPilotMember: boolean },
+  now: Date,
+): WrapViewDecision {
+  if (!viewer) return "signin";
+  if (!wrap) return "not_found";
+  return canViewWrapStats(viewer, wrap, targetUserId ?? viewer.id, opts, now) ? "ok" : "not_found";
+}
