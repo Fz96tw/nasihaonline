@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { requireAdminPage } from "@/lib/admin-page";
 import { listWraps } from "@/lib/wrap-server";
-import { WRAP_PHASE_LABELS, wrapCardHeadline, wrapPhase } from "@/lib/wrap";
+import { DEFAULT_CARD_BODY, DEFAULT_CARD_GREETING, WRAP_PHASE_LABELS, wrapPhase } from "@/lib/wrap";
 import { wrapDayInputs } from "@/lib/validation/wrap";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,7 +76,9 @@ export default async function AdminWrapsPage() {
               showStart: now.toISOString().slice(0, 10),
               showEnd: `${year + 1}-01-31`,
               closingMessage: "",
-              cardMessage: wrapCardHeadline({ title: `Your ${year} on NASIHA` }),
+              cardGreeting: DEFAULT_CARD_GREETING,
+              cardBody: DEFAULT_CARD_BODY,
+              cardSignoff: "",
             }}
           />
         </CardContent>

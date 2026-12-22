@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-page";
 import { getWrapForAdmin } from "@/lib/wrap-server";
-import { WRAP_PHASE_LABELS, isWrapEditable, wrapCardHeadline, wrapPhase } from "@/lib/wrap";
+import { WRAP_PHASE_LABELS, isWrapEditable, wrapCardText, wrapPhase } from "@/lib/wrap";
 import { wrapDayInputs } from "@/lib/validation/wrap";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
@@ -76,7 +76,7 @@ export default async function AdminWrapPage({ params }: { params: { id: string }
         </CardHeader>
         {editable && (
           <CardContent>
-            <WrapForm wrapId={wrap.id} previewName={admin.name} initial={{ title: wrap.title, ...days, closingMessage: wrap.closingMessage ?? "", cardMessage: wrapCardHeadline(wrap) }} />
+            <WrapForm wrapId={wrap.id} previewName={admin.name} initial={{ title: wrap.title, ...days, closingMessage: wrap.closingMessage ?? "", cardGreeting: wrapCardText(wrap).greeting, cardBody: wrapCardText(wrap).body, cardSignoff: wrap.cardSignoff ?? "" }} />
           </CardContent>
         )}
       </Card>

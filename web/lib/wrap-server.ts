@@ -17,7 +17,7 @@ import {
   wrapsForActivity,
   assertCardResettable,
   isDismissalActive,
-  personalizeCardHeadline,
+  personalizeCard,
   WrapError,
   type WrapAction,
   type WrapPrompt,
@@ -156,7 +156,17 @@ export async function getWrapPrompt(
 ): Promise<WrapPrompt | null> {
   const wraps = await db.wrap.findMany({
     where: { status: { in: ["pilot", "live"] }, showEnd: { gt: now } },
-    select: { id: true, title: true, cardMessage: true, cardResetAt: true, status: true, showStart: true, showEnd: true },
+    select: {
+      id: true,
+      title: true,
+      cardGreeting: true,
+      cardBody: true,
+      cardSignoff: true,
+      cardResetAt: true,
+      status: true,
+      showStart: true,
+      showEnd: true,
+    },
     orderBy: { showStart: "desc" },
   });
   if (wraps.length === 0) return null;
@@ -178,8 +188,8 @@ export async function getWrapPrompt(
     new Set(activeDismissals.map((d) => d.cardKey)),
     now,
   );
-  // "Hello {name}!": the member's first name goes in here, not in the shared template.
-  return prompt && { ...prompt, headline: personalizeCardHeadline(prompt.headline, user.name) };
+  // "Hello {name}!": the member's first name (and the title) go in here, not in the shared template.
+  return prompt && { ...prompt, card: personalizeCard(prompt.card, user.name, prompt.title) };
 }
 
 /**

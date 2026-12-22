@@ -3509,8 +3509,12 @@ model Wrap {
   showStart      DateTime
   showEnd        DateTime
   closingMessage String?
-  // The dashboard / What's New card's headline; null means "{title} is ready".
-  cardMessage    String?
+  // The dashboard / What's New card's text (§4.21): a greeting, a body and an
+  // optional sign-off; null greeting/body mean the defaults ("Hello {name}!",
+  // "{title} is ready."). {name} and {title} are filled per member.
+  cardGreeting   String?
+  cardBody       String?
+  cardSignoff    String?
   // "Show the card again": member dismissals of this wrap's card made before
   // this time no longer hide it (later ones still do). Null: never reset.
   cardResetAt    DateTime?

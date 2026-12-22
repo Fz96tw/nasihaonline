@@ -8,8 +8,9 @@ import {
   isDismissalActive,
   loadWrapPromptOrNone,
   selectWrapPrompt,
-  personalizeCardHeadline,
-  wrapCardHeadline,
+  personalizeCard,
+  personalizeCardText,
+  wrapCardText,
   wrapCardKey,
   wrapsForActivity,
   type WrapPromptCandidate,
@@ -33,7 +34,7 @@ function wrap(id: string, status: WrapStatusValue, overrides: Partial<WrapPrompt
 
 describe("Nasiha Wrap: which wrap the card shows", () => {
   test("[AC:cd2f6f71:ac_1] a Live wrap inside its show window is shown to every member, linking to it", () => {
-    assert.deepEqual(selectWrapPrompt(member, [wrap("w1", "live")], none, NOW), { wrapId: "w1", title: "Wrap w1", headline: "Hello {name}! Wrap w1 is ready", phase: "live" });
+    assert.deepEqual(selectWrapPrompt(member, [wrap("w1", "live")], none, NOW), { wrapId: "w1", title: "Wrap w1", card: { greeting: "Hello {name}!", body: "{title} is ready.", signoff: null }, phase: "live" });
     assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { showStart: day("2027-01-05") })], none, NOW), null, "not before the window opens");
     assert.equal(selectWrapPrompt(member, [wrap("w1", "draft")], none, NOW), null);
     assert.equal(selectWrapPrompt(null, [wrap("w1", "live")], none, NOW), null);
@@ -84,24 +85,41 @@ describe("Nasiha Wrap: which wrap the card shows", () => {
     );
     assert.equal(result, null);
     assert.equal(logged.length, 1);
-    const ok = { wrapId: "w1", title: "T", headline: "T is ready", phase: "live" as const };
+    const ok = { wrapId: "w1", title: "T", card: { greeting: "Hi", body: "T is ready.", signoff: null }, phase: "live" as const };
     assert.deepEqual(await loadWrapPromptOrNone(async () => ok), ok);
   });
 });
 
-describe("Nasiha Wrap: card message", () => {
-  test("[AC:cd2f6f71:ac_1] the card's headline is the admin's card message, or \"Hello {name}! {title} is ready\" when it's blank", () => {
-    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA" }), "Hello {name}! Your 2026 on NASIHA is ready");
-    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "   " }), "Hello {name}! Your 2026 on NASIHA is ready");
-    assert.equal(personalizeCardHeadline("Hello {name}! Your 2026 on NASIHA is ready", "Nadeem Haider"), "Hello Nadeem! Your 2026 on NASIHA is ready");
-    assert.equal(personalizeCardHeadline("Hello {name}! Ready", null), "Hello there! Ready");
-    assert.equal(personalizeCardHeadline("{name}, {name}!", "Sara"), "Sara, Sara!");
-    assert.equal(personalizeCardHeadline("No placeholder here", "Sara"), "No placeholder here");
-    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "Your year in review is here 🎉" }), "Your year in review is here 🎉");
-    assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { cardMessage: "See your year" })], none, NOW)?.headline, "See your year");
-    assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "  Hello  " }).cardMessage, "Hello");
-    assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "" }).cardMessage, null);
-    assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardMessage: "x".repeat(121) }).success, false);
+describe("Nasiha Wrap: card text", () => {
+  test("[AC:cd2f6f71:ac_1] the card has a greeting, a body and an optional sign-off, with defaults and {name} / {title} filled per member", () => {
+    assert.deepEqual(wrapCardText({}), { greeting: "Hello {name}!", body: "{title} is ready.", signoff: null });
+    assert.deepEqual(wrapCardText({ cardGreeting: "  ", cardBody: "", cardSignoff: "  " }), { greeting: "Hello {name}!", body: "{title} is ready.", signoff: null }, "blank means the default, and no sign-off");
+    const custom = wrapCardText({
+      cardGreeting: "Hello {name}!",
+      cardBody: "What a year it has been. From shared knowledge to meaningful connections, you've been part of something bigger.",
+      cardSignoff: "— The NASIHA team",
+    });
+    assert.deepEqual(personalizeCard(custom, "Nadeem Haider", "Your 2026 on NASIHA"), {
+      greeting: "Hello Nadeem!",
+      body: "What a year it has been. From shared knowledge to meaningful connections, you've been part of something bigger.",
+      signoff: "— The NASIHA team",
+    });
+    assert.deepEqual(personalizeCard(wrapCardText({}), null, "Your 2026 on NASIHA"), {
+      greeting: "Hello there!",
+      body: "Your 2026 on NASIHA is ready.",
+      signoff: null,
+    });
+    assert.equal(personalizeCardText("{name}, {name}! {title}", "Sara", "T"), "Sara, Sara! T");
+    assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { cardGreeting: "Hi {name}" })], none, NOW)?.card.greeting, "Hi {name}");
+
+    const parsed = wrapFieldsSchema.parse({ ...FIELDS, cardGreeting: "  Hello  ", cardBody: "", cardSignoff: "Bye" });
+    assert.equal(parsed.cardGreeting, "Hello");
+    assert.equal(parsed.cardBody, null);
+    assert.equal(parsed.cardSignoff, "Bye");
+    assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardGreeting: "x".repeat(61) }).success, false);
+    assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardBody: "x".repeat(280) }).success, true);
+    assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardBody: "x".repeat(281) }).success, false);
+    assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardSignoff: "x".repeat(61) }).success, false);
   });
 });
 

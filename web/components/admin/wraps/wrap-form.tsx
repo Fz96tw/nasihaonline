@@ -6,8 +6,15 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { WRAP_CARD_MESSAGE_MAX, WRAP_CARD_MESSAGE_SOFT, WRAP_CLOSING_MAX, WRAP_TITLE_MAX } from "@/lib/validation/wrap";
-import { personalizeCardHeadline, wrapCardHeadline } from "@/lib/wrap";
+import {
+  WRAP_CARD_BODY_MAX,
+  WRAP_CARD_BODY_SOFT,
+  WRAP_CARD_GREETING_MAX,
+  WRAP_CARD_SIGNOFF_MAX,
+  WRAP_CLOSING_MAX,
+  WRAP_TITLE_MAX,
+} from "@/lib/validation/wrap";
+import { personalizeCard, wrapCardText } from "@/lib/wrap";
 import { WrapCardView } from "@/components/wrap/wrap-card-view";
 import { wrapAdminRequest } from "./admin-fetch";
 
@@ -18,7 +25,9 @@ export type WrapFormValues = {
   showStart: string;
   showEnd: string;
   closingMessage: string;
-  cardMessage: string;
+  cardGreeting: string;
+  cardBody: string;
+  cardSignoff: string;
 };
 
 /** Create (no `wrapId`) or edit a wrap. Dates are whole days, UTC, and both ends are included. */
@@ -38,16 +47,6 @@ export function WrapForm({
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
-  // The card message starts as the default headline; while the admin hasn't changed it, it follows the title.
-  const setTitle = (event: React.ChangeEvent<HTMLInputElement>) => {
-    const title = event.target.value;
-    setValues((prev) => ({
-      ...prev,
-      title,
-      cardMessage: prev.cardMessage === wrapCardHeadline({ title: prev.title }) ? wrapCardHeadline({ title }) : prev.cardMessage,
-    }));
-  };
-
   const set = (key: keyof WrapFormValues) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setValues((prev) => ({ ...prev, [key]: event.target.value }));
 
@@ -57,7 +56,13 @@ export function WrapForm({
     setError(null);
     setSaved(false);
     try {
-      const body = { ...values, closingMessage: values.closingMessage || null, cardMessage: values.cardMessage || null };
+      const body = {
+        ...values,
+        closingMessage: values.closingMessage || null,
+        cardGreeting: values.cardGreeting || null,
+        cardBody: values.cardBody || null,
+        cardSignoff: values.cardSignoff || null,
+      };
       if (wrapId) {
         await wrapAdminRequest(`/api/admin/wraps/${wrapId}`, "PATCH", body);
         setSaved(true);
@@ -80,7 +85,7 @@ export function WrapForm({
         <Input
           id="wrap-title"
           value={values.title}
-          onChange={setTitle}
+          onChange={set("title")}
           maxLength={WRAP_TITLE_MAX}
           placeholder="Your 2026 on NASIHA"
           required
@@ -108,40 +113,46 @@ export function WrapForm({
           <Input id="wrap-show-end" type="date" value={values.showEnd} onChange={set("showEnd")} required />
         </div>
       </fieldset>
-      <div className="flex flex-col gap-2">
-        <Label htmlFor="wrap-card-message">Card message</Label>
-        <Input
-          id="wrap-card-message"
-          value={values.cardMessage}
-          onChange={set("cardMessage")}
-          maxLength={WRAP_CARD_MESSAGE_MAX}
-          aria-describedby="wrap-card-message-count"
+      <fieldset className="flex flex-col gap-3 rounded-md border p-4">
+        <legend className="px-1 text-sm font-medium">Card (dashboard and What&apos;s New)</legend>
+        <p className="text-xs text-muted-foreground">
+          <code>{"{name}"}</code> becomes each member&apos;s first name and <code>{"{title}"}</code> the wrap&apos;s title, in any of
+          these. A blank greeting or body uses the default shown in the preview.
+        </p>
+        <CardField id="wrap-card-greeting" label="Greeting" value={values.cardGreeting} max={WRAP_CARD_GREETING_MAX} onChange={set("cardGreeting")} />
+        <CardField
+          id="wrap-card-body"
+          label="Body"
+          value={values.cardBody}
+          max={WRAP_CARD_BODY_MAX}
+          soft={WRAP_CARD_BODY_SOFT}
+          softNote="long on phones"
+          multiline
+          onChange={set("cardBody")}
         />
-        <div className="flex flex-wrap items-start justify-between gap-2 text-xs text-muted-foreground">
-          <p className="max-w-prose">
-            The only text on the card members see on their dashboard and What&apos;s New. <code>{"{name}"}</code> becomes each
-            member&apos;s first name. If you clear it, the card says &ldquo;
-            {wrapCardHeadline({ title: values.title || "Your wrap" })}&rdquo;.
-          </p>
-          <p id="wrap-card-message-count" className={values.cardMessage.length > WRAP_CARD_MESSAGE_SOFT ? "font-medium text-amber-600" : ""}>
-            {values.cardMessage.length} / {WRAP_CARD_MESSAGE_MAX}
-            {values.cardMessage.length > WRAP_CARD_MESSAGE_SOFT && " · may wrap to 3 lines on phones"}
-          </p>
-        </div>
+        <CardField
+          id="wrap-card-signoff"
+          label="Sign-off (optional)"
+          value={values.cardSignoff}
+          max={WRAP_CARD_SIGNOFF_MAX}
+          placeholder="— The NASIHA team"
+          onChange={set("cardSignoff")}
+        />
         {/* Live preview: exactly the card members get, with the admin's own first name in {name}. */}
         <div className="flex flex-col gap-1.5">
           <p className="text-xs font-medium text-muted-foreground">Preview</p>
           <div className="max-w-xl">
             <WrapCardView
               preview
-              headline={personalizeCardHeadline(
-                values.cardMessage.trim() || wrapCardHeadline({ title: values.title || "Your wrap" }),
+              card={personalizeCard(
+                wrapCardText({ cardGreeting: values.cardGreeting, cardBody: values.cardBody, cardSignoff: values.cardSignoff }),
                 previewName,
+                values.title || "Your wrap",
               )}
             />
           </div>
         </div>
-      </div>
+      </fieldset>
       <div className="flex flex-col gap-2">
         <Label htmlFor="wrap-closing">Closing message (optional)</Label>
         <Textarea
@@ -166,5 +177,44 @@ export function WrapForm({
         </Button>
       </div>
     </form>
+  );
+}
+
+/** One of the card's text fields, with a character counter (amber past `soft`). */
+function CardField({
+  id,
+  label,
+  value,
+  max,
+  soft,
+  softNote,
+  multiline = false,
+  placeholder,
+  onChange,
+}: {
+  id: string;
+  label: string;
+  value: string;
+  max: number;
+  soft?: number;
+  softNote?: string;
+  multiline?: boolean;
+  placeholder?: string;
+  onChange: (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => void;
+}) {
+  const over = soft !== undefined && value.length > soft;
+  return (
+    <div className="flex flex-col gap-1.5">
+      <Label htmlFor={id}>{label}</Label>
+      {multiline ? (
+        <Textarea id={id} value={value} onChange={onChange} maxLength={max} rows={3} placeholder={placeholder} aria-describedby={`${id}-count`} />
+      ) : (
+        <Input id={id} value={value} onChange={onChange} maxLength={max} placeholder={placeholder} aria-describedby={`${id}-count`} />
+      )}
+      <p id={`${id}-count`} className={`self-end text-xs ${over ? "font-medium text-amber-600" : "text-muted-foreground"}`}>
+        {value.length} / {max}
+        {over && softNote ? ` · ${softNote}` : ""}
+      </p>
+    </div>
   );
 }

@@ -435,10 +435,15 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     const pilot = await futureWrap("Pilot 2031", "pilot", "2031-01-01", "2031-03-01");
     await db.wrapPilotMember.create({ data: { wrapId: pilot.id, userId: ids.b } });
     const now = at("2031-02-01");
-    assert.deepEqual(await server.getWrapPrompt(viewer("b"), now), { wrapId: pilot.id, title: "Pilot 2031", headline: "Hello there! Pilot 2031 is ready", phase: "pilot" });
+    assert.deepEqual(await server.getWrapPrompt(viewer("b"), now), {
+      wrapId: pilot.id,
+      title: "Pilot 2031",
+      card: { greeting: "Hello there!", body: "Pilot 2031 is ready.", signoff: null },
+      phase: "pilot",
+    });
     assert.equal(
-      (await server.getWrapPrompt({ ...viewer("b"), name: "Wrap B" }, now))?.headline,
-      "Hello Wrap! Pilot 2031 is ready",
+      (await server.getWrapPrompt({ ...viewer("b"), name: "Wrap B" }, now))?.card.greeting,
+      "Hello Wrap!",
       "the member's first name fills {name}",
     );
     assert.equal(await server.getWrapPrompt(viewer("c"), now), null, "not a pilot member");
@@ -446,7 +451,12 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
 
     await db.wrap.update({ where: { id: pilot.id }, data: { status: "live" } });
     for (const key of ["a", "b", "c"]) {
-      assert.deepEqual(await server.getWrapPrompt(viewer(key), now), { wrapId: pilot.id, title: "Pilot 2031", headline: "Hello there! Pilot 2031 is ready", phase: "live" });
+      assert.deepEqual(await server.getWrapPrompt(viewer(key), now), {
+        wrapId: pilot.id,
+        title: "Pilot 2031",
+        card: { greeting: "Hello there!", body: "Pilot 2031 is ready.", signoff: null },
+        phase: "live",
+      });
     }
     assert.equal(await server.getWrapPrompt(viewer("c"), at("2030-12-01")), null, "not before the show window opens");
     ids.future = pilot.id;

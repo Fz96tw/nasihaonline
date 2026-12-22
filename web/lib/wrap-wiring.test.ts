@@ -151,13 +151,16 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(prompt, /href=\{wrapHref\(prompt\.wrapId, surface\)\}/);
     const view = read("components/wrap/wrap-card-view.tsx");
     assert.match(view, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
-    assert.match(prompt, /<WrapCardView\s+headline=\{prompt\.headline\}/, "the real card and the admin preview share one look");
+    assert.match(prompt, /<WrapCardView\s+card=\{prompt\.card\}/, "the real card and the admin preview share one look");
     assert.match(read("components/admin/wraps/wrap-form.tsx"), /<WrapCardView\s+preview/);
-    assert.match(view, /text-lg font-bold leading-snug sm:text-xl/, "the card message is the card's large, bold, only text");
+    assert.match(view, /text-lg font-bold leading-snug sm:text-xl">\s*\{card\.greeting\}/, "the greeting is large and bold");
+    assert.match(view, /text-white\/90 sm:text-base">\{card\.body\}/, "the body is regular weight underneath");
+    assert.match(view, /\{card\.signoff && <p className="[^"]*text-white\/70">\{card\.signoff\}<\/p>\}/, "an optional, muted sign-off");
     assert.doesNotMatch(view + prompt, /one of the first|quick look back/, "no second line competes with the card message");
-    assert.match(view, /flex flex-col gap-3[^"]*sm:flex-row/, "stacked on phones, one row on wider screens");
+    assert.match(view, /className="relative flex items-start gap-3/, "the logo sits at the top, level with the greeting");
+    assert.match(view, /<div className="mt-2">\s*\{preview \|\| !href/, "the button sits under the text on every screen size");
     assert.match(read("lib/wrap-server.ts"), /const prompt = selectWrapPrompt\(/);
-    assert.match(read("lib/wrap-server.ts"), /headline: personalizeCardHeadline\(prompt\.headline, user\.name\)/, "\"Hello {name}!\" is filled per member");
+    assert.match(read("lib/wrap-server.ts"), /card: personalizeCard\(prompt\.card, user\.name, prompt\.title\)/, "\"Hello {name}!\" is filled per member");
   });
 
   test("[AC:cd2f6f71:ac_3] the row takes the onboarding card's slot ahead of it, on the plain browse view, in its own Suspense", () => {

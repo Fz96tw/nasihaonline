@@ -37,7 +37,7 @@ export function WrapPrompt({ prompt, surface }: { prompt: WrapPromptData; surfac
   return (
     <div data-wrap-prompt={surface}>
       <WrapCardView
-        headline={prompt.headline}
+        card={prompt.card}
         href={wrapHref(prompt.wrapId, surface)}
         onOpen={() => trackWrap("card-opened", data)}
         onDismiss={dismiss}

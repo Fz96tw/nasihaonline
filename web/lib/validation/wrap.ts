@@ -6,9 +6,11 @@ import { z } from "zod";
 
 export const WRAP_TITLE_MAX = 120;
 export const WRAP_CLOSING_MAX = 1000;
-export const WRAP_CARD_MESSAGE_MAX = 120;
-/** Past this many characters the card message may wrap to a third line on phones (a soft warning, not a limit). */
-export const WRAP_CARD_MESSAGE_SOFT = 80;
+export const WRAP_CARD_GREETING_MAX = 60;
+export const WRAP_CARD_BODY_MAX = 280;
+/** Past this many characters the card's body gets long on phones (a soft warning, not a limit). */
+export const WRAP_CARD_BODY_SOFT = 200;
+export const WRAP_CARD_SIGNOFF_MAX = 60;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31");
 
@@ -34,10 +36,22 @@ export const wrapFieldsSchema = z
     activityEnd: day,
     showStart: day,
     showEnd: day,
-    cardMessage: z
+    cardGreeting: z
       .string()
       .trim()
-      .max(WRAP_CARD_MESSAGE_MAX, `Card message must be at most ${WRAP_CARD_MESSAGE_MAX} characters`)
+      .max(WRAP_CARD_GREETING_MAX, `Greeting must be at most ${WRAP_CARD_GREETING_MAX} characters`)
+      .nullish()
+      .transform((value) => (value ? value : null)),
+    cardBody: z
+      .string()
+      .trim()
+      .max(WRAP_CARD_BODY_MAX, `Card body must be at most ${WRAP_CARD_BODY_MAX} characters`)
+      .nullish()
+      .transform((value) => (value ? value : null)),
+    cardSignoff: z
+      .string()
+      .trim()
+      .max(WRAP_CARD_SIGNOFF_MAX, `Sign-off must be at most ${WRAP_CARD_SIGNOFF_MAX} characters`)
       .nullish()
       .transform((value) => (value ? value : null)),
     closingMessage: z
@@ -52,7 +66,9 @@ export const wrapFieldsSchema = z
   .transform((v) => ({
     title: v.title,
     closingMessage: v.closingMessage,
-    cardMessage: v.cardMessage,
+    cardGreeting: v.cardGreeting,
+    cardBody: v.cardBody,
+    cardSignoff: v.cardSignoff,
     activityStart: startOfDay(v.activityStart),
     activityEnd: afterDay(v.activityEnd),
     showStart: startOfDay(v.showStart),

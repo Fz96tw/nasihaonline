@@ -196,8 +196,10 @@ export type WrapFields = {
   showStart: Date;
   showEnd: Date;
   closingMessage: string | null;
-  /** The wrap card's headline on the dashboard and What's New; blank means the default (wrapCardHeadline). */
-  cardMessage?: string | null;
+  /** The wrap card's text on the dashboard and What's New; blank greeting/body mean the defaults (wrapCardText). */
+  cardGreeting?: string | null;
+  cardBody?: string | null;
+  cardSignoff?: string | null;
 };
 
 /** Checks the dates make sense; throws a WrapError (400) otherwise. */
@@ -436,7 +438,8 @@ export function wrapCardKey(wrapId: string): string {
   return `wrap:${wrapId}`;
 }
 
-export type WrapPromptCandidate = WrapWindow & { isPilotMember: boolean; cardMessage?: string | null };
+export type WrapCardFields = { cardGreeting?: string | null; cardBody?: string | null; cardSignoff?: string | null };
+export type WrapPromptCandidate = WrapWindow & { isPilotMember: boolean } & WrapCardFields;
 
 /**
  * Whether a member's dismissal of a wrap's card still hides it: yes, unless
@@ -453,24 +456,42 @@ export function assertCardResettable(wrap: Pick<WrapWindow, "status" | "showStar
     throw new WrapError(`A ${WRAP_PHASE_LABELS[phase].toLowerCase()} wrap has no card to show again.`);
   }
 }
-export type WrapPrompt = { wrapId: string; title: string; headline: string; phase: "pilot" | "live" };
+/** The card's three pieces of text; signoff null means none. */
+export type WrapCardText = { greeting: string; body: string; signoff: string | null };
+export type WrapPrompt = { wrapId: string; title: string; card: WrapCardText; phase: "pilot" | "live" };
 
-/** Where a card message puts the member's first name. */
+/** Placeholders the card's text can use: the member's first name and the wrap's title. */
 export const CARD_NAME_PLACEHOLDER = "{name}";
+export const CARD_TITLE_PLACEHOLDER = "{title}";
+export const DEFAULT_CARD_GREETING = `Hello ${CARD_NAME_PLACEHOLDER}!`;
+export const DEFAULT_CARD_BODY = `${CARD_TITLE_PLACEHOLDER} is ready.`;
 
 /**
- * The card's headline template: the admin's card message if set, otherwise
- * "Hello {name}! {title} is ready". `{name}` is filled per member by
- * personalizeCardHeadline.
+ * The card's text templates: the admin's greeting, body and sign-off, with the
+ * defaults ("Hello {name}!", "{title} is ready.") for a blank greeting or body.
+ * A blank sign-off means none. Placeholders are filled by personalizeCardText.
  */
-export function wrapCardHeadline(wrap: { title: string; cardMessage?: string | null }): string {
-  return wrap.cardMessage?.trim() || `Hello ${CARD_NAME_PLACEHOLDER}! ${wrap.title} is ready`;
+export function wrapCardText(wrap: WrapCardFields): WrapCardText {
+  return {
+    greeting: wrap.cardGreeting?.trim() || DEFAULT_CARD_GREETING,
+    body: wrap.cardBody?.trim() || DEFAULT_CARD_BODY,
+    signoff: wrap.cardSignoff?.trim() || null,
+  };
 }
 
-/** Fills `{name}` with the member's first name, or "there" when they have none ("Hello there!"). */
-export function personalizeCardHeadline(headline: string, memberName: string | null | undefined): string {
+/** Fills {name} with the member's first name ("there" when they have none) and {title} with the wrap's title. */
+export function personalizeCardText(text: string, memberName: string | null | undefined, title: string): string {
   const first = memberName?.trim().split(/\s+/)[0] || "there";
-  return headline.split(CARD_NAME_PLACEHOLDER).join(first);
+  return text.split(CARD_NAME_PLACEHOLDER).join(first).split(CARD_TITLE_PLACEHOLDER).join(title);
+}
+
+/** personalizeCardText over all three pieces of the card. */
+export function personalizeCard(card: WrapCardText, memberName: string | null | undefined, title: string): WrapCardText {
+  return {
+    greeting: personalizeCardText(card.greeting, memberName, title),
+    body: personalizeCardText(card.body, memberName, title),
+    signoff: card.signoff === null ? null : personalizeCardText(card.signoff, memberName, title),
+  };
 }
 
 /**
@@ -498,7 +519,7 @@ export function selectWrapPrompt(
   const live = eligible.find((wrap) => wrapPhase(wrap, now) === "showing");
   const pick = live ?? eligible.find((wrap) => wrapPhase(wrap, now) === "pilot");
   if (!pick) return null;
-  return { wrapId: pick.id, title: pick.title, headline: wrapCardHeadline(pick), phase: pick === live ? "live" : "pilot" };
+  return { wrapId: pick.id, title: pick.title, card: wrapCardText(pick), phase: pick === live ? "live" : "pilot" };
 }
 
 /**
