@@ -10,6 +10,8 @@ import {
   deckReducer,
   keyAction,
   showStartHint,
+  SLIDE_BACKGROUNDS,
+  slideDirection,
   swipeIntent,
   tapDirection,
   type DeckAction,
@@ -40,6 +42,12 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
   const [leftCover, setLeftCover] = useState(false);
   useEffect(() => {
     if (state.index > 0) setLeftCover(true);
+  }, [state.index]);
+  // Which way the last move went, so the new slide's colour sweeps in from the right (forward) or left (back).
+  const previousIndex = useRef(0);
+  const direction = slideDirection(previousIndex.current, state.index);
+  useEffect(() => {
+    previousIndex.current = state.index;
   }, [state.index]);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
@@ -93,7 +101,7 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
     <div className="flex w-full items-center justify-center sm:w-auto sm:gap-5">
       <DeskArrow direction="prev" hidden={atStart} onClick={() => dispatch({ type: "prev" })} />
       <div
-        className="relative flex h-[100dvh] w-full touch-pan-y select-none flex-col overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-violet-900 sm:h-[min(860px,calc(100dvh-3rem))] sm:w-[420px] sm:rounded-[2rem] sm:shadow-2xl sm:ring-1 sm:ring-white/10"
+        className="relative flex h-[100dvh] w-full touch-pan-y select-none flex-col overflow-hidden bg-slate-950 sm:h-[min(860px,calc(100dvh-3rem))] sm:w-[420px] sm:rounded-[2rem] sm:shadow-2xl sm:ring-1 sm:ring-white/10"
         onTouchStart={onTouchStart}
         onTouchEnd={onTouchEnd}
         onClick={onClick}
@@ -101,6 +109,20 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
         aria-roledescription="slide deck"
         aria-label="Your Nasiha Wrap"
       >
+        {/* Each slide's own colour sweeps in over the last one (an instant swap under reduced motion). */}
+        <AnimatePresence initial={false} custom={direction}>
+          <motion.div
+            key={state.index}
+            custom={direction}
+            className={`absolute inset-0 bg-gradient-to-br ${SLIDE_BACKGROUNDS[slide.kind]}`}
+            variants={BACKGROUND_VARIANTS}
+            initial={reduced ? false : "enter"}
+            animate="center"
+            exit={reduced ? undefined : "exit"}
+            transition={{ duration: 0.55, ease: [0.32, 0.72, 0, 1] }}
+            aria-hidden="true"
+          />
+        </AnimatePresence>
         {!reduced && <BackgroundShapes />}
 
         <div className="relative z-10 flex flex-col gap-3 px-4 pt-4">
@@ -149,14 +171,16 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
         </div>
 
         <div className="relative z-10 flex flex-1 items-center justify-center px-6 pb-10" aria-live="polite">
-          <AnimatePresence mode="wait" initial={false}>
+          <AnimatePresence mode="wait" initial={false} custom={direction}>
             <motion.div
               key={state.index}
+              custom={direction}
               className="w-full max-w-md"
-              initial={reduced ? false : { opacity: 0, x: 40 }}
-              animate={{ opacity: 1, x: 0 }}
-              exit={reduced ? { opacity: 1 } : { opacity: 0, x: -40 }}
-              transition={{ duration: reduced ? 0 : 0.35 }}
+              variants={CONTENT_VARIANTS}
+              initial={reduced ? false : "enter"}
+              animate="center"
+              exit={reduced ? undefined : "exit"}
+              transition={{ duration: reduced ? 0 : 0.3 }}
             >
               <WrapSlideView slide={slide} reduced={reduced} imageHref={imageHref} onRestart={() => dispatch({ type: "goto", index: 0 })} />
             </motion.div>
@@ -211,6 +235,20 @@ function DeskArrow({ direction, hidden, onClick }: { direction: "prev" | "next";
     </button>
   );
 }
+
+// The colour layer: the new slide's background slides fully in over the old one, which eases back a little and dims.
+const BACKGROUND_VARIANTS = {
+  enter: (direction: 1 | -1) => ({ x: direction > 0 ? "100%" : "-100%" }),
+  center: { x: "0%", opacity: 1 },
+  exit: (direction: 1 | -1) => ({ x: direction > 0 ? "-25%" : "25%", opacity: 0.4 }),
+};
+
+// The slide's text follows the same direction.
+const CONTENT_VARIANTS = {
+  enter: (direction: 1 | -1) => ({ opacity: 0, x: direction > 0 ? 48 : -48 }),
+  center: { opacity: 1, x: 0 },
+  exit: (direction: 1 | -1) => ({ opacity: 0, x: direction > 0 ? -48 : 48 }),
+};
 
 /** Slow-drifting soft shapes behind the slides (not shown under reduced motion). */
 function BackgroundShapes() {

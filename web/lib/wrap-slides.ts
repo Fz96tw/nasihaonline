@@ -150,6 +150,30 @@ export function wrapImageModel(stats: WrapStats, title: string): { title: string
   return { title, persona: WRAP_PERSONA_LABELS[stats.persona], numbers: summaryNumbers(stats) };
 }
 
+// --- Slide colours ------------------------------------------------------------
+
+/**
+ * Each slide's own background (Tailwind gradient stops), so moving between
+ * slides is a visible change of colour, not just new text. All dark enough
+ * for white text. Kept here (Tailwind scans lib/) so tests can check every
+ * kind has one and neighbours differ.
+ */
+export const SLIDE_BACKGROUNDS: Record<WrapSlide["kind"], string> = {
+  cover: "from-blue-950 via-indigo-900 to-violet-900",
+  sessions: "from-teal-950 via-emerald-800 to-cyan-800",
+  hours: "from-amber-800 via-orange-700 to-rose-700",
+  topics: "from-fuchsia-950 via-purple-800 to-indigo-800",
+  shared: "from-sky-950 via-blue-800 to-indigo-700",
+  people: "from-rose-950 via-pink-800 to-orange-700",
+  summary: "from-indigo-950 via-violet-900 to-fuchsia-800",
+  thanks: "from-emerald-950 via-teal-800 to-sky-800",
+};
+
+/** +1 when moving forward (the new slide comes in from the right), -1 when going back (from the left). */
+export function slideDirection(previousIndex: number, index: number): 1 | -1 {
+  return index < previousIndex ? -1 : 1;
+}
+
 // --- Deck navigation --------------------------------------------------------
 
 /** How long a slide stays up before the deck moves on. */

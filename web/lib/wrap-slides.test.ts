@@ -11,6 +11,8 @@ import {
   deckReducer,
   personaReason,
   showStartHint,
+  SLIDE_BACKGROUNDS,
+  slideDirection,
   keyAction,
   summaryNumbers,
   swipeIntent,
@@ -185,6 +187,18 @@ describe("Nasiha Wrap: deck navigation", () => {
     assert.equal(showStartHint(0, false), true);
     assert.equal(showStartHint(1, false), false);
     assert.equal(showStartHint(0, true), false, "back on the cover later: no hint");
+  });
+
+  test("[AC:b02769f7:ac_3] every slide has its own colour, and the transition knows which way it's going", () => {
+    const kinds = buildWrapSlides(FULL, WRAP).map((slide) => slide.kind);
+    assert.deepEqual(Object.keys(SLIDE_BACKGROUNDS).sort(), [...kinds].sort(), "a background for every kind of slide");
+    for (let i = 1; i < kinds.length; i++) {
+      assert.notEqual(SLIDE_BACKGROUNDS[kinds[i]], SLIDE_BACKGROUNDS[kinds[i - 1]], `${kinds[i - 1]} → ${kinds[i]} changes colour`);
+    }
+    assert.equal(new Set(Object.values(SLIDE_BACKGROUNDS)).size, kinds.length, "no two slides share a colour");
+    assert.equal(slideDirection(0, 1), 1);
+    assert.equal(slideDirection(3, 2), -1);
+    assert.equal(slideDirection(2, 2), 1);
   });
 
   test("[AC:b02769f7:ac_4] under reduced motion there's no auto-advance", () => {

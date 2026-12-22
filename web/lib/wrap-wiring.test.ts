@@ -96,6 +96,18 @@ describe("Nasiha Wrap deck mechanics", () => {
     assert.match(deck, /animate=\{reduced \? undefined : \{ x: \[0, 6, 0\] \}\}/);
   });
 
+  test("[AC:b02769f7:ac_3] each slide's own background sweeps in from the side it's coming from; the text follows", () => {
+    assert.match(deck, /className=\{`absolute inset-0 bg-gradient-to-br \$\{SLIDE_BACKGROUNDS\[slide\.kind\]\}`\}/);
+    assert.match(deck, /<AnimatePresence initial=\{false\} custom=\{direction\}>\s*<motion\.div\s*key=\{state\.index\}/);
+    assert.match(deck, /const direction = slideDirection\(previousIndex\.current, state\.index\);/);
+    assert.match(deck, /enter: \(direction: 1 \| -1\) => \(\{ x: direction > 0 \? "100%" : "-100%" \}\)/);
+    assert.match(deck, /variants=\{CONTENT_VARIANTS\}/);
+    assert.doesNotMatch(deck, /from-blue-950 via-indigo-900 to-violet-900/, "no single shared gradient on the deck itself");
+    // Reduced motion: the colour and text swap instantly.
+    assert.equal((deck.match(/initial=\{reduced \? false : "enter"\}/g) ?? []).length, 2);
+    assert.equal((deck.match(/exit=\{reduced \? undefined : "exit"\}/g) ?? []).length, 2);
+  });
+
   test("[AC:b02769f7:ac_4] reduced motion turns off auto-advance, count-up and the cycling word, and shows final values", () => {
     assert.match(deck, /const reduced = useReducedMotion\(\) \?\? false/);
     assert.match(deck, /const autoMs = autoAdvanceMs\(reduced\)/);
