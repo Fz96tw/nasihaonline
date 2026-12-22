@@ -18,9 +18,9 @@ import {
  * not Clerk's UserButton avatar. "My Profile" goes to our own /profile,
  * "Settings" to our own /settings (account security), and Sign out lives
  * here too since UserButton (which used to provide it) is no longer in the
- * nav. There is deliberately no "Manage Clerk Account" entry: members can't
- * change their sign-up email, and the rest of that modal duplicates /profile
- * and /settings.
+ * nav. There is deliberately no "Manage Clerk Account" entry: everything in
+ * that modal is covered by /profile and /settings (including changing the
+ * sign-in email, via /settings → Change Email with our own code check).
  */
 export function UserMenu({ name, avatarUrl }: { name: string; avatarUrl: string | null }) {
   const router = useRouter();

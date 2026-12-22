@@ -96,6 +96,80 @@ export async function syncUserRoleTierToClerk(clerkUserId: string, role: Role, t
   });
 }
 
+export class EmailInUseError extends Error {
+  constructor() {
+    super("That email address is already used by another account.");
+  }
+}
+
+function clerkErrorCodes(error: unknown): string[] {
+  const errors = (error as { errors?: Array<{ code?: string }> })?.errors;
+  return Array.isArray(errors) ? errors.map((e) => e.code ?? "") : [];
+}
+
+/**
+ * Makes `newEmail` the Clerk user's verified primary address and removes
+ * every other address, so the old one can no longer be used to sign in.
+ * Callers are responsible for having verified the address (member flow:
+ * a code sent to it) or vouching for it (admin override). Creating it as
+ * primary in one call means every user.updated webhook Clerk fires along
+ * the way already carries the new primary — the webhook's upsert never
+ * writes the old address back over ours.
+ */
+export async function setClerkPrimaryEmail(clerkUserId: string, newEmail: string) {
+  const user = await clerk.users.getUser(clerkUserId);
+  const existing = user.emailAddresses.find(
+    (address) => address.emailAddress.toLowerCase() === newEmail,
+  );
+
+  let primaryId: string;
+  if (existing) {
+    await clerk.emailAddresses.updateEmailAddress(existing.id, { verified: true, primary: true });
+    primaryId = existing.id;
+  } else {
+    try {
+      const created = await clerk.emailAddresses.createEmailAddress({
+        userId: clerkUserId,
+        emailAddress: newEmail,
+        verified: true,
+        primary: true,
+      });
+      primaryId = created.id;
+    } catch (error) {
+      const codes = clerkErrorCodes(error);
+      if (codes.includes("form_identifier_exists") || codes.includes("email_address_exists")) {
+        throw new EmailInUseError();
+      }
+      throw error;
+    }
+  }
+
+  // Best-effort: an address tied to a social login can refuse deletion; the
+  // switch has already happened (new primary), so don't fail it over that.
+  for (const address of user.emailAddresses) {
+    if (address.id === primaryId) continue;
+    await clerk.emailAddresses.deleteEmailAddress(address.id).catch((error) => {
+      console.warn(`[clerk] Could not remove old email address ${address.id}`, error);
+    });
+  }
+}
+
+/** Whether the Clerk user has a password at all, and if so whether `password` is it. */
+export async function checkClerkPassword(
+  clerkUserId: string,
+  password: string | undefined,
+): Promise<"ok" | "wrong" | "no_password"> {
+  const user = await clerk.users.getUser(clerkUserId);
+  if (!user.passwordEnabled) return "no_password";
+  if (!password) return "wrong";
+  try {
+    await clerk.users.verifyPassword({ userId: clerkUserId, password });
+    return "ok";
+  } catch {
+    return "wrong";
+  }
+}
+
 /**
  * Clerk-first deletion, same convention as syncUserRoleTierToClerk: Clerk is
  * the source of truth for the account, so it goes first. This also fires

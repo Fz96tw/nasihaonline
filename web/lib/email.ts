@@ -1332,3 +1332,76 @@ export async function sendGuestHelloEmail(params: {
     return { ok: false, error: error instanceof Error ? error.message : String(error) };
   }
 }
+
+/**
+ * The 6-digit code a member types into /settings → Change Email to prove
+ * they can receive mail at the new address. Unlike most sends here this one
+ * is NOT best-effort: without it the change can't proceed, so the caller
+ * surfaces a failure to the member instead of pretending it went out.
+ */
+export async function sendEmailChangeCodeEmail(to: string, code: string): Promise<SendResult> {
+  if (!resend) {
+    const error = "RESEND_API_KEY not set";
+    console.warn(`[email] ${error} — skipping email-change code to ${to}`);
+    return { ok: false, error };
+  }
+  try {
+    const { error } = await sendEmail({
+      from: FROM_EMAIL,
+      to,
+      subject: `Your NASIHA verification code: ${code}`,
+      text: `Someone (hopefully you) asked to change the sign-in email of a NASIHA account to this address.\n\nYour verification code is: ${code}\n\nIt expires in 15 minutes. If you didn't ask for this, you can ignore this email — nothing changes unless the code is entered.\n\n— The NASIHA Team`,
+      html: `<div>
+        <p>Someone (hopefully you) asked to change the sign-in email of a NASIHA account to this address.</p>
+        <p>Your verification code is:</p>
+        <p style="font-size:28px;font-weight:700;letter-spacing:6px;font-family:monospace">${code}</p>
+        <p>It expires in 15 minutes. If you didn't ask for this, you can ignore this email — nothing changes unless the code is entered.</p>
+        <p>— The NASIHA Team</p>
+      </div>`,
+    });
+    if (error) {
+      console.error("[email] Failed to send email-change code", error);
+      return { ok: false, error: error.message };
+    }
+    return { ok: true };
+  } catch (error) {
+    console.error("[email] Failed to send email-change code", error);
+    return { ok: false, error: error instanceof Error ? error.message : "Unknown error" };
+  }
+}
+
+/**
+ * Security notice to the OLD address once a sign-in email change has gone
+ * through (by the member or by an admin), so an unexpected change doesn't
+ * go unnoticed. Best-effort: the change has already happened.
+ */
+export async function sendEmailChangedNoticeEmail(
+  oldEmail: string,
+  newEmail: string,
+  changedByAdmin: boolean,
+): Promise<void> {
+  if (!resend) {
+    console.warn(`[email] RESEND_API_KEY not set — skipping email-changed notice to ${oldEmail}`);
+    return;
+  }
+  const who = changedByAdmin ? "A NASIHA admin changed" : "You changed";
+  const safeNewEmail = escapeHtml(newEmail);
+  try {
+    const { error } = await sendEmail({
+      from: FROM_EMAIL,
+      to: oldEmail,
+      replyTo: CONTACT_EMAIL,
+      subject: "Your NASIHA sign-in email was changed",
+      text: `${who} the sign-in email of your NASIHA account from this address to ${newEmail}.\n\nFrom now on, sign in with ${newEmail}; NASIHA emails will go there too.\n\nIf you didn't expect this, reply to this email or contact ${CONTACT_EMAIL} right away.\n\n— The NASIHA Team`,
+      html: `<div>
+        <p>${who} the sign-in email of your NASIHA account from this address to <strong>${safeNewEmail}</strong>.</p>
+        <p>From now on, sign in with ${safeNewEmail}; NASIHA emails will go there too.</p>
+        <p>If you didn't expect this, reply to this email or contact <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a> right away.</p>
+        <p>— The NASIHA Team</p>
+      </div>`,
+    });
+    if (error) console.error("[email] Failed to send email-changed notice", error);
+  } catch (error) {
+    console.error("[email] Failed to send email-changed notice", error);
+  }
+}
