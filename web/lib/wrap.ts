@@ -78,11 +78,11 @@ export function canViewWrapStats(
 // --- Lifecycle ------------------------------------------------------------
 
 export class WrapError extends Error {
-  constructor(
-    message: string,
-    readonly status: number = 409,
-  ) {
+  readonly status: number;
+
+  constructor(message: string, status = 409) {
     super(message);
+    this.status = status;
   }
 }
 
