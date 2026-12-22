@@ -3,7 +3,11 @@ import { createHash, randomInt, timingSafeEqual } from "node:crypto";
 import { db } from "@/lib/db";
 import { redis } from "@/lib/redis";
 import { EmailInUseError, setClerkPrimaryEmail } from "@/lib/clerk-admin";
-import { sendEmailChangeCodeEmail, sendEmailChangedNoticeEmail } from "@/lib/email";
+import {
+  sendEmailChangeCodeEmail,
+  sendEmailChangedConfirmationEmail,
+  sendEmailChangedNoticeEmail,
+} from "@/lib/email";
 import { enqueueProfileIndexSync } from "@/lib/queues/search-index-queue";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 
@@ -41,7 +45,8 @@ async function assertEmailAvailable(user: UserModel, newEmail: string) {
  * out) and the admin override: Clerk first (source of truth for sign-in,
  * same convention as role/tier sync), then our own row directly rather
  * than waiting on the user.updated webhook, then a heads-up to the old
- * address. The webhook arriving later just re-writes the same value.
+ * address (and, for an admin change, a confirmation to the new one).
+ * The webhook arriving later just re-writes the same value.
  */
 export async function applyEmailChange(
   user: UserModel,
@@ -64,6 +69,7 @@ export async function applyEmailChange(
   await redis.del(pendingKey(user.id)).catch(() => undefined);
   await enqueueProfileIndexSync(user.id);
   await sendEmailChangedNoticeEmail(oldEmail, newEmail, options.changedByAdmin);
+  if (options.changedByAdmin) await sendEmailChangedConfirmationEmail(newEmail);
   return updated;
 }
 

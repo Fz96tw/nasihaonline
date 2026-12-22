@@ -1405,3 +1405,39 @@ export async function sendEmailChangedNoticeEmail(
     console.error("[email] Failed to send email-changed notice", error);
   }
 }
+
+/**
+ * Sent to the NEW address when an admin changes a member's sign-in email
+ * (the member flow skips it — they just proved they read that inbox). The
+ * old-address notice can't be relied on here: losing access to the old
+ * inbox is the usual reason an admin makes the change. Best-effort.
+ */
+export async function sendEmailChangedConfirmationEmail(newEmail: string): Promise<void> {
+  if (!resend) {
+    console.warn(`[email] RESEND_API_KEY not set — skipping email-changed confirmation to ${newEmail}`);
+    return;
+  }
+  const safeNewEmail = escapeHtml(newEmail);
+  const signInUrl = `${APP_URL}/sign-in`;
+  try {
+    const { error } = await sendEmail({
+      from: FROM_EMAIL,
+      to: newEmail,
+      replyTo: CONTACT_EMAIL,
+      subject: "Your NASIHA sign-in email is now this address",
+      text: `A NASIHA admin changed the sign-in email of your NASIHA account to ${newEmail}.\n\nFrom now on, sign in with this address — your password stays the same. If you don't remember it, use "Forgot password" on the sign-in page:\n\n${signInUrl}\n\nNASIHA emails will come here from now on. If you didn't expect this, reply to this email or contact ${CONTACT_EMAIL}.\n\n— The NASIHA Team`,
+      html: `<div>
+        <p>A NASIHA admin changed the sign-in email of your NASIHA account to <strong>${safeNewEmail}</strong>.</p>
+        <p>From now on, sign in with this address — your password stays the same. If you don't remember it, use "Forgot password" on the sign-in page.</p>
+        <p>
+          <a href="${signInUrl}" style="display:inline-block;padding:12px 24px;background-color:#1d4ed8;color:#ffffff;text-decoration:none;border-radius:6px;font-weight:600">Sign in to NASIHA</a>
+        </p>
+        <p>NASIHA emails will come here from now on. If you didn't expect this, reply to this email or contact <a href="mailto:${CONTACT_EMAIL}">${CONTACT_EMAIL}</a>.</p>
+        <p>— The NASIHA Team</p>
+      </div>`,
+    });
+    if (error) console.error("[email] Failed to send email-changed confirmation", error);
+  } catch (error) {
+    console.error("[email] Failed to send email-changed confirmation", error);
+  }
+}

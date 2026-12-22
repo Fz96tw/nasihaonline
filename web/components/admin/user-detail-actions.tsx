@@ -85,7 +85,7 @@ export function UserDetailActions({
     }
     if (
       !window.confirm(
-        `Change this member's sign-in email from ${email} to ${next}?\n\nThey'll sign in with the new address from now on, the old one stops working, and a notice goes to the old address. No code is sent to the new address — only do this if you're sure it's theirs.`,
+        `Change this member's sign-in email from ${email} to ${next}?\n\nThey'll sign in with the new address from now on, the old one stops working, and a notice goes to the old address plus a confirmation to the new one. The new address isn't verified with a code — only do this if you're sure it's theirs.`,
       )
     ) {
       return;
@@ -195,7 +195,7 @@ export function UserDetailActions({
         <h3 className="text-sm font-semibold">Sign-in email</h3>
         <p className="text-sm text-muted-foreground">
           Currently <span className="font-medium text-foreground">{email}</span>. Changing it here takes effect
-          right away, with no code sent to the new address. Members can also change their own from Settings →
+          right away, without a verification code; the old address gets a notice and the new one a confirmation. Members can also change their own from Settings →
           Change Email, which does check the new address.
         </p>
         <div className="flex flex-col gap-2 sm:flex-row">
