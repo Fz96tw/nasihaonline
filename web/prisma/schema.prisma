@@ -175,6 +175,12 @@ model User {
   // Spotlight tab items the member has had on screen (1.15's "new" dot).
   spotlightSeenItems   SpotlightSeenItem[]
 
+  // Nasiha Wrap (§4.21): wraps an admin created, pilots the member is in,
+  // and the member's cached per-wrap stats.
+  wrapsCreated     Wrap[]            @relation("WrapCreatedBy")
+  wrapPilotEntries WrapPilotMember[]
+  wrapStats        WrapMemberStats[]
+
   @@map("users")
 }
 
@@ -3480,4 +3486,69 @@ model SpotlightSeenItem {
   @@unique([userId, kind, itemId])
   @@index([userId, seenAt])
   @@map("spotlight_seen_items")
+}
+
+// Nasiha Wrap (§4.21): an admin-launched personal recap of each member's
+// activity over activityStart–activityEnd, shown between showStart and
+// showEnd. A live wrap whose showEnd has passed counts as ended (see
+// effectiveWrapStatus in lib/wrap.ts); "End now" stores ended and moves
+// showEnd to now. Withdrawn wraps are hidden from every non-admin.
+enum WrapStatus {
+  draft
+  pilot
+  live
+  ended
+  withdrawn
+}
+
+model Wrap {
+  id             String     @id @default(cuid())
+  title          String
+  activityStart  DateTime
+  activityEnd    DateTime
+  showStart      DateTime
+  showEnd        DateTime
+  closingMessage String?
+  status         WrapStatus @default(draft)
+  createdById    String
+  createdBy      User       @relation("WrapCreatedBy", fields: [createdById], references: [id])
+  launchedAt     DateTime?
+  createdAt      DateTime   @default(now())
+  updatedAt      DateTime   @updatedAt
+
+  pilotMembers WrapPilotMember[]
+  memberStats  WrapMemberStats[]
+
+  @@index([status, showStart])
+  @@map("wraps")
+}
+
+// Members who can see a wrap while it is in Pilot (besides admins).
+model WrapPilotMember {
+  wrapId  String
+  wrap    Wrap     @relation(fields: [wrapId], references: [id], onDelete: Cascade)
+  userId  String
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  addedAt DateTime @default(now())
+
+  @@id([wrapId, userId])
+  @@index([userId])
+  @@map("wrap_pilot_members")
+}
+
+// One member's computed stats for one wrap (WrapStats in lib/wrap.ts),
+// computed on first request and then reused. Cleared when a wrap launches
+// to everyone, relaunches after a withdraw, or its activity period changes.
+model WrapMemberStats {
+  id         String   @id @default(cuid())
+  wrapId     String
+  wrap       Wrap     @relation(fields: [wrapId], references: [id], onDelete: Cascade)
+  userId     String
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  stats      Json
+  computedAt DateTime @default(now())
+
+  @@unique([wrapId, userId])
+  @@index([userId])
+  @@map("wrap_member_stats")
 }

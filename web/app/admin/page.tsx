@@ -157,6 +157,12 @@ const ADMIN_SECTIONS = [
     group: "Communications",
   },
   {
+    href: "/admin/wraps",
+    title: "Nasiha Wrap",
+    description: "Create, pilot and launch members' personal activity recaps.",
+    group: "Communications",
+  },
+  {
     href: "/admin/email-notifications",
     title: "Email Notifications",
     description: "Turn member-wide broadcast emails on or off to manage send quota.",

@@ -1,0 +1,390 @@
+// Nasiha Wrap (PRD §4.21): the rules, with no app imports so unit tests load
+// this file directly with node --experimental-strip-types. The database
+// wiring lives in lib/wrap-server.ts, and the stats queries in
+// lib/wrap-stats-server.ts.
+
+export type WrapStatusValue = "draft" | "pilot" | "live" | "ended" | "withdrawn";
+
+/**
+ * Where a wrap really is right now. A `live` wrap is "scheduled" before its
+ * show window opens and "ended" once it has closed, without anyone having to
+ * press End now.
+ */
+export type WrapPhase = "draft" | "pilot" | "scheduled" | "showing" | "ended" | "withdrawn";
+
+export type WrapWindow = {
+  id: string;
+  title: string;
+  status: WrapStatusValue;
+  showStart: Date;
+  showEnd: Date;
+};
+
+export type WrapViewer = { id: string; role: string; suspended: boolean } | null;
+
+export const WRAP_PHASE_LABELS: Record<WrapPhase, string> = {
+  draft: "Draft",
+  pilot: "Pilot",
+  scheduled: "Scheduled",
+  showing: "Live",
+  ended: "Ended",
+  withdrawn: "Withdrawn",
+};
+
+export function wrapPhase(wrap: Pick<WrapWindow, "status" | "showStart" | "showEnd">, now: Date): WrapPhase {
+  if (wrap.status !== "live") return wrap.status;
+  if (now.getTime() >= wrap.showEnd.getTime()) return "ended";
+  if (now.getTime() < wrap.showStart.getTime()) return "scheduled";
+  return "showing";
+}
+
+// --- Access ---------------------------------------------------------------
+
+const MEMBER_ROLES = new Set(["member", "moderator", "admin"]);
+
+/**
+ * The one access check every wrap surface uses (admin pages, /wrap/[id], its
+ * image, the dashboard card and What's New row). Admins see any wrap.
+ * Members see a Pilot only if they are in it, and a Live wrap once its show
+ * window has opened (and after it ends). Nobody but admins sees a Draft, a
+ * scheduled wrap or a Withdrawn one; signed-out and suspended viewers see
+ * nothing.
+ */
+export function canViewWrap(
+  viewer: WrapViewer,
+  wrap: Pick<WrapWindow, "status" | "showStart" | "showEnd">,
+  opts: { isPilotMember: boolean },
+  now: Date,
+): boolean {
+  if (!viewer || viewer.suspended || !MEMBER_ROLES.has(viewer.role)) return false;
+  if (viewer.role === "admin") return true;
+  const phase = wrapPhase(wrap, now);
+  if (phase === "pilot") return opts.isPilotMember;
+  return phase === "showing" || phase === "ended";
+}
+
+/** Whose stats a viewer may see: admins anyone's, members only their own, and only for a wrap they can view. */
+export function canViewWrapStats(
+  viewer: WrapViewer,
+  wrap: Pick<WrapWindow, "status" | "showStart" | "showEnd">,
+  targetUserId: string,
+  opts: { isPilotMember: boolean },
+  now: Date,
+): boolean {
+  if (!canViewWrap(viewer, wrap, opts, now)) return false;
+  return viewer!.role === "admin" || viewer!.id === targetUserId;
+}
+
+// --- Lifecycle ------------------------------------------------------------
+
+export class WrapError extends Error {
+  constructor(
+    message: string,
+    readonly status: number = 409,
+  ) {
+    super(message);
+  }
+}
+
+export type WrapAction = "pilot" | "launch" | "end" | "withdraw";
+
+export type WrapTransition = {
+  status: WrapStatusValue;
+  showStart?: Date;
+  showEnd?: Date;
+  launchedAt?: Date;
+  /** Discard every member's cached stats, so they're recomputed. */
+  clearCache: boolean;
+};
+
+const EDITABLE: ReadonlySet<WrapStatusValue> = new Set<WrapStatusValue>(["draft", "pilot", "withdrawn"]);
+const ALLOWED_FROM: Record<WrapAction, ReadonlySet<WrapStatusValue>> = {
+  pilot: new Set<WrapStatusValue>(["draft", "pilot"]),
+  launch: new Set<WrapStatusValue>(["draft", "pilot", "withdrawn"]),
+  end: new Set<WrapStatusValue>(["live"]),
+  withdraw: new Set<WrapStatusValue>(["pilot", "live", "ended"]),
+};
+
+export function isWrapEditable(status: WrapStatusValue): boolean {
+  return EDITABLE.has(status);
+}
+
+export function windowsOverlap(a: { showStart: Date; showEnd: Date }, b: { showStart: Date; showEnd: Date }): boolean {
+  return a.showStart.getTime() < b.showEnd.getTime() && b.showStart.getTime() < a.showEnd.getTime();
+}
+
+const formatDay = (d: Date) => d.toISOString().slice(0, 10);
+
+/**
+ * The live or scheduled wrap (other than `wrap`) whose show window overlaps
+ * it, if any. Wraps that have ended, pilots, drafts and withdrawn wraps
+ * never block: only one wrap may be live at a time.
+ */
+export function findOverlappingWrap(
+  wrap: Pick<WrapWindow, "id" | "showStart" | "showEnd">,
+  others: WrapWindow[],
+  now: Date,
+): WrapWindow | null {
+  for (const other of others) {
+    if (other.id === wrap.id) continue;
+    const phase = wrapPhase(other, now);
+    if (phase !== "scheduled" && phase !== "showing") continue;
+    if (windowsOverlap(wrap, other)) return other;
+  }
+  return null;
+}
+
+/**
+ * Works out a lifecycle action without touching anything: the new state, or
+ * a WrapError with the message to show the admin. `others` are the other
+ * wraps (only launch looks at them); `pilotMemberCount` is how many members
+ * a Start pilot request names.
+ */
+export function planWrapAction(
+  wrap: WrapWindow,
+  action: WrapAction,
+  ctx: { now: Date; others?: WrapWindow[]; pilotMemberCount?: number },
+): WrapTransition {
+  const { now } = ctx;
+  if (!ALLOWED_FROM[action].has(wrap.status)) {
+    throw new WrapError(`A ${WRAP_PHASE_LABELS[wrapPhase(wrap, now)].toLowerCase()} wrap can't be ${ACTION_PAST[action]}.`);
+  }
+
+  switch (action) {
+    case "pilot":
+      if (!ctx.pilotMemberCount || ctx.pilotMemberCount < 1) {
+        throw new WrapError("Choose at least one member for the pilot.", 400);
+      }
+      return { status: "pilot", clearCache: false };
+
+    case "launch": {
+      if (wrap.showEnd.getTime() <= now.getTime()) {
+        throw new WrapError("This wrap's show window has already ended. Change the show dates before launching.", 400);
+      }
+      const clash = findOverlappingWrap(wrap, ctx.others ?? [], now);
+      if (clash) {
+        throw new WrapError(
+          `This wrap's show window overlaps "${clash.title}" (${formatDay(clash.showStart)} to ${formatDay(clash.showEnd)}). Only one wrap can be live at a time.`,
+        );
+      }
+      return { status: "live", launchedAt: now, clearCache: true };
+    }
+
+    case "end": {
+      const showEnd = wrap.showEnd.getTime() > now.getTime() ? now : wrap.showEnd;
+      const showStart = wrap.showStart.getTime() > showEnd.getTime() ? showEnd : wrap.showStart;
+      return { status: "ended", showStart, showEnd, clearCache: false };
+    }
+
+    case "withdraw":
+      return { status: "withdrawn", clearCache: false };
+  }
+}
+
+const ACTION_PAST: Record<WrapAction, string> = {
+  pilot: "piloted",
+  launch: "launched",
+  end: "ended",
+  withdraw: "withdrawn",
+};
+
+export type WrapFields = {
+  title: string;
+  activityStart: Date;
+  activityEnd: Date;
+  showStart: Date;
+  showEnd: Date;
+  closingMessage: string | null;
+};
+
+/** Checks the dates make sense; throws a WrapError (400) otherwise. */
+export function assertWrapFields(fields: WrapFields): void {
+  if (fields.activityStart.getTime() >= fields.activityEnd.getTime()) {
+    throw new WrapError("The activity period must end after it starts.", 400);
+  }
+  if (fields.showStart.getTime() >= fields.showEnd.getTime()) {
+    throw new WrapError("The show window must end after it starts.", 400);
+  }
+}
+
+/** Editing is allowed in Draft, Pilot and Withdrawn; changing the activity period discards cached stats. */
+export function planWrapEdit(
+  wrap: WrapWindow & { activityStart: Date; activityEnd: Date },
+  fields: WrapFields,
+): { clearCache: boolean } {
+  if (!isWrapEditable(wrap.status)) {
+    throw new WrapError("Only a draft, pilot or withdrawn wrap can be edited.");
+  }
+  assertWrapFields(fields);
+  const periodChanged =
+    wrap.activityStart.getTime() !== fields.activityStart.getTime() ||
+    wrap.activityEnd.getTime() !== fields.activityEnd.getTime();
+  return { clearCache: periodChanged };
+}
+
+// --- Stats ----------------------------------------------------------------
+
+export type WrapPerson = { id: string; name: string };
+
+export type WrapStats = {
+  version: 1;
+  sessionsHosted: number;
+  sessionsAttended: number;
+  /** Minutes in Nasiha Conference rooms: the union of the member's connections, so overlaps count once. */
+  conferenceMinutes: number;
+  /** Accepted 1:1 meetings held in the period, as sender or recipient. */
+  oneOnOnes: number;
+  /** Confirmed Knowledge Hours earned. */
+  hoursEarned: number;
+  /** Confirmed Knowledge Hours spent on help from other members. */
+  hoursGiven: number;
+  libraryItems: number;
+  forumThreads: number;
+  forumReplies: number;
+  /** Peer review items the member gave feedback on (not their own). */
+  peerReviews: number;
+  /** Peer review items the member submitted. */
+  reviewItemsSubmitted: number;
+  /** Other members' first opens of the member's library items and forum threads. */
+  opensOfWork: number;
+  newFollowers: number;
+  topTopics: string[];
+  topPeople: WrapPerson[];
+  persona: WrapPersona;
+};
+
+export type WrapPersona =
+  | "host"
+  | "contributor"
+  | "reviewer"
+  | "conversationalist"
+  | "connector"
+  | "helper"
+  | "learner"
+  | "explorer";
+
+export const WRAP_PERSONA_LABELS: Record<WrapPersona, string> = {
+  host: "The Host",
+  contributor: "The Contributor",
+  reviewer: "The Reviewer",
+  conversationalist: "The Conversationalist",
+  connector: "The Connector",
+  helper: "The Helper",
+  learner: "The Learner",
+  explorer: "The Explorer",
+};
+
+/**
+ * A simple persona from the member's dominant activity. Each activity has a
+ * weight (hosting or sharing a library item counts for more than attending);
+ * ties go to the earlier persona in the list. No activity: The Explorer.
+ */
+export function pickPersona(stats: Omit<WrapStats, "persona" | "version" | "topTopics" | "topPeople">): WrapPersona {
+  const scores: [WrapPersona, number][] = [
+    ["host", stats.sessionsHosted * 3],
+    ["contributor", stats.libraryItems * 3],
+    ["reviewer", stats.peerReviews * 2],
+    ["conversationalist", stats.forumThreads * 2 + stats.forumReplies],
+    ["connector", stats.oneOnOnes * 2],
+    ["helper", stats.hoursEarned],
+    ["learner", stats.sessionsAttended],
+  ];
+  let best: WrapPersona = "explorer";
+  let bestScore = 0;
+  for (const [persona, score] of scores) {
+    if (score > bestScore) {
+      best = persona;
+      bestScore = score;
+    }
+  }
+  return best;
+}
+
+/** Total minutes covered by `intervals`, clipped to [from, to); overlapping intervals count once. */
+export function unionMinutes(intervals: { start: Date; end: Date }[], from: Date, to: Date): number {
+  const clipped = intervals
+    .map(({ start, end }) => [Math.max(start.getTime(), from.getTime()), Math.min(end.getTime(), to.getTime())] as const)
+    .filter(([s, e]) => e > s)
+    .sort((a, b) => a[0] - b[0]);
+  let total = 0;
+  let curStart = -1;
+  let curEnd = -1;
+  for (const [s, e] of clipped) {
+    if (s > curEnd) {
+      if (curEnd > curStart) total += curEnd - curStart;
+      curStart = s;
+      curEnd = e;
+    } else if (e > curEnd) {
+      curEnd = e;
+    }
+  }
+  if (curEnd > curStart) total += curEnd - curStart;
+  return Math.floor(total / 60_000);
+}
+
+/** The `limit` most frequent keys, most frequent first; ties keep first-seen order. */
+export function topCounts<K>(keys: K[], limit: number): K[] {
+  const counts = new Map<K, number>();
+  for (const key of keys) counts.set(key, (counts.get(key) ?? 0) + 1);
+  return Array.from(counts.entries())
+    .sort((a, b) => b[1] - a[1])
+    .slice(0, limit)
+    .map(([key]) => key);
+}
+
+export type WrapResult =
+  | { status: "ready"; stats: WrapStats; computedAt: Date }
+  | { status: "not_ready" }
+  | { status: "not_found" };
+
+export type WrapStatsDeps = {
+  loadWrap(wrapId: string): Promise<{ id: string; activityStart: Date; activityEnd: Date } | null>;
+  readCache(wrapId: string, userId: string): Promise<{ stats: WrapStats; computedAt: Date } | null>;
+  /** Stores computed stats; keeps an existing row if another request stored one first. */
+  writeCache(wrapId: string, userId: string, stats: WrapStats, computedAt: Date): Promise<void>;
+  compute(userId: string, period: { start: Date; end: Date }): Promise<WrapStats>;
+  now?(): Date;
+  logError?(message: string, error: unknown): void;
+};
+
+/**
+ * A member's stats for a wrap: from the cache if they were computed before,
+ * otherwise computed now and cached. If computing fails the result is "not
+ * ready" (never an exception) and nothing is cached, so the next request
+ * tries again. Access is the caller's job (canViewWrapStats).
+ */
+export async function getWrapWith(deps: WrapStatsDeps, userId: string, wrapId: string): Promise<WrapResult> {
+  const log = deps.logError ?? ((message, error) => console.error(message, error));
+  let wrap;
+  try {
+    wrap = await deps.loadWrap(wrapId);
+  } catch (error) {
+    log("[wrap] failed to load wrap", error);
+    return { status: "not_ready" };
+  }
+  if (!wrap) return { status: "not_found" };
+
+  try {
+    const cached = await deps.readCache(wrapId, userId);
+    if (cached) return { status: "ready", stats: cached.stats, computedAt: cached.computedAt };
+  } catch (error) {
+    log("[wrap] failed to read cached stats", error);
+    return { status: "not_ready" };
+  }
+
+  let stats: WrapStats;
+  try {
+    stats = await deps.compute(userId, { start: wrap.activityStart, end: wrap.activityEnd });
+  } catch (error) {
+    log("[wrap] failed to compute stats", error);
+    return { status: "not_ready" };
+  }
+
+  const computedAt = deps.now ? deps.now() : new Date();
+  try {
+    await deps.writeCache(wrapId, userId, stats, computedAt);
+  } catch (error) {
+    log("[wrap] failed to cache stats", error);
+  }
+  return { status: "ready", stats, computedAt };
+}

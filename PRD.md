@@ -627,6 +627,36 @@ An **open help request**: a member describes a need without addressing anyone in
 - **Not included:** signed-out visibility, invite-only requests, and Knowledge Hours for offering.
 - **Entities:** `HelpRequest` (status `open`/`closed`, `seekingOffers`, `lastActivityAt`), `HelpOffer` (`pending`/`accepted`/`declined`/`withdrawn`, optional `meetingRequestId`).
 
+### 4.21 Nasiha Wrap
+
+A personal, animated recap of each member's NASIHA activity over a period an admin chooses (a year, a quarter, a program), shown as full-screen story slides. The first one is "Your 2026 on NASIHA". It is built in three parts: (1) admin lifecycle and stats engine; (2) member slides at `/wrap/[id]` and a downloadable summary image; (3) a dashboard card, a What's New row and an All My Activity link. Part 1 shipped 2026-12-22.
+
+- **Admin (`/admin/wraps`):** create a wrap with a title, an activity period (what it counts), a show window (when members see it) and an optional closing message. Dates are whole days in UTC, both ends included. A new wrap is a **Draft**. It can be edited in Draft, Pilot and Withdrawn. Each wrap's page previews the admin's own stats and any member's (looked up with the member picker) as a plain table.
+- **Lifecycle:**
+  - **Start pilot** needs at least one member (member picker); then only those members and admins can see the wrap.
+  - **Launch to everyone** (from Draft or Pilot), or **Relaunch** (from Withdrawn), makes it **Live**. Before its show window opens it counts as scheduled, and after the window closes it counts as **Ended**.
+  - **End now** closes the show window at once.
+  - **Withdraw** (after a confirm) hides a pilot, live or ended wrap from every member; admins still see it.
+  - Only one wrap can be live or scheduled at a time, so a launch whose show window overlaps another is refused and changes nothing. A pilot never blocks another wrap.
+  - Every action is recorded in the admin Activity Log.
+- **Access (`canViewWrap`, used by all three parts):** admins can see any wrap and anyone's stats. Members can see a Pilot they're in, and a Live wrap once its show window opens (including after it ends), and only ever their own stats. Signed-out visitors, suspended members and applicants see nothing.
+- **Stats:** a member's stats count only their own activity inside the activity period:
+  - sessions hosted and attended (`Attendance`, not cancelled events);
+  - Nasiha Conference minutes (the union of their `MeetingPresence` intervals);
+  - accepted 1:1 meetings;
+  - confirmed Knowledge Hours earned, and hours "given", meaning confirmed `spent` hours (help received from other members);
+  - published library items;
+  - forum threads and replies (not group messages, removed posts, or the discussion threads made automatically for events, items and web articles);
+  - peer review items they gave feedback on, and items they submitted;
+  - other members' first opens of their library items and threads;
+  - new followers;
+  - the top 3 topics (categories) across all of the above;
+  - the top 3 people from shared sessions and 1:1s (listed and unsuspended accounts only, never system accounts);
+  - a persona based on their dominant activity.
+
+  Stats name no content, only topics and people the member met, so nothing restricted leaks. Lantern Tower runs are never read. Stats are computed on first request and cached per member. They are discarded on launch to everyone after a pilot, on relaunch, and when the activity period is edited. If computing fails, the result is "not ready", nothing is cached, and the next request tries again.
+- **Entities:** `Wrap` (status `draft`/`pilot`/`live`/`ended`/`withdrawn`), `WrapPilotMember`, `WrapMemberStats`.
+
 ## 5. Information Architecture / Routing
 
 ### Public
@@ -885,6 +915,7 @@ The plan below regroups work so each phase ships a coherent, demonstrable slice 
     Phase 1 was first built (2026-12-10) as Your Nasiha tiles, then reworked into the Spotlight (2026-12-12). (d)–(g) are Phase 2 only.
 
     Spec: `docs/community-engagement-revamp.md` §6.
+28. **Nasiha Wrap (§4.21) — open decisions.** (a) *"Hours given":* part 1 reads it as confirmed `spent` hours (help received from others). An alternative is hours the member confirmed for others; decide before the slides (part 2) label it. (b) *Member lookup:* the admin preview and pilot picker reuse the Directory member search, so members not listed in the Directory can't be looked up or added to a pilot. (c) *Time zone:* dates are UTC days, so a wrap "opens" on the evening before in the Americas. (d) *Stale cache:* a live wrap's cached stats aren't refreshed when late activity arrives in a period that has already passed, which is fine for a closed period. For a period still running, relaunch or edit the period to recompute.
 
 ---
 
@@ -984,6 +1015,9 @@ MVP is considered feature-complete when:
 - [x] "Ask the community" opens `/post/new?help=1` with "I'm asking for help" ticked, posting to General, with a category required. (Was the Need help forum until it was retired on 2026-12-13.) The thread shows in What's New as "{name} is asking for help" with a Help wanted badge, is listed by the Help wanted pill, is visible to every member regardless of "only my communities", and is matched to members with relevant interests by the Spotlight's "Members looking for help" card (§4.13/§4.19).
 - [ ] Any forum post can be marked "I'm asking for help": it then shows as Help wanted, appears under the Help wanted pill and on the Spotlight help card, needs a category and can't be invite-only; a post that reads like a request offers to mark it. Old `/forums/need-help` links redirect (§4.13).
 - [ ] (Phase 2) A member can post a help request. Up to 10 matching members are notified (at most 3 per helper per week), helpers offer, and accepting an offer opens a meeting request or inbox thread. Knowledge Hours accrue only through the existing meeting/self-report rules (§4.20).
+- [x] An admin can create a Nasiha Wrap as a Draft, pilot it with chosen members (at least one), launch it to everyone, end it now, withdraw it after confirming, and edit and relaunch it. Overlapping live or scheduled show windows are refused, and a pilot never blocks. Members see only a Pilot they're in, or a Live/Ended wrap, and only their own stats. Stats count only the member's activity inside the period, name no content, skip Lantern Tower, are cached after the first computation and cleared on launch and relaunch, and come back "not ready" instead of failing (§4.21, Nasiha Wrap 1/3).
+- [ ] Members can open their wrap's animated slides at `/wrap/[id]` and download a summary image, with no public URL (§4.21, Nasiha Wrap 2/3).
+- [ ] A live wrap shows a dismissable dashboard card and What's New row, and past wraps are listed in All My Activity (§4.21, Nasiha Wrap 3/3).
 - [ ] All member and admin routes enforce server-side auth + RBAC.
 - [ ] All pages implement loading/empty/error states per ui-system.md.
 - [ ] Mobile breakpoints match the responsive rules in ui-system.md (§6 above).
