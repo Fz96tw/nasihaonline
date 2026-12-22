@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
-import { Sparkles, X } from "lucide-react";
+import { X } from "lucide-react";
 import { postCardAction } from "@/components/spotlight/card-actions";
 import { trackWrap, type WrapSurface } from "@/lib/analytics";
 import { wrapCardKey, type WrapPrompt as WrapPromptData } from "@/lib/wrap";
@@ -39,8 +40,9 @@ export function WrapPrompt({ prompt, surface }: { prompt: WrapPromptData; surfac
       aria-labelledby={`wrap-prompt-${surface}`}
       className="relative flex items-center gap-4 overflow-hidden rounded-[10px] bg-gradient-to-br from-blue-900 via-indigo-800 to-violet-700 p-4 text-white shadow-sm sm:p-5"
     >
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white/15" aria-hidden="true">
-        <Sparkles className="h-6 w-6" />
+      {/* The NASIHA logo on a white tile, since it's navy on white and the card is a dark gradient. */}
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
+        <Image src="/images/nasihalogo-cropped.png" alt="NASIHA" width={296} height={334} className="h-full w-auto" />
       </span>
       <div className="min-w-0 flex-1">
         <h2 id={`wrap-prompt-${surface}`} className="font-semibold leading-snug">

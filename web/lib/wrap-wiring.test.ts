@@ -118,6 +118,7 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(whatsNew, /<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="feed" \/>/);
     assert.match(loader, /await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)/);
     assert.match(prompt, /href=\{`\/wrap\/\$\{prompt\.wrapId\}`\}/);
+    assert.match(prompt, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
     assert.match(read("lib/wrap-server.ts"), /return selectWrapPrompt\(/);
   });
 
