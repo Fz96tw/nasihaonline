@@ -28,7 +28,7 @@ export default async function WrapPage({ params, searchParams }: { params: { id:
   if (view.kind === "not_found") notFound();
   if (view.kind === "not_ready") {
     return (
-      <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 p-8 text-center">
+      <main className="flex min-h-[100dvh] flex-col items-center justify-center gap-4 p-8 text-center sm:min-h-0">
         <p className="text-sm uppercase tracking-widest text-white/60">{view.wrap.title}</p>
         <h1 className="text-3xl font-bold">Your wrap isn&apos;t ready yet</h1>
         <p className="max-w-sm text-white/80">We&apos;re still adding up your year. Please check back in a little while.</p>

@@ -24,6 +24,7 @@ describe("Nasiha Wrap page and image wiring", () => {
     assert.match(page, /buildWrapSlides\(view\.stats, \{\s*title: view\.wrap\.title,\s*closingMessage: view\.wrap\.closingMessage,\s*memberName: view\.member\.name/);
     assert.match(page, /<WrapDeck slides=\{slides\}/);
     assert.match(read("app/(wrap)/layout.tsx"), /min-h-\[100dvh\]/, "full screen, without the site header");
+    assert.match(read(DECK), /h-\[100dvh\] w-full[^"]*sm:w-\[420px\] sm:rounded-\[2rem\]/, "full screen on phones, a centred card on wider screens");
   });
 
   test("[AC:b02769f7:ac_8] signed-out requests for the page or the image go to sign-in, before any stats are read", () => {

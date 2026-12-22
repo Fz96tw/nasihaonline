@@ -18,7 +18,8 @@ import {
 import { WrapSlideView } from "./wrap-slide";
 
 /**
- * Nasiha Wrap's story deck (PRD §4.21): full-screen slides with progress
+ * Nasiha Wrap's story deck (PRD §4.21): full-screen slides on phones (a
+ * centred 420px phone-shaped card on wider screens) with progress
  * ticks, a pause button, swipe (touch events, the approach PaneSlider uses
  * because it works in mobile Safari and Firefox as well as Chromium), tap
  * left/right and arrow keys. The current tick's CSS animation is the timer:
@@ -81,7 +82,7 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
 
   return (
     <div
-      className="relative flex h-[100dvh] w-full touch-pan-y select-none flex-col overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-violet-900"
+      className="relative flex h-[100dvh] w-full touch-pan-y select-none flex-col overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-violet-900 sm:h-[min(860px,calc(100dvh-3rem))] sm:w-[420px] sm:rounded-[2rem] sm:shadow-2xl sm:ring-1 sm:ring-white/10"
       onTouchStart={onTouchStart}
       onTouchEnd={onTouchEnd}
       onClick={onClick}
