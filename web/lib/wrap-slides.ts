@@ -6,13 +6,15 @@ import { WRAP_PERSONA_LABELS, type WrapPerson, type WrapStats } from "./wrap.ts"
 
 export type WrapStat = { label: string; value: number; unit?: string };
 
+export type WrapSlidePerson = WrapPerson & { avatarUrl: string | null };
+
 export type WrapSlide =
-  | { kind: "cover"; title: string; memberName: string }
+  | { kind: "cover"; title: string; memberName: string; memberAvatarUrl: string | null }
   | { kind: "sessions"; stats: WrapStat[] }
   | { kind: "hours"; stats: WrapStat[] }
   | { kind: "topics"; topics: string[] }
   | { kind: "shared"; stats: WrapStat[] }
-  | { kind: "people"; people: WrapPerson[] }
+  | { kind: "people"; people: WrapSlidePerson[] }
   | { kind: "summary"; title: string; persona: string; reason: string; numbers: WrapStat[] }
   | { kind: "thanks"; title: string; closingMessage: string };
 
@@ -46,9 +48,19 @@ export function summaryNumbers(stats: WrapStats, limit = 4): WrapStat[] {
  */
 export function buildWrapSlides(
   stats: WrapStats,
-  wrap: { title: string; closingMessage: string | null; memberName: string },
+  wrap: {
+    title: string;
+    closingMessage: string | null;
+    memberName: string;
+    /** The member's photo for the cover (null shows their initials). */
+    memberAvatarUrl?: string | null;
+    /** Current photos of the people on the people slide, by member id (looked up when the wrap opens, not cached). */
+    avatars?: Record<string, string | null>;
+  },
 ): WrapSlide[] {
-  const slides: WrapSlide[] = [{ kind: "cover", title: wrap.title, memberName: wrap.memberName }];
+  const slides: WrapSlide[] = [
+    { kind: "cover", title: wrap.title, memberName: wrap.memberName, memberAvatarUrl: wrap.memberAvatarUrl ?? null },
+  ];
 
   const sessions = nonZero([
     { label: "Sessions hosted", value: stats.sessionsHosted },
@@ -76,7 +88,12 @@ export function buildWrapSlides(
   ]);
   if (shared.length) slides.push({ kind: "shared", stats: shared });
 
-  if (stats.topPeople.length) slides.push({ kind: "people", people: stats.topPeople });
+  if (stats.topPeople.length) {
+    slides.push({
+      kind: "people",
+      people: stats.topPeople.map((person) => ({ ...person, avatarUrl: wrap.avatars?.[person.id] ?? null })),
+    });
+  }
 
   slides.push({
     kind: "summary",

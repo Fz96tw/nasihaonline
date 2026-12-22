@@ -3,6 +3,7 @@ import { db } from "@/lib/db";
 import type { Prisma } from "@/lib/generated/prisma/client";
 import { recordAdminAction } from "@/lib/audit-server";
 import { computeWrapStats } from "@/lib/wrap-stats-server";
+import { getProfileAvatarUrl } from "@/lib/storage";
 import {
   assertWrapFields,
   canViewWrap,
@@ -92,7 +93,9 @@ export type WrapView =
   | {
       kind: "ready";
       wrap: { id: string; title: string; closingMessage: string | null };
-      member: { id: string; name: string };
+      member: { id: string; name: string; avatarUrl: string | null };
+      /** Current photos of the stats' top people, by id: looked up on each open, never cached with the stats. */
+      avatars: Record<string, string | null>;
       stats: WrapStats;
     };
 
@@ -116,16 +119,24 @@ export async function resolveWrapView(
   const decision = decideWrapView(viewer, wrap, targetUserId, { isPilotMember: pilot }, now);
   if (decision !== "ok" || !wrap) return { kind: decision === "signin" ? "signin" : "not_found" };
 
-  const member = await db.user.findUnique({ where: { id: targetUserId }, select: { id: true, name: true } });
+  const member = await db.user.findUnique({
+    where: { id: targetUserId },
+    select: { id: true, name: true, profile: { select: { avatarUrl: true } } },
+  });
   if (!member) return { kind: "not_found" };
 
   const result = await getWrapWith(deps, targetUserId, wrapId);
   if (result.status === "not_found") return { kind: "not_found" };
   if (result.status !== "ready") return { kind: "not_ready", wrap: { id: wrap.id, title: wrap.title } };
+  const peopleIds = result.stats.topPeople.map((p) => p.id);
+  const people = peopleIds.length
+    ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, profile: { select: { avatarUrl: true } } } })
+    : [];
   return {
     kind: "ready",
     wrap: { id: wrap.id, title: wrap.title, closingMessage: wrap.closingMessage },
-    member: { id: member.id, name: member.name ?? "NASIHA member" },
+    member: { id: member.id, name: member.name ?? "NASIHA member", avatarUrl: getProfileAvatarUrl(member.profile?.avatarUrl ?? null) },
+    avatars: Object.fromEntries(people.map((p) => [p.id, getProfileAvatarUrl(p.profile?.avatarUrl ?? null)])),
     stats: result.stats,
   };
 }

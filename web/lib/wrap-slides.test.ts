@@ -69,7 +69,7 @@ describe("Nasiha Wrap: slides", () => {
       slides.map((s) => s.kind),
       ["cover", "sessions", "hours", "topics", "shared", "people", "summary", "thanks"],
     );
-    assert.deepEqual(slides[0], { kind: "cover", title: WRAP.title, memberName: "Sara Ahmed" });
+    assert.deepEqual(slides[0], { kind: "cover", title: WRAP.title, memberName: "Sara Ahmed", memberAvatarUrl: null });
     const summary = slides.find((s) => s.kind === "summary");
     assert.ok(summary && summary.kind === "summary");
     assert.equal(summary.title, WRAP.title);
@@ -80,6 +80,20 @@ describe("Nasiha Wrap: slides", () => {
     const people = slides.find((s) => s.kind === "people");
     assert.ok(people && people.kind === "people");
     assert.deepEqual(people.people.map((p) => p.id), ["u1", "u2"], "people carry their ids for profile links");
+
+    // Photos: the member's on the cover, and each person's on the people slide (initials when there's none).
+    const withPhotos = buildWrapSlides(FULL, { ...WRAP, memberAvatarUrl: "/api/profile/photo/me.jpg", avatars: { u1: "/api/profile/photo/u1.jpg" } });
+    const cover = withPhotos[0];
+    assert.ok(cover.kind === "cover");
+    assert.equal(cover.memberAvatarUrl, "/api/profile/photo/me.jpg");
+    const withPeople = withPhotos.find((s) => s.kind === "people");
+    assert.ok(withPeople && withPeople.kind === "people");
+    assert.deepEqual(
+      withPeople.people.map((p) => p.avatarUrl),
+      ["/api/profile/photo/u1.jpg", null],
+    );
+    // The share image stays photo-free.
+    assert.ok(!JSON.stringify(wrapImageModel(FULL, WRAP.title)).includes("photo"));
   });
 
   test("[AC:b02769f7:ac_2] slides with nothing to show are skipped; a member with no activity gets the cover, summary and thank-you", () => {

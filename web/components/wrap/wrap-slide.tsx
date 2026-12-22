@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, Share2 } from "lucide-react";
+import { Avatar } from "@/components/ui/avatar";
 import { useCountUp } from "@/lib/count-up";
 import { TOPIC_CYCLE_MS, type WrapSlide, type WrapStat } from "@/lib/wrap-slides";
 
@@ -15,7 +16,13 @@ export function WrapSlideView({ slide, reduced, imageHref }: { slide: WrapSlide;
   switch (slide.kind) {
     case "cover":
       return (
-        <div className="flex flex-col gap-4 text-center">
+        <div className="flex flex-col items-center gap-4 text-center">
+          <Avatar
+            name={slide.memberName}
+            src={slide.memberAvatarUrl}
+            size="xl"
+            className="h-28 w-28 bg-white text-3xl text-indigo-900 shadow-xl ring-4 ring-white/80"
+          />
           <p className={EYEBROW}>{slide.title}</p>
           <h1 className="text-4xl font-extrabold leading-tight sm:text-5xl">Hi {slide.memberName.split(" ")[0]}</h1>
           <p className="text-lg text-white/85">Here&apos;s what your time on NASIHA added up to.</p>
@@ -40,9 +47,11 @@ export function WrapSlideView({ slide, reduced, imageHref }: { slide: WrapSlide;
             {slide.people.map((person) => (
               <li key={person.id}>
                 <Link href={`/members/${person.id}`} className="flex items-center gap-3 rounded-2xl bg-white/10 p-3 active:bg-white/20">
-                  <span className="flex h-11 w-11 items-center justify-center rounded-full bg-white text-lg font-bold text-indigo-900">
-                    {initials(person.name)}
-                  </span>
+                  <Avatar
+                    name={person.name}
+                    src={person.avatarUrl}
+                    className="h-11 w-11 shrink-0 bg-white text-base text-indigo-900 ring-2 ring-white/70"
+                  />
                   <span className="text-lg font-medium">{person.name}</span>
                 </Link>
               </li>
@@ -229,13 +238,4 @@ function ShareButtons({ imageHref }: { imageHref: string }) {
       )}
     </div>
   );
-}
-
-function initials(name: string): string {
-  return name
-    .split(/\s+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((part) => part[0]!.toUpperCase())
-    .join("");
 }

@@ -369,6 +369,8 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     assert.equal(view.wrap.title, "Your 2026 on NASIHA");
     assert.equal(view.member.id, ids.a);
     assert.equal(view.member.name, "Wrap A");
+    assert.equal(view.member.avatarUrl, null, "no photo uploaded: the cover shows initials");
+    assert.deepEqual(Object.keys(view.avatars).sort(), view.stats.topPeople.map((p) => p.id).sort(), "a current photo lookup for each top person");
     assert.ok(view.stats.sessionsAttended >= 1);
   });
 
