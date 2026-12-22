@@ -121,6 +121,8 @@ describe("Same-site redirects", () => {
     "app/api/inbox/meeting-requests/[id]/recording/[recordingId]/route.ts": { target: "url", reason: "short-lived signed recording link" },
     "app/api/inbox/meeting-requests/[id]/recording/download/route.ts": { target: "url", reason: "short-lived signed recording link" },
     "middleware.ts": { target: 'new URL("/whats-new", request.url)', reason: "fixed path" },
+    "app/(wrap)/wrap/[id]/page.tsx": { target: "signInHref(returnTo)", reason: "sign-in with this wrap's own path as redirect_url (encoded)" },
+    "app/(wrap)/wrap/[id]/image/route.tsx": { target: "new URL(signInHref(returnTo), request.url)", reason: "sign-in with this wrap's own path as redirect_url (encoded)" },
   };
 
   test("[INV:same-site-redirects] every redirect to a target that isn't a fixed path is reviewed; a redirect_url is only followed through safeRedirectPath", () => {

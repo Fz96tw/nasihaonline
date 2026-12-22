@@ -22,7 +22,8 @@ export default async function WrapPage({ params, searchParams }: { params: { id:
   const view = await resolveWrapView(user, params.id, member);
 
   if (view.kind === "signin") {
-    redirect(signInHref(`/wrap/${params.id}${member ? `?member=${encodeURIComponent(member)}` : ""}`));
+    const returnTo = `/wrap/${encodeURIComponent(params.id)}${member ? `?member=${encodeURIComponent(member)}` : ""}`;
+    redirect(signInHref(returnTo));
   }
   if (view.kind === "not_found") notFound();
   if (view.kind === "not_ready") {

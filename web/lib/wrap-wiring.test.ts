@@ -28,9 +28,9 @@ describe("Nasiha Wrap page and image wiring", () => {
 
   test("[AC:b02769f7:ac_8] signed-out requests for the page or the image go to sign-in, before any stats are read", () => {
     const page = read(PAGE);
-    assert.match(page, /view\.kind === "signin"\) \{\s*redirect\(signInHref\(/);
+    assert.match(page, /view\.kind === "signin"\) \{[\s\S]*?redirect\(signInHref\(returnTo\)\)/);
     const image = read(IMAGE);
-    assert.match(image, /view\.kind === "signin"\) return NextResponse\.redirect\(new URL\(signInHref\(/);
+    assert.match(image, /view\.kind === "signin"\) \{[\s\S]*?return NextResponse\.redirect\(new URL\(signInHref\(returnTo\), request\.url\)\)/);
     assert.match(read("middleware.ts"), /pathname\.startsWith\("\/wrap\/"\)/, "middleware's protected page routes include /wrap/");
     const server = read("lib/wrap-server.ts");
     const resolve = server.slice(server.indexOf("export async function resolveWrapView"));

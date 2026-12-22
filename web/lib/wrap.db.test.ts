@@ -353,8 +353,17 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     createdById: ids.admin,
   });
 
+  /** A live wrap of the slides tests' own, so they don't depend on the lifecycle tests above having run. */
+  const liveWrap = async () => {
+    if (!ids.slides) {
+      const wrap = await db.wrap.create({ data: { ...wrapFields("Your 2026 on NASIHA", "live"), launchedAt: new Date() } });
+      ids.slides = wrap.id;
+    }
+    return ids.slides;
+  };
+
   it("[AC:b02769f7:ac_1] a member's view carries the wrap's title, closing message, their name and stats for the slides", async () => {
-    const view = await server.resolveWrapView(viewer("a"), ids.wrap);
+    const view = await server.resolveWrapView(viewer("a"), await liveWrap());
     assert.equal(view.kind, "ready");
     if (view.kind !== "ready") return;
     assert.equal(view.wrap.title, "Your 2026 on NASIHA");
@@ -364,7 +373,7 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
   });
 
   it("[AC:b02769f7:ac_8] [AC:b02769f7:ac_9] signed out goes to sign-in; drafts, other pilots, withdrawn and missing wraps and others' stats are not found", async () => {
-    assert.deepEqual(await server.resolveWrapView(null, ids.wrap), { kind: "signin" });
+    assert.deepEqual(await server.resolveWrapView(null, await liveWrap()), { kind: "signin" });
     assert.deepEqual(await server.resolveWrapView(null, "no-such-wrap"), { kind: "signin" });
 
     const draft = await db.wrap.create({ data: wrapFields("Slides draft", "draft") });
@@ -376,7 +385,7 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     assert.equal((await server.resolveWrapView(viewer("b"), pilot.id)).kind, "ready", "a pilot member sees it");
     assert.deepEqual(await server.resolveWrapView(viewer("a"), withdrawn.id), { kind: "not_found" });
     assert.deepEqual(await server.resolveWrapView(viewer("a"), "no-such-wrap"), { kind: "not_found" });
-    assert.deepEqual(await server.resolveWrapView(viewer("c"), ids.wrap, ids.a), { kind: "not_found" }, "never another member's stats");
+    assert.deepEqual(await server.resolveWrapView(viewer("c"), await liveWrap(), ids.a), { kind: "not_found" }, "never another member's stats");
     await db.wrap.deleteMany({ where: { id: { in: [draft.id, pilot.id, withdrawn.id] } } });
   });
 
@@ -390,9 +399,11 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
 
   it("[AC:b02769f7:ac_10] when the stats can't be computed the view is not ready and nothing is cached", async () => {
     const failing = { ...server.wrapStatsDeps, compute: async () => Promise.reject(new Error("timeout")), logError: () => {} };
-    const view = await server.resolveWrapView(viewer("c"), ids.wrap, undefined, failing);
+    const wrapId = await liveWrap();
+    await db.wrapMemberStats.deleteMany({ where: { wrapId, userId: ids.c } });
+    const view = await server.resolveWrapView(viewer("c"), wrapId, undefined, failing);
     assert.equal(view.kind, "not_ready");
-    if (view.kind === "not_ready") assert.equal(view.wrap.id, ids.wrap);
-    assert.equal(await db.wrapMemberStats.count({ where: { wrapId: ids.wrap, userId: ids.c } }), 0);
+    if (view.kind === "not_ready") assert.equal(view.wrap.id, wrapId);
+    assert.equal(await db.wrapMemberStats.count({ where: { wrapId, userId: ids.c } }), 0);
   });
 });

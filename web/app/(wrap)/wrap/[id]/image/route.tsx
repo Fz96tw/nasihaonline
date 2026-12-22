@@ -20,7 +20,10 @@ export async function GET(request: Request, { params }: { params: { id: string }
   const member = new URL(request.url).searchParams.get("member");
   const view = await resolveWrapView(user, params.id, member);
 
-  if (view.kind === "signin") return NextResponse.redirect(new URL(signInHref(`/wrap/${params.id}`), request.url));
+  if (view.kind === "signin") {
+    const returnTo = `/wrap/${encodeURIComponent(params.id)}`;
+    return NextResponse.redirect(new URL(signInHref(returnTo), request.url));
+  }
   if (view.kind === "not_found") return new NextResponse("Not found", { status: 404 });
   if (view.kind === "not_ready") return new NextResponse("Not ready", { status: 503, headers: { "Retry-After": "60" } });
 
