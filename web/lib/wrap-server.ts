@@ -139,7 +139,7 @@ export async function resolveWrapView(
 export async function getWrapPrompt(user: NonNullable<WrapViewer>, now: Date = new Date()): Promise<WrapPrompt | null> {
   const wraps = await db.wrap.findMany({
     where: { status: { in: ["pilot", "live"] }, showEnd: { gt: now } },
-    select: { id: true, title: true, status: true, showStart: true, showEnd: true },
+    select: { id: true, title: true, cardMessage: true, status: true, showStart: true, showEnd: true },
     orderBy: { showStart: "desc" },
   });
   if (wraps.length === 0) return null;

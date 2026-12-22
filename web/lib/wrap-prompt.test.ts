@@ -6,6 +6,7 @@ import { describe, test } from "node:test";
 import {
   loadWrapPromptOrNone,
   selectWrapPrompt,
+  wrapCardHeadline,
   wrapCardKey,
   wrapsForActivity,
   type WrapPromptCandidate,
@@ -13,6 +14,9 @@ import {
 } from "./wrap.ts";
 import { WRAP_EVENTS, trackWrap } from "./analytics.ts";
 import { engagementCardActionSchema } from "./validation/engagement-cards.ts";
+import { wrapFieldsSchema } from "./validation/wrap.ts";
+
+const FIELDS = { title: "Your 2026 on NASIHA", activityStart: "2026-01-01", activityEnd: "2026-12-31", showStart: "2026-12-26", showEnd: "2027-01-31" };
 
 const NOW = new Date("2026-12-28T12:00:00Z");
 const day = (iso: string) => new Date(`${iso}T00:00:00Z`);
@@ -26,7 +30,7 @@ function wrap(id: string, status: WrapStatusValue, overrides: Partial<WrapPrompt
 
 describe("Nasiha Wrap: which wrap the card shows", () => {
   test("[AC:cd2f6f71:ac_1] a Live wrap inside its show window is shown to every member, linking to it", () => {
-    assert.deepEqual(selectWrapPrompt(member, [wrap("w1", "live")], none, NOW), { wrapId: "w1", title: "Wrap w1", phase: "live" });
+    assert.deepEqual(selectWrapPrompt(member, [wrap("w1", "live")], none, NOW), { wrapId: "w1", title: "Wrap w1", headline: "Wrap w1 is ready", phase: "live" });
     assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { showStart: day("2027-01-05") })], none, NOW), null, "not before the window opens");
     assert.equal(selectWrapPrompt(member, [wrap("w1", "draft")], none, NOW), null);
     assert.equal(selectWrapPrompt(null, [wrap("w1", "live")], none, NOW), null);
@@ -76,7 +80,20 @@ describe("Nasiha Wrap: which wrap the card shows", () => {
     );
     assert.equal(result, null);
     assert.equal(logged.length, 1);
-    assert.deepEqual(await loadWrapPromptOrNone(async () => ({ wrapId: "w1", title: "T", phase: "live" })), { wrapId: "w1", title: "T", phase: "live" });
+    const ok = { wrapId: "w1", title: "T", headline: "T is ready", phase: "live" as const };
+    assert.deepEqual(await loadWrapPromptOrNone(async () => ok), ok);
+  });
+});
+
+describe("Nasiha Wrap: card message", () => {
+  test("[AC:cd2f6f71:ac_1] the card's headline is the admin's card message, or \"{title} is ready\" when it's blank", () => {
+    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA" }), "Your 2026 on NASIHA is ready");
+    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "   " }), "Your 2026 on NASIHA is ready");
+    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "Your year in review is here 🎉" }), "Your year in review is here 🎉");
+    assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { cardMessage: "See your year" })], none, NOW)?.headline, "See your year");
+    assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "  Hello  " }).cardMessage, "Hello");
+    assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "" }).cardMessage, null);
+    assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardMessage: "x".repeat(121) }).success, false);
   });
 });
 

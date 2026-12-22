@@ -6,6 +6,7 @@ import { z } from "zod";
 
 export const WRAP_TITLE_MAX = 120;
 export const WRAP_CLOSING_MAX = 1000;
+export const WRAP_CARD_MESSAGE_MAX = 120;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31");
 
@@ -31,6 +32,12 @@ export const wrapFieldsSchema = z
     activityEnd: day,
     showStart: day,
     showEnd: day,
+    cardMessage: z
+      .string()
+      .trim()
+      .max(WRAP_CARD_MESSAGE_MAX, `Card message must be at most ${WRAP_CARD_MESSAGE_MAX} characters`)
+      .nullish()
+      .transform((value) => (value ? value : null)),
     closingMessage: z
       .string()
       .trim()
@@ -43,6 +50,7 @@ export const wrapFieldsSchema = z
   .transform((v) => ({
     title: v.title,
     closingMessage: v.closingMessage,
+    cardMessage: v.cardMessage,
     activityStart: startOfDay(v.activityStart),
     activityEnd: afterDay(v.activityEnd),
     showStart: startOfDay(v.showStart),

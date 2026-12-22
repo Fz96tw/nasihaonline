@@ -195,6 +195,8 @@ export type WrapFields = {
   showStart: Date;
   showEnd: Date;
   closingMessage: string | null;
+  /** The wrap card's headline on the dashboard and What's New; blank means the default (wrapCardHeadline). */
+  cardMessage?: string | null;
 };
 
 /** Checks the dates make sense; throws a WrapError (400) otherwise. */
@@ -419,8 +421,13 @@ export function wrapCardKey(wrapId: string): string {
   return `wrap:${wrapId}`;
 }
 
-export type WrapPromptCandidate = WrapWindow & { isPilotMember: boolean };
-export type WrapPrompt = { wrapId: string; title: string; phase: "pilot" | "live" };
+export type WrapPromptCandidate = WrapWindow & { isPilotMember: boolean; cardMessage?: string | null };
+export type WrapPrompt = { wrapId: string; title: string; headline: string; phase: "pilot" | "live" };
+
+/** The card's headline: the admin's card message if set, otherwise "{title} is ready". */
+export function wrapCardHeadline(wrap: { title: string; cardMessage?: string | null }): string {
+  return wrap.cardMessage?.trim() || `${wrap.title} is ready`;
+}
 
 /**
  * The wrap the dashboard card and the What's New row point a member at, if
@@ -444,7 +451,7 @@ export function selectWrapPrompt(
   const live = eligible.find((wrap) => wrapPhase(wrap, now) === "showing");
   const pick = live ?? eligible.find((wrap) => wrapPhase(wrap, now) === "pilot");
   if (!pick) return null;
-  return { wrapId: pick.id, title: pick.title, phase: pick === live ? "live" : "pilot" };
+  return { wrapId: pick.id, title: pick.title, headline: wrapCardHeadline(pick), phase: pick === live ? "live" : "pilot" };
 }
 
 /**

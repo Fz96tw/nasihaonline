@@ -3509,6 +3509,8 @@ model Wrap {
   showStart      DateTime
   showEnd        DateTime
   closingMessage String?
+  // The dashboard / What's New card's headline; null means "{title} is ready".
+  cardMessage    String?
   status         WrapStatus @default(draft)
   createdById    String
   createdBy      User       @relation("WrapCreatedBy", fields: [createdById], references: [id])

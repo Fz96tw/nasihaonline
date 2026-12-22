@@ -46,7 +46,7 @@ export function WrapPrompt({ prompt, surface }: { prompt: WrapPromptData; surfac
       </span>
       <div className="min-w-0 flex-1">
         <h2 id={`wrap-prompt-${surface}`} className="font-semibold leading-snug">
-          {prompt.title} is ready
+          {prompt.headline}
         </h2>
         <p className="text-sm text-white/80">
           {prompt.phase === "pilot" ? "You're one of the first to see it. " : ""}A quick look back at your time on NASIHA.

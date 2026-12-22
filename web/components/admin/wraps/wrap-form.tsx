@@ -6,7 +6,8 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { WRAP_CLOSING_MAX, WRAP_TITLE_MAX } from "@/lib/validation/wrap";
+import { WRAP_CARD_MESSAGE_MAX, WRAP_CLOSING_MAX, WRAP_TITLE_MAX } from "@/lib/validation/wrap";
+import { wrapCardHeadline } from "@/lib/wrap";
 import { wrapAdminRequest } from "./admin-fetch";
 
 export type WrapFormValues = {
@@ -16,6 +17,7 @@ export type WrapFormValues = {
   showStart: string;
   showEnd: string;
   closingMessage: string;
+  cardMessage: string;
 };
 
 /** Create (no `wrapId`) or edit a wrap. Dates are whole days, UTC, and both ends are included. */
@@ -26,6 +28,16 @@ export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFo
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
 
+  // The card message starts as the default headline; while the admin hasn't changed it, it follows the title.
+  const setTitle = (event: React.ChangeEvent<HTMLInputElement>) => {
+    const title = event.target.value;
+    setValues((prev) => ({
+      ...prev,
+      title,
+      cardMessage: prev.cardMessage === wrapCardHeadline({ title: prev.title }) ? wrapCardHeadline({ title }) : prev.cardMessage,
+    }));
+  };
+
   const set = (key: keyof WrapFormValues) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) =>
     setValues((prev) => ({ ...prev, [key]: event.target.value }));
 
@@ -35,7 +47,7 @@ export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFo
     setError(null);
     setSaved(false);
     try {
-      const body = { ...values, closingMessage: values.closingMessage || null };
+      const body = { ...values, closingMessage: values.closingMessage || null, cardMessage: values.cardMessage || null };
       if (wrapId) {
         await wrapAdminRequest(`/api/admin/wraps/${wrapId}`, "PATCH", body);
         setSaved(true);
@@ -58,7 +70,7 @@ export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFo
         <Input
           id="wrap-title"
           value={values.title}
-          onChange={set("title")}
+          onChange={setTitle}
           maxLength={WRAP_TITLE_MAX}
           placeholder="Your 2026 on NASIHA"
           required
@@ -86,6 +98,19 @@ export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFo
           <Input id="wrap-show-end" type="date" value={values.showEnd} onChange={set("showEnd")} required />
         </div>
       </fieldset>
+      <div className="flex flex-col gap-2">
+        <Label htmlFor="wrap-card-message">Card message</Label>
+        <Input
+          id="wrap-card-message"
+          value={values.cardMessage}
+          onChange={set("cardMessage")}
+          maxLength={WRAP_CARD_MESSAGE_MAX}
+        />
+        <p className="text-xs text-muted-foreground">
+          The headline of the card members see on their dashboard and What&apos;s New. Edit it to say anything you like; if you
+          clear it, the card says &ldquo;{wrapCardHeadline({ title: values.title || "Your wrap" })}&rdquo;.
+        </p>
+      </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="wrap-closing">Closing message (optional)</Label>
         <Textarea
