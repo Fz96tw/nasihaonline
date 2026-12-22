@@ -1226,7 +1226,9 @@ export async function getFeedPage(params: {
   // e.g. under the From the Web pill) every article's own row. The thread's opening post is the automatic
   // "share your thoughts below" from whoever clicked Discuss, so it doesn't count: the starter shows only once
   // they've really replied.
-  const articleThreadIds = (bundleArticles ? bundleSource : articles).flatMap((article) =>
+  // Every fetched article's thread, not just the carousel's: discussion-reply rows (below) show the
+  // participant stack too, and in carousel mode those come from articles outside bundleSource.
+  const articleThreadIds = articles.flatMap((article) =>
     article.forumThread ? [article.forumThread.id] : [],
   );
   const articleOpeningPosts = articleThreadIds.length
@@ -1752,6 +1754,11 @@ export async function getFeedPage(params: {
           author: authorOf(reply.author),
           replyExcerpt: replyExcerptOf(stripPastedImageTokens(reply.body)) || undefined,
           imageUrl: null,
+          // Same footer as the article's own row (opens + discussion replies), with the
+          // discussion's other participants stacked beside the reply count like a forum row.
+          articleViewCount: article._count.views,
+          forumReplyCount: thread ? thread._count.posts - 1 : 0,
+          participants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, reply.author.id),
           communities: communityNamesOf(article.communities),
         },
       ];

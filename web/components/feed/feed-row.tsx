@@ -660,7 +660,9 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                   <Eye className="h-3.5 w-3.5" />
                   {item.libraryViewCount ?? item.articleViewCount}
                 </span>
-                {item.forumReplyCount !== undefined && (
+                {item.forumReplyCount !== undefined && item.participants ? (
+                  <ThreadParticipantStack participants={item.participants} replies={item.forumReplyCount} />
+                ) : item.forumReplyCount !== undefined && (
                   <span className="flex items-center gap-1" title="Discussion thread replies">
                     <MessageSquare className="h-3.5 w-3.5" />
                     {item.forumReplyCount}
