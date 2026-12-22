@@ -41,8 +41,8 @@ export function WrapPrompt({ prompt, surface }: { prompt: WrapPromptData; surfac
       aria-labelledby={`wrap-prompt-${surface}`}
       className="relative flex items-center gap-4 overflow-hidden rounded-[10px] bg-gradient-to-br from-blue-900 via-indigo-800 to-violet-700 p-4 text-white shadow-sm sm:p-5"
     >
-      {/* The NASIHA logo on a white tile, since it's navy on white and the card is a dark gradient. */}
-      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-white p-1.5 shadow-sm">
+      {/* The NASIHA logo in a white circle, since it's navy on white and the card is a dark gradient. */}
+      <span className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white p-2 shadow-sm">
         <Image src="/images/nasihalogo-cropped.png" alt="NASIHA" width={296} height={334} className="h-full w-auto" />
       </span>
       <div className="min-w-0 flex-1">
@@ -56,7 +56,9 @@ export function WrapPrompt({ prompt, surface }: { prompt: WrapPromptData; surfac
       <Link
         href={wrapHref(prompt.wrapId, surface)}
         onClick={() => trackWrap("card-opened", data)}
-        className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-semibold text-indigo-900 active:scale-95"
+        // The site's standard button shape and type (components/ui/button, size sm), in white on the dark card,
+        // without its hover colour (the wrap components use no hover effects).
+        className="inline-flex h-9 shrink-0 items-center justify-center whitespace-nowrap rounded-md bg-white px-3 text-sm font-bold uppercase tracking-wide text-indigo-900 active:bg-white/90"
       >
         See your wrap
       </Link>
