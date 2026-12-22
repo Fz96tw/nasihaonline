@@ -43,6 +43,11 @@ describe("Nasiha Wrap page and image wiring", () => {
     assert.match(read(IMAGE), /view\.kind === "not_found"\) return new NextResponse\("Not found", \{ status: 404 \}\)/);
   });
 
+  test("[AC:b02769f7:ac_1] × goes back where the wrap was opened, through the fixed list in wrapCloseHref", () => {
+    assert.match(read(PAGE), /closeHref=\{wrapCloseHref\(member \? "admin" : from, view\.wrap\.id\)\}/);
+    assert.doesNotMatch(read(PAGE), /closeHref=\{[^}]*searchParams/, "the from value is never used as a URL");
+  });
+
   test("[AC:b02769f7:ac_10] stats that aren't ready show a friendly message, not a broken page", () => {
     const page = read(PAGE);
     assert.match(page, /view\.kind === "not_ready"/);
@@ -61,7 +66,7 @@ describe("Nasiha Wrap page and image wiring", () => {
 
   test("[AC:b02769f7:ac_7] the admin preview links each looked-up member to their slides", () => {
     const preview = read("components/admin/wraps/wrap-stats-preview.tsx");
-    assert.match(preview, /<SlidesLink href=\{`\/wrap\/\$\{wrapId\}\?member=\$\{encodeURIComponent\(memberId\)\}`\} \/>/);
+    assert.match(preview, /<SlidesLink href=\{wrapHref\(wrapId, "admin", memberId\)\} \/>/);
     assert.match(preview, /View as slides/);
   });
 });
@@ -143,7 +148,7 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(dashboard, /<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="dashboard" \/>/);
     assert.match(whatsNew, /<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="feed" \/>/);
     assert.match(loader, /await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)/);
-    assert.match(prompt, /href=\{`\/wrap\/\$\{prompt\.wrapId\}`\}/);
+    assert.match(prompt, /href=\{wrapHref\(prompt\.wrapId, surface\)\}/);
     assert.match(prompt, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
     assert.match(read("lib/wrap-server.ts"), /return selectWrapPrompt\(/);
   });
@@ -169,7 +174,7 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(myPosts, /<Suspense fallback=\{null\}>\s*<ActivityWraps user=\{user\} \/>/);
     const list = read("components/wrap/activity-wraps.tsx");
     assert.match(list, /wraps = await getActivityWraps\(user\)/);
-    assert.match(list, /href=\{`\/wrap\/\$\{wrap\.id\}`\}/);
+    assert.match(list, /href=\{wrapHref\(wrap\.id, "activity"\)\}/);
     assert.match(read("lib/wrap-server.ts"), /return wrapsForActivity\(user, wraps, now\)/);
   });
 

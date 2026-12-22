@@ -150,6 +150,37 @@ export function wrapImageModel(stats: WrapStats, title: string): { title: string
   return { title, persona: WRAP_PERSONA_LABELS[stats.persona], numbers: summaryNumbers(stats) };
 }
 
+// --- Where the wrap was opened from -------------------------------------------
+
+/** The places that link to a wrap, passed as `?from=` so × goes back there. */
+export const WRAP_SOURCES = ["dashboard", "feed", "activity", "admin"] as const;
+export type WrapSource = (typeof WRAP_SOURCES)[number];
+
+/** `/wrap/{id}?from={source}`, optionally previewing another member (admins only, enforced by the page). */
+export function wrapHref(wrapId: string, from: WrapSource, member?: string): string {
+  const params = new URLSearchParams({ from });
+  if (member) params.set("member", member);
+  return `/wrap/${encodeURIComponent(wrapId)}?${params.toString()}`;
+}
+
+/**
+ * Where × takes the member: back to where they opened the wrap. `from` is
+ * only ever matched against the known places (never followed as a URL), so
+ * it can't send anyone off-site; anything else, or nothing, means the dashboard.
+ */
+export function wrapCloseHref(from: string | null | undefined, wrapId: string): string {
+  switch (from) {
+    case "feed":
+      return "/whats-new";
+    case "activity":
+      return "/my-posts";
+    case "admin":
+      return `/admin/wraps/${encodeURIComponent(wrapId)}`;
+    default:
+      return "/dashboard";
+  }
+}
+
 // --- Slide colours ------------------------------------------------------------
 
 /**

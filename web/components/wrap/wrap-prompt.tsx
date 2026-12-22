@@ -7,6 +7,7 @@ import { X } from "lucide-react";
 import { postCardAction } from "@/components/spotlight/card-actions";
 import { trackWrap, type WrapSurface } from "@/lib/analytics";
 import { wrapCardKey, type WrapPrompt as WrapPromptData } from "@/lib/wrap";
+import { wrapHref } from "@/lib/wrap-slides";
 
 /**
  * The Nasiha Wrap card (PRD §4.21) on the dashboard and at the top of What's
@@ -53,7 +54,7 @@ export function WrapPrompt({ prompt, surface }: { prompt: WrapPromptData; surfac
         </p>
       </div>
       <Link
-        href={`/wrap/${prompt.wrapId}`}
+        href={wrapHref(prompt.wrapId, surface)}
         onClick={() => trackWrap("card-opened", data)}
         className="shrink-0 rounded-full bg-white px-4 py-2 text-sm font-semibold text-indigo-900 active:scale-95"
       >

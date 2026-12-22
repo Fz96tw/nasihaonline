@@ -2,6 +2,7 @@ import Link from "next/link";
 import { Sparkles } from "lucide-react";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { getActivityWraps } from "@/lib/wrap-server";
+import { wrapHref } from "@/lib/wrap-slides";
 
 /**
  * "Your Nasiha Wraps" on All My Activity (PRD §4.21): every wrap that has
@@ -27,7 +28,7 @@ export async function ActivityWraps({ user }: { user: UserModel }) {
         {wraps.map((wrap) => (
           <li key={wrap.id}>
             <Link
-              href={`/wrap/${wrap.id}`}
+              href={wrapHref(wrap.id, "activity")}
               className="flex items-center gap-3 rounded-[10px] border px-4 py-3 font-medium text-primary active:bg-muted"
             >
               <Sparkles className="h-4 w-4 shrink-0" aria-hidden="true" />

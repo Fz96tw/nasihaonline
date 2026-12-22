@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound, redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { signInHref } from "@/lib/sign-in-link";
-import { buildWrapSlides } from "@/lib/wrap-slides";
+import { buildWrapSlides, wrapCloseHref } from "@/lib/wrap-slides";
 import { resolveWrapView } from "@/lib/wrap-server";
 import { WrapDeck } from "@/components/wrap/wrap-deck";
 
@@ -16,7 +16,13 @@ export const metadata: Metadata = { title: "Your Nasiha Wrap", robots: { index: 
  * withdrawn) → 404, the same as a wrap that doesn't exist. `?member=` lets an
  * admin view a member's slides from the admin preview; for anyone else it 404s.
  */
-export default async function WrapPage({ params, searchParams }: { params: { id: string }; searchParams: { member?: string } }) {
+export default async function WrapPage({
+  params,
+  searchParams,
+}: {
+  params: { id: string };
+  searchParams: { member?: string; from?: string };
+}) {
   const user = await getSessionUser();
   const member = typeof searchParams.member === "string" ? searchParams.member : undefined;
   const view = await resolveWrapView(user, params.id, member);
@@ -48,5 +54,7 @@ export default async function WrapPage({ params, searchParams }: { params: { id:
   });
   const imageHref = `/wrap/${view.wrap.id}/image${member ? `?member=${encodeURIComponent(member)}` : ""}`;
 
-  return <WrapDeck slides={slides} imageHref={imageHref} closeHref={user?.role === "admin" && member ? `/admin/wraps/${view.wrap.id}` : "/dashboard"} />;
+  // × goes back to where the wrap was opened (dashboard, What's New, All My Activity or the admin preview).
+  const from = typeof searchParams.from === "string" ? searchParams.from : undefined;
+  return <WrapDeck slides={slides} imageHref={imageHref} closeHref={wrapCloseHref(member ? "admin" : from, view.wrap.id)} />;
 }

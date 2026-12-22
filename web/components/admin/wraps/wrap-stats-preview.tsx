@@ -5,6 +5,7 @@ import { Button } from "@/components/ui/button";
 import { Table, TableBody, TableCell, TableRow } from "@/components/ui/table";
 import { InviteePicker } from "@/components/members/invitee-picker";
 import { WRAP_PERSONA_LABELS, type WrapResult, type WrapStats } from "@/lib/wrap";
+import { wrapHref } from "@/lib/wrap-slides";
 
 type NumberKey = {
   [K in keyof WrapStats]: WrapStats[K] extends number ? K : never;
@@ -104,7 +105,7 @@ export function WrapStatsPreview({ wrapId, adminId }: { wrapId: string; adminId:
       <div className="flex flex-col gap-2">
         <h3 className="font-semibold">Your stats</h3>
         <StatsTable result={own} />
-        <SlidesLink href={`/wrap/${wrapId}`} />
+        <SlidesLink href={wrapHref(wrapId, "admin")} />
       </div>
       <div className="flex flex-col gap-2">
         <h3 className="font-semibold">Look up a member</h3>
@@ -121,7 +122,7 @@ export function WrapStatsPreview({ wrapId, adminId }: { wrapId: string; adminId:
           </Button>
         </div>
         {lookup && <StatsTable result={lookup} />}
-        {lookup && memberId && <SlidesLink href={`/wrap/${wrapId}?member=${encodeURIComponent(memberId)}`} />}
+        {lookup && memberId && <SlidesLink href={wrapHref(wrapId, "admin", memberId)} />}
       </div>
     </div>
   );

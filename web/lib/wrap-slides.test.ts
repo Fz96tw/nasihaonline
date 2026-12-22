@@ -17,6 +17,8 @@ import {
   summaryNumbers,
   swipeIntent,
   tapDirection,
+  wrapCloseHref,
+  wrapHref,
   wrapImageModel,
 } from "./wrap-slides.ts";
 import { decideWrapView, type WrapStats, type WrapStatusValue } from "./wrap.ts";
@@ -203,6 +205,20 @@ describe("Nasiha Wrap: deck navigation", () => {
 
   test("[AC:b02769f7:ac_4] under reduced motion there's no auto-advance", () => {
     assert.equal(autoAdvanceMs(true), null);
+  });
+});
+
+describe("Nasiha Wrap: closing goes back where it was opened", () => {
+  test("[AC:b02769f7:ac_3] × returns to the dashboard, What's New, All My Activity or the admin preview, and never follows an outside link", () => {
+    assert.equal(wrapHref("w1", "feed"), "/wrap/w1?from=feed");
+    assert.equal(wrapHref("w1", "admin", "m1"), "/wrap/w1?from=admin&member=m1");
+    assert.equal(wrapCloseHref("dashboard", "w1"), "/dashboard");
+    assert.equal(wrapCloseHref("feed", "w1"), "/whats-new");
+    assert.equal(wrapCloseHref("activity", "w1"), "/my-posts");
+    assert.equal(wrapCloseHref("admin", "w1"), "/admin/wraps/w1");
+    for (const odd of [undefined, null, "", "https://evil.example", "//evil.example", "/settings"]) {
+      assert.equal(wrapCloseHref(odd, "w1"), "/dashboard", `from=${String(odd)} falls back to the dashboard`);
+    }
   });
 });
 
