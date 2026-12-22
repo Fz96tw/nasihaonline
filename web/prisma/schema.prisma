@@ -3511,6 +3511,9 @@ model Wrap {
   closingMessage String?
   // The dashboard / What's New card's headline; null means "{title} is ready".
   cardMessage    String?
+  // "Show the card again": member dismissals of this wrap's card made before
+  // this time no longer hide it (later ones still do). Null: never reset.
+  cardResetAt    DateTime?
   status         WrapStatus @default(draft)
   createdById    String
   createdBy      User       @relation("WrapCreatedBy", fields: [createdById], references: [id])

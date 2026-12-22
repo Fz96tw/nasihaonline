@@ -28,19 +28,23 @@ export function WrapLifecycle({
   status,
   phase,
   pilotMembers,
+  cardResetAt,
 }: {
   wrapId: string;
   status: WrapStatusValue;
   phase: WrapPhase;
   pilotMembers: PilotMember[];
+  /** When an admin last pressed "Show the card again", as an ISO string (null: never). */
+  cardResetAt: string | null;
 }) {
   const router = useRouter();
   const [memberIds, setMemberIds] = useState(pilotMembers.map((m) => m.id));
-  const [busy, setBusy] = useState<WrapAction | null>(null);
+  const [busy, setBusy] = useState<WrapAction | "reshow" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [confirmWithdraw, setConfirmWithdraw] = useState(false);
+  const [confirmReshow, setConfirmReshow] = useState(false);
 
-  async function run(action: WrapAction) {
+  async function run(action: WrapAction | "reshow") {
     setBusy(action);
     setError(null);
     try {
@@ -57,6 +61,7 @@ export function WrapLifecycle({
   const canLaunch = status === "draft" || status === "pilot" || status === "withdrawn";
   const canEnd = status === "live" && phase !== "ended";
   const canWithdraw = status === "pilot" || status === "live" || status === "ended";
+  const canReshow = phase === "pilot" || phase === "scheduled" || phase === "showing";
 
   return (
     <div className="flex flex-col gap-5">
@@ -90,12 +95,47 @@ export function WrapLifecycle({
             {busy === "end" ? "Ending…" : "End now"}
           </Button>
         )}
+        {canReshow && (
+          <Button variant="outline" onClick={() => setConfirmReshow(true)} disabled={busy !== null}>
+            {busy === "reshow" ? "Showing…" : "Show the card again"}
+          </Button>
+        )}
         {canWithdraw && (
           <Button variant="destructive" onClick={() => setConfirmWithdraw(true)} disabled={busy !== null}>
             Withdraw
           </Button>
         )}
       </div>
+      {canReshow && cardResetAt && (
+        <p className="text-sm text-muted-foreground">
+          Card last shown again {new Date(cardResetAt).toLocaleString()}.
+        </p>
+      )}
+
+      <AlertDialog open={confirmReshow} onOpenChange={setConfirmReshow}>
+        <AlertDialogContent>
+          <AlertDialogHeader>
+            <AlertDialogTitle>Show the card again?</AlertDialogTitle>
+            <AlertDialogDescription>
+              Everyone who dismissed this wrap&apos;s card will see it again on their dashboard and What&apos;s New. Anyone who
+              dismisses it after this stays dismissed.
+            </AlertDialogDescription>
+          </AlertDialogHeader>
+          <AlertDialogFooter className="gap-2 sm:gap-2">
+            <Button variant="outline" onClick={() => setConfirmReshow(false)}>
+              Cancel
+            </Button>
+            <Button
+              onClick={() => {
+                setConfirmReshow(false);
+                void run("reshow");
+              }}
+            >
+              Show it again
+            </Button>
+          </AlertDialogFooter>
+        </AlertDialogContent>
+      </AlertDialog>
 
       {error && (
         <p className="text-sm text-destructive" role="alert">

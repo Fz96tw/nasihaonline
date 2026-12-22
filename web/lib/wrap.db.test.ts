@@ -463,6 +463,24 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     assert.equal((await server.getWrapPrompt(viewer("c"), at("2032-02-01")))?.wrapId, later.id, "the next wrap shows a fresh card");
   });
 
+  it("[AC:cd2f6f71:ac_4] Show the card again brings it back for members who dismissed it; dismissing again hides it", async () => {
+    const now = at("2031-02-01");
+    assert.equal(await server.getWrapPrompt(viewer("c"), now), null, "dismissed in the test above");
+    await server.resetWrapCard(ids.admin, ids.future);
+    assert.equal((await server.getWrapPrompt(viewer("c"), now))?.wrapId, ids.future, "back after the reset");
+    const state = await db.engagementCardState.findFirst({ where: { userId: ids.c, cardKey: `wrap:${ids.future}` } });
+    assert.ok(state, "the member's own dismissal row is left in place");
+
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    await dismiss("c", ids.future);
+    assert.equal(await server.getWrapPrompt(viewer("c"), now), null, "a dismissal after the reset still hides it");
+
+    const ended = await futureWrap("Ended reset", "ended", "2036-01-01", "2036-02-01");
+    await assert.rejects(server.resetWrapCard(ids.admin, ended.id), /no card to show again/);
+    const log = await db.adminActionLog.findMany({ where: { entityType: "Wrap", entityId: ids.future, action: "wrap.card_reset" } });
+    assert.equal(log.length, 1);
+  });
+
   it("[AC:cd2f6f71:ac_5] once the window passes or the wrap is ended there's no card, and All My Activity lists it", async () => {
     const after = at("2031-04-01");
     assert.equal(await server.getWrapPrompt(viewer("a"), after), null);

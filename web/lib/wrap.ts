@@ -422,6 +422,22 @@ export function wrapCardKey(wrapId: string): string {
 }
 
 export type WrapPromptCandidate = WrapWindow & { isPilotMember: boolean; cardMessage?: string | null };
+
+/**
+ * Whether a member's dismissal of a wrap's card still hides it: yes, unless
+ * an admin pressed "Show the card again" after it (the wrap's cardResetAt).
+ */
+export function isDismissalActive(dismissedAt: Date, cardResetAt: Date | null | undefined): boolean {
+  return !cardResetAt || dismissedAt.getTime() > cardResetAt.getTime();
+}
+
+/** "Show the card again" only makes sense while the card can show: a pilot, or a live wrap that hasn't ended. */
+export function assertCardResettable(wrap: Pick<WrapWindow, "status" | "showStart" | "showEnd">, now: Date): void {
+  const phase = wrapPhase(wrap, now);
+  if (phase !== "pilot" && phase !== "scheduled" && phase !== "showing") {
+    throw new WrapError(`A ${WRAP_PHASE_LABELS[phase].toLowerCase()} wrap has no card to show again.`);
+  }
+}
 export type WrapPrompt = { wrapId: string; title: string; headline: string; phase: "pilot" | "live" };
 
 /** The card's headline: the admin's card message if set, otherwise "{title} is ready". */

@@ -64,6 +64,8 @@ export const wrapActionSchema = z.discriminatedUnion("action", [
   z.object({ action: z.literal("launch") }),
   z.object({ action: z.literal("end") }),
   z.object({ action: z.literal("withdraw") }),
+  // "Show the card again" (resets members' dismissals of the wrap card).
+  z.object({ action: z.literal("reshow") }),
 ]);
 
 export const wrapStatsQuerySchema = z.object({ userId: z.string().min(1).max(64) });

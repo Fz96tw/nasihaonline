@@ -15,6 +15,8 @@ import {
   selectWrapPrompt,
   wrapCardKey,
   wrapsForActivity,
+  assertCardResettable,
+  isDismissalActive,
   WrapError,
   type WrapAction,
   type WrapPrompt,
@@ -150,7 +152,7 @@ export async function resolveWrapView(
 export async function getWrapPrompt(user: NonNullable<WrapViewer>, now: Date = new Date()): Promise<WrapPrompt | null> {
   const wraps = await db.wrap.findMany({
     where: { status: { in: ["pilot", "live"] }, showEnd: { gt: now } },
-    select: { id: true, title: true, cardMessage: true, status: true, showStart: true, showEnd: true },
+    select: { id: true, title: true, cardMessage: true, cardResetAt: true, status: true, showStart: true, showEnd: true },
     orderBy: { showStart: "desc" },
   });
   if (wraps.length === 0) return null;
@@ -159,16 +161,35 @@ export async function getWrapPrompt(user: NonNullable<WrapViewer>, now: Date = n
     db.wrapPilotMember.findMany({ where: { userId: user.id, wrapId: { in: ids } }, select: { wrapId: true } }),
     db.engagementCardState.findMany({
       where: { userId: user.id, cardKey: { in: ids.map(wrapCardKey) } },
-      select: { cardKey: true },
+      select: { cardKey: true, updatedAt: true },
     }),
   ]);
   const pilotIds = new Set(pilotRows.map((r) => r.wrapId));
+  // A dismissal made before the admin's "Show the card again" no longer counts.
+  const resetAt = new Map(wraps.map((w) => [wrapCardKey(w.id), w.cardResetAt]));
+  const activeDismissals = dismissed.filter((d) => isDismissalActive(d.updatedAt, resetAt.get(d.cardKey)));
   return selectWrapPrompt(
     user,
     wraps.map((w) => ({ ...w, isPilotMember: pilotIds.has(w.id) })),
-    new Set(dismissed.map((d) => d.cardKey)),
+    new Set(activeDismissals.map((d) => d.cardKey)),
     now,
   );
+}
+
+/**
+ * "Show the card again": brings the wrap's card back on the dashboard and
+ * What's New for every member who dismissed it, by ignoring dismissals made
+ * before now. Members' own dismissal rows are left untouched; dismissing again
+ * afterwards hides it again. Only for a pilot or a live wrap that hasn't ended.
+ */
+export async function resetWrapCard(adminId: string, wrapId: string, now: Date = new Date()) {
+  return db.$transaction(async (tx) => {
+    const wrap = await requireWrap(tx, wrapId);
+    assertCardResettable(wrap, now);
+    const updated = await tx.wrap.update({ where: { id: wrapId }, data: { cardResetAt: now } });
+    await recordAdminAction({ actorId: adminId, action: "wrap.card_reset", entityType: ENTITY, entityId: wrapId }, tx);
+    return updated;
+  });
 }
 
 /** The wraps All My Activity lists for `user`, newest first (wrapsForActivity). */

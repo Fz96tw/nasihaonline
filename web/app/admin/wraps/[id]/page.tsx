@@ -48,6 +48,7 @@ export default async function AdminWrapPage({ params }: { params: { id: string }
             wrapId={wrap.id}
             status={wrap.status}
             phase={phase}
+            cardResetAt={wrap.cardResetAt ? wrap.cardResetAt.toISOString() : null}
             pilotMembers={wrap.pilotMembers.map((m) => ({ id: m.user.id, name: m.user.name, avatarUrl: m.user.profile?.avatarUrl ?? null }))}
           />
         </CardContent>

@@ -4,6 +4,8 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  assertCardResettable,
+  isDismissalActive,
   loadWrapPromptOrNone,
   selectWrapPrompt,
   wrapCardHeadline,
@@ -14,7 +16,7 @@ import {
 } from "./wrap.ts";
 import { WRAP_EVENTS, trackWrap } from "./analytics.ts";
 import { engagementCardActionSchema } from "./validation/engagement-cards.ts";
-import { wrapFieldsSchema } from "./validation/wrap.ts";
+import { wrapActionSchema, wrapFieldsSchema } from "./validation/wrap.ts";
 
 const FIELDS = { title: "Your 2026 on NASIHA", activityStart: "2026-01-01", activityEnd: "2026-12-31", showStart: "2026-12-26", showEnd: "2027-01-31" };
 
@@ -94,6 +96,24 @@ describe("Nasiha Wrap: card message", () => {
     assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "  Hello  " }).cardMessage, "Hello");
     assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "" }).cardMessage, null);
     assert.equal(wrapFieldsSchema.safeParse({ ...FIELDS, cardMessage: "x".repeat(121) }).success, false);
+  });
+});
+
+describe("Nasiha Wrap: show the card again", () => {
+  test("[AC:cd2f6f71:ac_4] an admin reset brings back dismissed cards; a dismissal after the reset still hides it", () => {
+    const reset = new Date("2026-12-28T10:00:00Z");
+    assert.equal(isDismissalActive(new Date("2026-12-27T10:00:00Z"), null), true, "no reset: dismissals hold");
+    assert.equal(isDismissalActive(new Date("2026-12-27T10:00:00Z"), reset), false, "dismissed before the reset: shown again");
+    assert.equal(isDismissalActive(new Date("2026-12-28T11:00:00Z"), reset), true, "dismissed again after: stays hidden");
+
+    assertCardResettable(wrap("p1", "pilot"), NOW);
+    assertCardResettable(wrap("w1", "live"), NOW);
+    assertCardResettable(wrap("s1", "live", { showStart: day("2027-01-05") }), NOW);
+    for (const status of ["draft", "ended", "withdrawn"] as const) {
+      assert.throws(() => assertCardResettable(wrap("x", status), NOW), /no card to show again/);
+    }
+    assert.throws(() => assertCardResettable(wrap("w1", "live", { showEnd: day("2026-12-27") }), NOW), /no card to show again/);
+    assert.ok(wrapActionSchema.safeParse({ action: "reshow" }).success);
   });
 });
 
