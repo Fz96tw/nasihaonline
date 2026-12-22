@@ -1,3 +1,4 @@
+import { Suspense } from "react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { ArrowLeft } from "lucide-react";
@@ -14,6 +15,7 @@ import { MEETING_REQUEST_STATUS_LABELS, MEETING_REQUEST_STATUS_BADGE_VARIANT } f
 import { MySubmissionsTable } from "@/components/library/my-submissions-table";
 import { MyPostsTabs } from "@/components/my-posts/my-posts-tabs";
 import { ActivityTable, type ActivityRow, type BadgeVariant } from "@/components/my-posts/activity-table";
+import { ActivityWraps } from "@/components/wrap/activity-wraps";
 
 export const metadata: Metadata = {
   title: "All My Activity",
@@ -138,6 +140,11 @@ export default async function MyPostsPage() {
           meetings.
         </p>
       </div>
+
+      {/* Nasiha Wraps the member has seen (§4.21); its own Suspense, left out if it fails. */}
+      <Suspense fallback={null}>
+        <ActivityWraps user={user} />
+      </Suspense>
 
       <MyPostsTabs
         allCount={allRows.length}

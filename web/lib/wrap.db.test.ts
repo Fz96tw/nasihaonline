@@ -406,4 +406,79 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     if (view.kind === "not_ready") assert.equal(view.wrap.id, wrapId);
     assert.equal(await db.wrapMemberStats.count({ where: { wrapId, userId: ids.c } }), 0);
   });
+
+  // --- Part 3: dashboard card, What's New row, All My Activity (getWrapPrompt, getActivityWraps) ---
+  // Show windows years ahead, judged at a fixed `now`, so wraps from the tests above never interfere.
+
+  const at = (iso: string) => new Date(`${iso}T12:00:00Z`);
+  const futureWrap = (title: string, status: "pilot" | "live" | "ended" | "withdrawn", start: string, end: string) =>
+    db.wrap.create({
+      data: {
+        title,
+        activityStart: period.start,
+        activityEnd: period.end,
+        showStart: at(start),
+        showEnd: at(end),
+        status,
+        createdById: ids.admin,
+      },
+    });
+  const dismiss = async (key: string, wrapId: string) => {
+    const { recordEngagementCardAction } = await import("@/lib/spotlight-server");
+    const { wrapCardKey } = await import("@/lib/wrap");
+    await recordEngagementCardAction(ids[key], wrapCardKey(wrapId), "opted_out");
+  };
+
+  it("[AC:cd2f6f71:ac_1] [AC:cd2f6f71:ac_2] a live wrap's card goes to every member; a pilot's only to its members and admins", async () => {
+    const pilot = await futureWrap("Pilot 2031", "pilot", "2031-01-01", "2031-03-01");
+    await db.wrapPilotMember.create({ data: { wrapId: pilot.id, userId: ids.b } });
+    const now = at("2031-02-01");
+    assert.deepEqual(await server.getWrapPrompt(viewer("b"), now), { wrapId: pilot.id, title: "Pilot 2031", phase: "pilot" });
+    assert.equal(await server.getWrapPrompt(viewer("c"), now), null, "not a pilot member");
+    assert.equal((await server.getWrapPrompt(viewer("admin", "admin"), now))?.wrapId, pilot.id);
+
+    await db.wrap.update({ where: { id: pilot.id }, data: { status: "live" } });
+    for (const key of ["a", "b", "c"]) {
+      assert.deepEqual(await server.getWrapPrompt(viewer(key), now), { wrapId: pilot.id, title: "Pilot 2031", phase: "live" });
+    }
+    assert.equal(await server.getWrapPrompt(viewer("c"), at("2030-12-01")), null, "not before the show window opens");
+    ids.future = pilot.id;
+  });
+
+  it("[AC:cd2f6f71:ac_4] a dismissal hides the card for that member and wrap only, holds after a pilot launches, and the next wrap is fresh", async () => {
+    const now = at("2031-02-01");
+    await dismiss("c", ids.future);
+    assert.equal(await server.getWrapPrompt(viewer("c"), now), null);
+    assert.equal((await server.getWrapPrompt(viewer("a"), now))?.wrapId, ids.future, "other members still see it");
+
+    const pilot = await futureWrap("Pilot 2033", "pilot", "2033-01-01", "2033-03-01");
+    await db.wrapPilotMember.create({ data: { wrapId: pilot.id, userId: ids.b } });
+    await dismiss("b", pilot.id);
+    await db.wrap.update({ where: { id: pilot.id }, data: { status: "live" } });
+    assert.equal(await server.getWrapPrompt(viewer("b"), at("2033-02-01")), null, "the pilot dismissal holds after launch");
+
+    const later = await futureWrap("Wrap 2032", "live", "2032-01-01", "2032-03-01");
+    assert.equal((await server.getWrapPrompt(viewer("c"), at("2032-02-01")))?.wrapId, later.id, "the next wrap shows a fresh card");
+  });
+
+  it("[AC:cd2f6f71:ac_5] once the window passes or the wrap is ended there's no card, and All My Activity lists it", async () => {
+    const after = at("2031-04-01");
+    assert.equal(await server.getWrapPrompt(viewer("a"), after), null);
+    assert.ok((await server.getActivityWraps(viewer("a"), after)).some((w) => w.id === ids.future), "listed once its window has passed");
+
+    const ended = await futureWrap("Ended 2034", "ended", "2034-01-01", "2034-01-10");
+    const inWindow = at("2034-01-05");
+    assert.equal(await server.getWrapPrompt(viewer("a"), inWindow), null, "End now removes the card");
+    assert.ok((await server.getActivityWraps(viewer("a"), inWindow)).some((w) => w.id === ended.id));
+  });
+
+  it("[AC:cd2f6f71:ac_6] a withdrawn wrap shows on none of the three surfaces, for members or admins", async () => {
+    const withdrawn = await futureWrap("Withdrawn 2035", "withdrawn", "2035-01-01", "2035-03-01");
+    await db.wrapPilotMember.create({ data: { wrapId: withdrawn.id, userId: ids.b } });
+    for (const key of ["b", "c", "admin"]) {
+      const v = viewer(key, key === "admin" ? "admin" : "member");
+      assert.equal(await server.getWrapPrompt(v, at("2035-02-01")), null);
+      assert.ok(!(await server.getActivityWraps(v, at("2035-04-01"))).some((w) => w.id === withdrawn.id));
+    }
+  });
 });

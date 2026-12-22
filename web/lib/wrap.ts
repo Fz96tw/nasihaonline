@@ -411,3 +411,63 @@ export function decideWrapView(
   if (!wrap) return "not_found";
   return canViewWrapStats(viewer, wrap, targetUserId ?? viewer.id, opts, now) ? "ok" : "not_found";
 }
+
+// --- Discovery: dashboard card, What's New row, All My Activity --------------
+
+/** The EngagementCardState key a member's dismissal of a wrap's card is stored under (one per wrap). */
+export function wrapCardKey(wrapId: string): string {
+  return `wrap:${wrapId}`;
+}
+
+export type WrapPromptCandidate = WrapWindow & { isPilotMember: boolean };
+export type WrapPrompt = { wrapId: string; title: string; phase: "pilot" | "live" };
+
+/**
+ * The wrap the dashboard card and the What's New row point a member at, if
+ * any: a Live wrap inside its show window first, otherwise a Pilot the member
+ * is in (admins see every pilot). Never a draft, scheduled, ended or withdrawn
+ * wrap, and never one the member dismissed (the dismissal is per wrap, so a
+ * pilot dismissal still holds after launch, and the next wrap is fresh).
+ */
+export function selectWrapPrompt(
+  viewer: WrapViewer,
+  candidates: WrapPromptCandidate[],
+  dismissedKeys: ReadonlySet<string>,
+  now: Date,
+): WrapPrompt | null {
+  const eligible = candidates.filter((wrap) => {
+    const phase = wrapPhase(wrap, now);
+    if (phase !== "showing" && phase !== "pilot") return false;
+    if (dismissedKeys.has(wrapCardKey(wrap.id))) return false;
+    return canViewWrap(viewer, wrap, { isPilotMember: wrap.isPilotMember }, now);
+  });
+  const live = eligible.find((wrap) => wrapPhase(wrap, now) === "showing");
+  const pick = live ?? eligible.find((wrap) => wrapPhase(wrap, now) === "pilot");
+  if (!pick) return null;
+  return { wrapId: pick.id, title: pick.title, phase: pick === live ? "live" : "pilot" };
+}
+
+/**
+ * The wraps All My Activity lists: ones that have opened to members (showing
+ * or ended) and that the viewer can see. Withdrawn wraps are never listed,
+ * not even for admins; nor are drafts, pilots or scheduled wraps.
+ */
+export function wrapsForActivity<W extends WrapWindow>(viewer: WrapViewer, wraps: W[], now: Date): W[] {
+  return wraps.filter((wrap) => {
+    const phase = wrapPhase(wrap, now);
+    return (phase === "showing" || phase === "ended") && canViewWrap(viewer, wrap, { isPilotMember: false }, now);
+  });
+}
+
+/** Loads the card through `load`; a failure means no card, never a broken dashboard or feed. */
+export async function loadWrapPromptOrNone(
+  load: () => Promise<WrapPrompt | null>,
+  log: (message: string, error: unknown) => void = console.error,
+): Promise<WrapPrompt | null> {
+  try {
+    return await load();
+  } catch (error) {
+    log("[wrap] loading the wrap card failed; showing none", error);
+    return null;
+  }
+}

@@ -6,6 +6,7 @@ import { wrapDayInputs } from "@/lib/validation/wrap";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { WrapForm } from "@/components/admin/wraps/wrap-form";
+import { WRAP_EVENTS } from "@/lib/analytics";
 
 /**
  * Nasiha Wrap (PRD §4.21): every wrap with its state, and a form to create a
@@ -76,6 +77,24 @@ export default async function AdminWrapsPage() {
               closingMessage: "",
             }}
           />
+        </CardContent>
+      </Card>
+      <Card>
+        <CardHeader>
+          <CardTitle>Analytics</CardTitle>
+          <CardDescription>
+            Umami events for the dashboard card and What&apos;s New row. They carry only the surface and whether the wrap is in pilot or
+            live, never the member, the wrap or any stats.
+          </CardDescription>
+        </CardHeader>
+        <CardContent>
+          <ul className="flex flex-col gap-2 text-sm">
+            {WRAP_EVENTS.map(({ event, meaning }) => (
+              <li key={event}>
+                <code className="font-mono text-xs">wrap-{event}</code>: {meaning}
+              </li>
+            ))}
+          </ul>
         </CardContent>
       </Card>
     </main>

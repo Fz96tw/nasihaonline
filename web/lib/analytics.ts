@@ -86,3 +86,24 @@ export function trackSpotlight(
     // Analytics must never break the UI.
   }
 }
+
+// Nasiha Wrap (PRD §4.21): the dashboard card and What's New row. Only where
+// it was (surface) and whether the wrap is in pilot or live: never the wrap's
+// id or title, the member, or any of their stats.
+export type WrapEvent = "card-viewed" | "card-opened" | "card-dismissed";
+export type WrapSurface = "dashboard" | "feed";
+
+/** Every wrap card event, as Umami names it (wrap-…): listed on /admin/wraps. */
+export const WRAP_EVENTS: { event: WrapEvent; meaning: string }[] = [
+  { event: "card-viewed", meaning: "The wrap card came into view (by surface: dashboard or feed, and phase: pilot or live)" },
+  { event: "card-opened", meaning: "See your wrap was tapped (by surface and phase)" },
+  { event: "card-dismissed", meaning: "× on the wrap card: hidden on every device for that wrap (by surface and phase)" },
+];
+
+export function trackWrap(event: WrapEvent, data: { surface: WrapSurface; phase: "pilot" | "live" }) {
+  try {
+    (window as UmamiWindow).umami?.track?.(`wrap-${event}`, { surface: data.surface, phase: data.phase });
+  } catch {
+    // Analytics must never break the UI.
+  }
+}

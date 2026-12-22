@@ -14,6 +14,7 @@ import { InboxWidget } from "@/components/dashboard/inbox-widget";
 import { QuickActionsWidget } from "@/components/dashboard/quick-actions-widget";
 import { QuickRecordingsSection } from "@/components/dashboard/quick-recordings-section";
 import { TrendingSection } from "@/components/dashboard/trending-section";
+import { WrapPromptLoader } from "@/components/wrap/wrap-prompt-loader";
 import { Card, CardContent, CardHeader } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { Badge } from "@/components/ui/badge";
@@ -100,6 +101,11 @@ export default async function DashboardPage() {
           </Link>
         </div>
       </div>
+
+      {/* Nasiha Wrap card (§4.21): its own Suspense, and no card if it fails to load. */}
+      <Suspense fallback={null}>
+        <WrapPromptLoader user={user} surface="dashboard" />
+      </Suspense>
 
       <Suspense fallback={null}>
         <PendingConfirmationsWidget userId={user.id} />

@@ -104,3 +104,59 @@ describe("Nasiha Wrap deck mechanics", () => {
     }
   });
 });
+
+describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () => {
+  const dashboard = read("app/(member)/dashboard/page.tsx");
+  const whatsNew = read("app/(member)/whats-new/page.tsx");
+  const myPosts = read("app/(member)/my-posts/page.tsx");
+  const prompt = read("components/wrap/wrap-prompt.tsx");
+  const loader = read("components/wrap/wrap-prompt-loader.tsx");
+  const nudgeLoader = read("components/spotlight/spotlight-nudge-loader.tsx");
+
+  test("[AC:cd2f6f71:ac_1] [AC:cd2f6f71:ac_2] the dashboard and What's New show the card from getWrapPrompt, linking to the member's wrap", () => {
+    assert.match(dashboard, /<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="dashboard" \/>/);
+    assert.match(whatsNew, /<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="feed" \/>/);
+    assert.match(loader, /await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)/);
+    assert.match(prompt, /href=\{`\/wrap\/\$\{prompt\.wrapId\}`\}/);
+    assert.match(read("lib/wrap-server.ts"), /return selectWrapPrompt\(/);
+  });
+
+  test("[AC:cd2f6f71:ac_3] the row takes the onboarding card's slot ahead of it, on the plain browse view, in its own Suspense", () => {
+    const row = whatsNew.indexOf('<WrapPromptLoader user={user} surface="feed" />');
+    const nudge = whatsNew.indexOf("<SpotlightNudgeLoader");
+    assert.ok(row > 0 && row < nudge && nudge < whatsNew.indexOf("<FeedList"), "above the onboarding card, above the feed");
+    assert.match(whatsNew, /\{summaryRowAllowed\(q, activeType\) && \(\s*<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="feed" \/>\s*<\/Suspense>\s*\)\}/);
+    // The onboarding/launch card yields while a wrap row is due.
+    assert.match(nudgeLoader, /if \(await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)\) return null;\s*const \{ card, careerStage \} = await loadNudgeOrNone/);
+    // Ordinary page content: no dialog, portal or fixed positioning.
+    assert.doesNotMatch(prompt, /<\w*Dialog|createPortal|className="[^"]*\bfixed\b/);
+  });
+
+  test("[AC:cd2f6f71:ac_4] × records the member's own per-wrap dismissal through the engagement-cards endpoint, read back on every surface", () => {
+    assert.match(prompt, /postCardAction\(wrapCardKey\(prompt\.wrapId\), "opted_out"\)/);
+    assert.match(read("components/spotlight/card-actions.ts"), /post\("\/api\/me\/engagement-cards", \{ cardKey, action \}\)/);
+    assert.match(read("lib/wrap-server.ts"), /db\.engagementCardState\.findMany\(\{\s*where: \{ userId: user\.id, cardKey: \{ in: ids\.map\(wrapCardKey\) \} \}/);
+  });
+
+  test("[AC:cd2f6f71:ac_5] [AC:cd2f6f71:ac_6] All My Activity lists the member's wraps from getActivityWraps, in its own Suspense", () => {
+    assert.match(myPosts, /<Suspense fallback=\{null\}>\s*<ActivityWraps user=\{user\} \/>/);
+    const list = read("components/wrap/activity-wraps.tsx");
+    assert.match(list, /wraps = await getActivityWraps\(user\)/);
+    assert.match(list, /href=\{`\/wrap\/\$\{wrap\.id\}`\}/);
+    assert.match(read("lib/wrap-server.ts"), /return wrapsForActivity\(user, wraps, now\)/);
+  });
+
+  test("[AC:cd2f6f71:ac_7] a failing card or list load leaves the dashboard, What's New and All My Activity rendering without it", () => {
+    assert.match(loader, /if \(!prompt\) return null;/);
+    assert.match(read("components/wrap/activity-wraps.tsx"), /\} catch \(error\) \{[\s\S]*?return null;/);
+    assert.match(nudgeLoader, /loadWrapPromptOrNone\(/, "the onboarding card's check is failure-safe too");
+  });
+
+  test("[INV:analytics-no-personal-data] [AC:cd2f6f71:ac_8] the card is tracked with only its surface and phase", () => {
+    const calls = prompt.match(/trackWrap\([^)]*\)/g) ?? [];
+    assert.equal(calls.length, 3);
+    for (const call of calls) assert.doesNotMatch(call, /wrapId|title|name|stats|\bid\b/, call);
+    assert.match(prompt, /const data = \{ surface, phase: prompt\.phase \};/);
+    assert.match(read("lib/analytics.ts"), /umami\?\.track\?\.\(`wrap-\$\{event\}`, \{ surface: data\.surface, phase: data\.phase \}\)/);
+  });
+});

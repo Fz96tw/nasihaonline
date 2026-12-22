@@ -16,6 +16,7 @@ import {
   type FeedFilter,
 } from "@/lib/feed";
 import { SpotlightNudgeLoader } from "@/components/spotlight/spotlight-nudge-loader";
+import { WrapPromptLoader } from "@/components/wrap/wrap-prompt-loader";
 import { summaryRowAllowed, whatsNewInitialPane } from "@/lib/spotlight";
 import { FeedList } from "@/components/feed/feed-list";
 import { SpotlightSummaryRow } from "@/components/spotlight/spotlight-summary-row";
@@ -197,6 +198,15 @@ export default async function WhatsNewPage({
       </div>
 
       <ThisWeekEventsStrip />
+
+      {/* The Nasiha Wrap row (§4.21): in the onboarding/launch card's slot, ahead of
+          it (that card yields while a wrap is due), on the plain browse view only.
+          Its own Suspense boundary; a failure means no row, never a broken feed. */}
+      {summaryRowAllowed(q, activeType) && (
+        <Suspense fallback={null}>
+          <WrapPromptLoader user={user} surface="feed" />
+        </Suspense>
+      )}
 
       {/* The due onboarding or launch card (§4.19, 1.14), at the top of the plain
           browse view only. Its own Suspense boundary, so a slow query never delays

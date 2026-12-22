@@ -11,8 +11,12 @@ import {
   getWrapWith,
   planWrapAction,
   planWrapEdit,
+  selectWrapPrompt,
+  wrapCardKey,
+  wrapsForActivity,
   WrapError,
   type WrapAction,
+  type WrapPrompt,
   type WrapFields,
   type WrapResult,
   type WrapStats,
@@ -124,6 +128,46 @@ export async function resolveWrapView(
     member: { id: member.id, name: member.name ?? "NASIHA member" },
     stats: result.stats,
   };
+}
+
+// --- Discovery: dashboard card, What's New row, All My Activity ----------------
+
+/**
+ * The wrap card due for `user` (selectWrapPrompt), or null: a few small
+ * queries, run by the card and by the onboarding card that yields to it.
+ */
+export async function getWrapPrompt(user: NonNullable<WrapViewer>, now: Date = new Date()): Promise<WrapPrompt | null> {
+  const wraps = await db.wrap.findMany({
+    where: { status: { in: ["pilot", "live"] }, showEnd: { gt: now } },
+    select: { id: true, title: true, status: true, showStart: true, showEnd: true },
+    orderBy: { showStart: "desc" },
+  });
+  if (wraps.length === 0) return null;
+  const ids = wraps.map((w) => w.id);
+  const [pilotRows, dismissed] = await Promise.all([
+    db.wrapPilotMember.findMany({ where: { userId: user.id, wrapId: { in: ids } }, select: { wrapId: true } }),
+    db.engagementCardState.findMany({
+      where: { userId: user.id, cardKey: { in: ids.map(wrapCardKey) } },
+      select: { cardKey: true },
+    }),
+  ]);
+  const pilotIds = new Set(pilotRows.map((r) => r.wrapId));
+  return selectWrapPrompt(
+    user,
+    wraps.map((w) => ({ ...w, isPilotMember: pilotIds.has(w.id) })),
+    new Set(dismissed.map((d) => d.cardKey)),
+    now,
+  );
+}
+
+/** The wraps All My Activity lists for `user`, newest first (wrapsForActivity). */
+export async function getActivityWraps(user: NonNullable<WrapViewer>, now: Date = new Date()) {
+  const wraps = await db.wrap.findMany({
+    where: { status: { in: ["live", "ended"] }, showStart: { lte: now } },
+    select: { id: true, title: true, status: true, showStart: true, showEnd: true },
+    orderBy: { showStart: "desc" },
+  });
+  return wrapsForActivity(user, wraps, now);
 }
 
 // --- Admin ----------------------------------------------------------------
