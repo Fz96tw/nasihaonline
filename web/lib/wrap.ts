@@ -476,7 +476,8 @@ export function personalizeCardHeadline(headline: string, memberName: string | n
 /**
  * The wrap the dashboard card and the What's New row point a member at, if
  * any: a Live wrap inside its show window first, otherwise a Pilot the member
- * is in (admins see every pilot). Never a draft, scheduled, ended or withdrawn
+ * is on the list for. Admins get a pilot's card only if they're on its list
+ * too (they preview any wrap from the admin page instead). Never a draft, scheduled, ended or withdrawn
  * wrap, and never one the member dismissed (the dismissal is per wrap, so a
  * pilot dismissal still holds after launch, and the next wrap is fresh).
  */
@@ -490,6 +491,8 @@ export function selectWrapPrompt(
     const phase = wrapPhase(wrap, now);
     if (phase !== "showing" && phase !== "pilot") return false;
     if (dismissedKeys.has(wrapCardKey(wrap.id))) return false;
+    // A pilot's card is for its pilot members only, admins included only when they're on the list.
+    if (phase === "pilot" && !wrap.isPilotMember) return false;
     return canViewWrap(viewer, wrap, { isPilotMember: wrap.isPilotMember }, now);
   });
   const live = eligible.find((wrap) => wrapPhase(wrap, now) === "showing");

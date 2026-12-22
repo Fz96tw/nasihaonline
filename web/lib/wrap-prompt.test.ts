@@ -39,10 +39,11 @@ describe("Nasiha Wrap: which wrap the card shows", () => {
     assert.equal(selectWrapPrompt(null, [wrap("w1", "live")], none, NOW), null);
   });
 
-  test("[AC:cd2f6f71:ac_2] a Pilot is shown only to its pilot members and admins; a live wrap comes first", () => {
+  test("[AC:cd2f6f71:ac_2] a Pilot's card is shown only to its pilot members (admins only if they're on the list); a live wrap comes first", () => {
     assert.equal(selectWrapPrompt(member, [wrap("p1", "pilot", { isPilotMember: true })], none, NOW)?.phase, "pilot");
     assert.equal(selectWrapPrompt(member, [wrap("p1", "pilot")], none, NOW), null);
-    assert.equal(selectWrapPrompt(admin, [wrap("p1", "pilot")], none, NOW)?.wrapId, "p1");
+    assert.equal(selectWrapPrompt(admin, [wrap("p1", "pilot")], none, NOW), null, "an admin not on the pilot list gets no card");
+    assert.equal(selectWrapPrompt(admin, [wrap("p1", "pilot", { isPilotMember: true })], none, NOW)?.wrapId, "p1", "an admin on the list does");
     assert.equal(selectWrapPrompt(admin, [wrap("p1", "pilot"), wrap("w1", "live")], none, NOW)?.wrapId, "w1");
     assert.equal(selectWrapPrompt(admin, [wrap("d1", "draft")], none, NOW), null, "admins don't get a card for drafts");
   });

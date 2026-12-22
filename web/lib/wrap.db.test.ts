@@ -431,7 +431,7 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     await recordEngagementCardAction(ids[key], wrapCardKey(wrapId), "opted_out");
   };
 
-  it("[AC:cd2f6f71:ac_1] [AC:cd2f6f71:ac_2] a live wrap's card goes to every member; a pilot's only to its members and admins", async () => {
+  it("[AC:cd2f6f71:ac_1] [AC:cd2f6f71:ac_2] a live wrap's card goes to every member; a pilot's only to its pilot members", async () => {
     const pilot = await futureWrap("Pilot 2031", "pilot", "2031-01-01", "2031-03-01");
     await db.wrapPilotMember.create({ data: { wrapId: pilot.id, userId: ids.b } });
     const now = at("2031-02-01");
@@ -442,7 +442,7 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
       "the member's first name fills {name}",
     );
     assert.equal(await server.getWrapPrompt(viewer("c"), now), null, "not a pilot member");
-    assert.equal((await server.getWrapPrompt(viewer("admin", "admin"), now))?.wrapId, pilot.id);
+    assert.equal(await server.getWrapPrompt(viewer("admin", "admin"), now), null, "admins not on the pilot list get no card");
 
     await db.wrap.update({ where: { id: pilot.id }, data: { status: "live" } });
     for (const key of ["a", "b", "c"]) {
