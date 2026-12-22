@@ -1413,6 +1413,7 @@ export async function getDashboardUpcomingEvents(
         livekitRoomName: canJoin ? event.livekitRoomName : null,
         seriesId: event.id,
         isRecurring: event.isRecurring,
+        isHost: event.hostId === userId,
       };
     });
 }

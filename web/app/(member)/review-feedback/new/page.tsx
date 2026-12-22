@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getReviewCategories, getReviewTags } from "@/lib/review-server";
+import { getAllSkills } from "@/lib/skills-server";
 import { getAllCommunities } from "@/lib/profile-server";
 import { SubmitReviewItemForm } from "@/components/review/submit-review-item-form";
 
@@ -17,10 +18,11 @@ export default async function NewReviewItemPage() {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
-  const [categories, tags, communities] = await Promise.all([
+  const [categories, tags, communities, skills] = await Promise.all([
     getReviewCategories(),
     getReviewTags(),
     getAllCommunities(),
+    getAllSkills(),
   ]);
 
   return (
@@ -32,7 +34,7 @@ export default async function NewReviewItemPage() {
         </p>
       </div>
 
-      <SubmitReviewItemForm categories={categories} communities={communities} tags={tags} currentUserId={user.id} />
+      <SubmitReviewItemForm categories={categories} communities={communities} tags={tags} skills={skills.map(({ id, name }) => ({ id, name }))} currentUserId={user.id} />
     </main>
   );
 }

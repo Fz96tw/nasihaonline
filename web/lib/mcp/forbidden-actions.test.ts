@@ -63,6 +63,8 @@ const ALLOWED_SERVER_IMPORTS: Record<string, string[]> = {
   "@/lib/quick-recordings-server": ["QuickRecordingError"],
   "@/lib/reports-server": ["getCommunityHealthReport", "getKnowledgeExchangeReport", "getOrganizationalHealthReport"],
   "@/lib/review-server": ["ReviewItemError", "getMySubmissions", "getReviewComments", "getReviewItemDetail", "getSeekingReviewersFeed", "getSharedWithMe", "postReviewComment"],
+  // Read-only: resolves skill names to catalog ids for forum_create_thread's optional help-request skills.
+  "@/lib/skills-server": ["skillsByName"],
 };
 
 /** Web functions that perform a forbidden action; MCP must never mention them. */

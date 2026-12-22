@@ -2,19 +2,19 @@
 
 import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, ChevronLeft, ChevronRight, Eye, MessageSquare, Newspaper } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight, Eye, Newspaper } from "lucide-react";
 import { type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
 import { formatRelativeTime } from "@/lib/format-date";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { ArticleDiscussButton } from "@/components/feed/article-row-actions";
+import { BannerParticipants } from "@/components/feed/banner-participants";
 import { cn } from "@/lib/utils";
 
 /** How long each slide stays up before the carousel moves on by itself. */
 const AUTO_ADVANCE_MS = 3000;
 /** After a swipe, arrow or dot click, auto-advance waits this long. */
 const USER_PAUSE_MS = 5000;
-
 /**
  * What's New's single "From the Web" row (§4.18): the newest curated articles
  * as a carousel, newest first, ending in a "See all" slide. Auto-advances
@@ -135,17 +135,26 @@ export function ArticleBundleRow({ item }: { item: FeedItem & { articleBundle: N
             className="flex snap-x snap-mandatory overflow-x-auto rounded-md [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
           >
             {slides.map((slide, i) => (
-              <a
+              <div
                 key={slide.articleId}
-                href={slide.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                draggable={false}
-                aria-label={`${slide.title} (${slide.sourceName}, opens in a new tab)`}
-                className="flex w-full shrink-0 snap-center flex-col overflow-hidden rounded-md border bg-card transition-colors hover:bg-accent/50"
+                data-article-slide
+                className="relative flex w-full shrink-0 snap-center flex-col overflow-hidden rounded-md border bg-card transition-colors hover:bg-accent/50"
               >
+                {/* The whole card opens the article: a link stretched over it, under the Discuss button (z-[2]), which
+                    a link can't contain. The image area is isolated so its faces stay under the link too (tapping them
+                    opens the article); their names are in the link's label instead. */}
+                <a
+                  href={slide.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  draggable={false}
+                  aria-label={`${slide.title} (${slide.sourceName}, opens in a new tab)${
+                    slide.participants ? `. In the discussion: ${slide.participants.people.map((person) => person.name ?? "NASIHA Member").join(", ")}${slide.participants.total > slide.participants.people.length ? ` and ${slide.participants.total - slide.participants.people.length} more` : ""}` : ""
+                  }`}
+                  className="absolute inset-0 z-[1] rounded-md focus:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring"
+                />
                 {/* Title overlaid on the image over a dark gradient (like Library's overlay option), so long headlines get 4 lines without growing the card. */}
-                <div className="relative aspect-video w-full bg-muted sm:aspect-[2/1]">
+                <div className="relative isolate aspect-video w-full bg-muted sm:aspect-[2/1]">
                   {/* eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale */}
                   <img
                     src={slide.imageUrl}
@@ -155,6 +164,7 @@ export function ArticleBundleRow({ item }: { item: FeedItem & { articleBundle: N
                     className="absolute inset-0 h-full w-full object-cover object-center"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/85 via-black/40 to-transparent" aria-hidden />
+                  {slide.participants && <BannerParticipants participants={slide.participants} />}
                   {/* Padding on the wrapper, not the clamped h3 — padding there would show a 4th line peeking out. */}
                   <div className="absolute inset-x-0 bottom-0 p-3 sm:px-4">
                     {/* sm+: the same text-2xl/font-bold as other feed rows' titles (FeedRow); mobile keeps text-lg so 4 lines fit the narrower banner. */}
@@ -174,20 +184,19 @@ export function ArticleBundleRow({ item }: { item: FeedItem & { articleBundle: N
                     ) : null}
                   </div>
                   {slide.excerpt && <p className="line-clamp-2 text-sm text-muted-foreground">{slide.excerpt}</p>}
+                  {/* The open count, then this article's own Discuss (its reply count is on the button). */}
                   <div className="mt-auto flex items-center justify-end gap-3 pt-1 text-xs text-muted-foreground">
                     <span className="flex items-center gap-1" title="Members who opened this article">
-                      <Eye className="h-3.5 w-3.5" />
+                      <Eye className="h-3.5 w-3.5" aria-hidden="true" />
+                      <span className="sr-only">Opened by</span>
                       {slide.viewCount}
                     </span>
-                    {slide.threadHref && (
-                      <span className="flex items-center gap-1" title="Discussion thread replies">
-                        <MessageSquare className="h-3.5 w-3.5" />
-                        {slide.replyCount}
-                      </span>
-                    )}
+                    <div className="relative z-[2]">
+                      <ArticleDiscussButton article={slide} />
+                    </div>
                   </div>
                 </div>
-              </a>
+              </div>
             ))}
             <Link
               href={seeAllHref}
@@ -226,9 +235,8 @@ export function ArticleBundleRow({ item }: { item: FeedItem & { articleBundle: N
             );
           })}
         </div>
-        {/* Dots centered, the slide's Discuss button on the right of the same line (the slide itself opens the article). */}
-        <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center gap-2">
-          <span />
+        {/* The dots, centred on their own line (each slide carries its own Discuss). */}
+        <div className="mt-2 flex items-center justify-center">
           <div className="flex justify-center gap-1.5" role="tablist" aria-label="Articles">
             {Array.from({ length: slideCount }, (_, i) => (
               <button
@@ -245,9 +253,6 @@ export function ArticleBundleRow({ item }: { item: FeedItem & { articleBundle: N
                 className={cn("h-1.5 w-1.5 rounded-full transition-colors", i === active ? "bg-primary" : "bg-muted-foreground/30")}
               />
             ))}
-          </div>
-          <div className="flex min-h-9 justify-end">
-            {current && <ArticleDiscussButton key={current.articleId} article={current} />}
           </div>
         </div>
       </div>

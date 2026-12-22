@@ -34,6 +34,7 @@ const DISALLOWED_PATHS = [
   "/library/mine",
   "/library/*/edit",
   "/meet",
+  "/recording-template",
   "/surveys",
   "/welcome",
   "/accept-invite",

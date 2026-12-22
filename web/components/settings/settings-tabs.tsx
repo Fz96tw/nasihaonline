@@ -9,6 +9,7 @@ export function SettingsTabs({
   pendingPrivacyCount,
   unacknowledgedConductCount,
   passwordContent,
+  emailContent,
   privacyContent,
   appsContent,
   conductContent,
@@ -17,15 +18,17 @@ export function SettingsTabs({
   pendingPrivacyCount: number;
   unacknowledgedConductCount: number;
   passwordContent: ReactNode;
+  emailContent: ReactNode;
   privacyContent: ReactNode;
   appsContent: ReactNode;
   conductContent: ReactNode | null;
 }) {
   return (
     <Tabs defaultValue={defaultTab}>
-      {/* Wraps onto a second row on narrow phones now that there are 3–4 tabs. */}
+      {/* Wraps onto a second row on narrow phones now that there are 4–5 tabs. */}
       <TabsList className="h-auto flex-wrap justify-start">
         <TabsTrigger value="password">Change Password</TabsTrigger>
+        <TabsTrigger value="email">Change Email</TabsTrigger>
         <TabsTrigger value="privacy" className="gap-1.5">
           Privacy Control
           {pendingPrivacyCount > 0 && (
@@ -48,6 +51,7 @@ export function SettingsTabs({
       </TabsList>
 
       <TabsContent value="password">{passwordContent}</TabsContent>
+      <TabsContent value="email">{emailContent}</TabsContent>
       <TabsContent value="privacy">{privacyContent}</TabsContent>
       <TabsContent value="apps">{appsContent}</TabsContent>
       {conductContent && <TabsContent value="conduct">{conductContent}</TabsContent>}

@@ -260,6 +260,8 @@ export type DashboardUpcomingEvent = {
   livekitRoomName: string | null;
   seriesId: string;
   isRecurring: boolean;
+  /** The viewer hosts this event (Your Nasiha's "Your next event" card, §4.19). */
+  isHost: boolean;
 };
 
 // /admin/events (§4.4/§4.6) — a past event awaiting (or already past) its

@@ -6,6 +6,7 @@ import { createContext, Fragment, useCallback, useContext, useEffect, useRef, us
 import { flushSync } from "react-dom";
 import { CalendarDays, ChevronLeft, ChevronRight, X } from "lucide-react";
 import type { WeekStripEvent } from "@/lib/events";
+import { PageDim } from "@/components/ui/page-dim";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { useHasMounted } from "@/lib/use-has-mounted";
 import { cn } from "@/lib/utils";
@@ -284,6 +285,9 @@ export function ThisWeekEventsStrip() {
       style={{ viewTransitionName: VIEW_TRANSITION_NAME }}
       className="rounded-[10px] border bg-card px-3 py-2.5 shadow-sm outline-none"
     >
+      {/* One scrim for the whole strip, keyed on "any card open", so moving
+          from chip to chip doesn't blink it off and on. */}
+      <PageDim show={openChipId !== null} />
       <div className="mb-2 flex items-center justify-between gap-2">
         <h2 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wide text-muted-foreground">
           <CalendarDays className="h-3.5 w-3.5" aria-hidden="true" />
@@ -769,7 +773,8 @@ function WeekChip({
           // doing; a pinned card takes focus so keyboard users land on its link.
           onOpenAutoFocus={(e) => !pinned.current && e.preventDefault()}
           onCloseAutoFocus={(e) => e.preventDefault()}
-          className="w-[280px] max-w-[calc(100vw-16px)] px-3 py-2"
+          // z-[60]: above the strip's PageDim scrim (z-50).
+          className="z-[60] w-[280px] max-w-[calc(100vw-16px)] px-3 py-2"
         >
           <ChipDetails event={event} />
         </PopoverContent>

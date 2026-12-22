@@ -153,6 +153,7 @@ export function SessionReminder({
       role="status"
       aria-live="polite"
       aria-atomic="true"
+      data-session-reminder
       onClickCapture={(event) => {
         if (isPrimaryActionTarget(event.target)) trackNotice("click", "popup", state, "desktop");
       }}

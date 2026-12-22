@@ -1,5 +1,6 @@
 import { createClerkClient } from "@clerk/nextjs/server";
 import type { Role, Tier } from "@/lib/generated/prisma/enums";
+import { setClerkPrimaryEmailWith } from "@/lib/email-change";
 
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
 
@@ -94,6 +95,32 @@ export async function syncUserRoleTierToClerk(clerkUserId: string, role: Role, t
   await clerk.users.updateUserMetadata(clerkUserId, {
     publicMetadata: tier ? { role, tier } : { role, tier: null },
   });
+}
+
+/**
+ * Makes `newEmail` the Clerk user's verified primary address and removes
+ * every other one; the rules live in lib/email-change.ts (tested there with
+ * a fake client). Callers have verified the address (member flow: a code
+ * sent to it) or vouch for it (admin override).
+ */
+export async function setClerkPrimaryEmail(clerkUserId: string, newEmail: string) {
+  await setClerkPrimaryEmailWith(clerk, clerkUserId, newEmail);
+}
+
+/** Whether the Clerk user has a password at all, and if so whether `password` is it. */
+export async function checkClerkPassword(
+  clerkUserId: string,
+  password: string | undefined,
+): Promise<"ok" | "wrong" | "no_password"> {
+  const user = await clerk.users.getUser(clerkUserId);
+  if (!user.passwordEnabled) return "no_password";
+  if (!password) return "wrong";
+  try {
+    await clerk.users.verifyPassword({ userId: clerkUserId, password });
+    return "ok";
+  } catch {
+    return "wrong";
+  }
 }
 
 /**

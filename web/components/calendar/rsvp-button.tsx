@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { chipClassName } from "@/components/ui/chip";
 import { getCsrfToken } from "@/lib/csrf-client";
 
 /**
@@ -17,11 +18,14 @@ export function RsvpButton({
   rsvped,
   onToggled,
   size = "sm",
+  chip = false,
 }: {
   eventId: string;
   rsvped: boolean;
   /** "xs" for compact contexts like the What's New feed row; every other caller keeps the default. */
   size?: "xs" | "sm";
+  /** The pill look of Spotlight / What's New row actions (components/ui/chip.ts); other pages keep the Button. */
+  chip?: boolean;
   onToggled: (result: { rsvped: boolean; meetingUrl: string | null; livekitRoomName: string | null; attendeeCount?: number }) => void;
 }) {
   const [pending, setPending] = useState(false);
@@ -47,6 +51,24 @@ export function RsvpButton({
     } finally {
       setPending(false);
     }
+  }
+
+  if (chip) {
+    return (
+      <div className="flex flex-col items-start gap-1 sm:items-end">
+        <button type="button" disabled={pending} onClick={toggle} className={chipClassName(rsvped ? "outline" : "primary")}>
+          {rsvped ? (
+            <>
+              <CheckCircle2 className="h-4 w-4 text-emerald-600" aria-hidden="true" />
+              You&apos;re going
+            </>
+          ) : (
+            "RSVP"
+          )}
+        </button>
+        {error ? <p className="text-xs text-destructive">{error}</p> : null}
+      </div>
+    );
   }
 
   return (

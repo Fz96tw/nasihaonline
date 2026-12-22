@@ -421,7 +421,9 @@ for (const name of KNOWLEDGE_CATEGORIES) {
 // /review-feedback feature (ReviewItem et al.) — the existing seeded Forum
 // row is deactivated (active=false) rather than deleted, so any historical
 // threads in it stay intact but the category no longer appears on /forums.
-// "Clinical Discussions" was retired the same way (scripts/deactivate-forum.sh
+// "Need help" was retired on 2026-12-13 (help requests became a flag on any
+// thread; migration 20261213140000 moved its threads to General) and is no
+// longer seeded. "Clinical Discussions" was retired the same way (scripts/deactivate-forum.sh
 // clinical-discussions) and is no longer seeded; its slug constant in
 // lib/forums.ts stays so any surviving threads keep their de-identification gate.
 // `slug` overrides slugify(name) for a forum the app looks up by a fixed

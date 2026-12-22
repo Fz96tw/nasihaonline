@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
+import { chipClassName } from "@/components/ui/chip";
 import { getCsrfToken } from "@/lib/csrf-client";
 import type { ReviewVolunteerStatus } from "@/lib/generated/prisma/enums";
 
@@ -14,7 +15,16 @@ import type { ReviewVolunteerStatus } from "@/lib/generated/prisma/enums";
  * withdraw-capable "Offer sent" state once posted, mirrors LibraryFlagButton's
  * small-client-island shape.
  */
-export function ReviewOfferButton({ itemId, initialStatus }: { itemId: string; initialStatus: ReviewVolunteerStatus | null }) {
+export function ReviewOfferButton({
+  itemId,
+  initialStatus,
+  chip = false,
+}: {
+  itemId: string;
+  initialStatus: ReviewVolunteerStatus | null;
+  /** The pill look of Spotlight / What's New row actions (components/ui/chip.ts); other pages keep the Button. */
+  chip?: boolean;
+}) {
   const router = useRouter();
   const [status, setStatus] = useState<ReviewVolunteerStatus | null>(initialStatus);
   const [pending, setPending] = useState(false);
@@ -69,9 +79,15 @@ export function ReviewOfferButton({ itemId, initialStatus }: { itemId: string; i
   if (status === "pending") {
     return (
       <div className="flex flex-col items-end gap-1">
-        <Button type="button" size="sm" variant="outline" disabled={pending} onClick={withdraw}>
-          Offer sent — Withdraw
-        </Button>
+        {chip ? (
+          <button type="button" disabled={pending} onClick={withdraw} className={chipClassName("outline")}>
+            Offer sent — Withdraw
+          </button>
+        ) : (
+          <Button type="button" size="sm" variant="outline" disabled={pending} onClick={withdraw}>
+            Offer sent — Withdraw
+          </Button>
+        )}
         {error && <p className="text-xs text-destructive">{error}</p>}
       </div>
     );
@@ -79,9 +95,15 @@ export function ReviewOfferButton({ itemId, initialStatus }: { itemId: string; i
 
   return (
     <div className="flex flex-col items-end gap-1">
-      <Button type="button" size="sm" disabled={pending} onClick={offer}>
-        {pending ? "Sending…" : "Offer to Review"}
-      </Button>
+      {chip ? (
+        <button type="button" disabled={pending} onClick={offer} className={chipClassName()}>
+          {pending ? "Sending…" : "Offer to review"}
+        </button>
+      ) : (
+        <Button type="button" size="sm" disabled={pending} onClick={offer}>
+          {pending ? "Sending…" : "Offer to Review"}
+        </Button>
+      )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>
   );

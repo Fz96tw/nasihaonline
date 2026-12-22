@@ -29,6 +29,7 @@ export async function PATCH(request: Request, { params }: { params: Promise<{ id
     level: formData.get("level"),
     categoryIds: formData.getAll("categoryIds"),
     tagIds: formData.getAll("tagIds"),
+    skillIds: formData.getAll("skillIds"),
     youtubeUrl: formData.get("youtubeUrl") || null,
     externalUrl: formData.get("externalUrl") || null,
     deidentificationConfirmed: formData.get("deidentificationConfirmed") === "true",

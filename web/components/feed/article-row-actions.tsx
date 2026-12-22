@@ -3,8 +3,8 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { ExternalLink, MessageSquare } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { ExternalLink } from "lucide-react";
+import { chipClassName } from "@/components/ui/chip";
 import { getCsrfToken } from "@/lib/csrf-client";
 import { FROM_THE_WEB_FORUM_SLUG } from "@/lib/forums";
 import { withFeedRef, type FeedItem } from "@/lib/feed";
@@ -41,17 +41,14 @@ export function ArticleDiscussButton({ article }: { article: Pick<NonNullable<Fe
   return (
     <div className="flex flex-col items-end gap-1">
       {article.threadHref ? (
-        <Button asChild size="sm" variant="outline">
-          <Link href={article.threadHref}>
-            <MessageSquare className="mr-1.5 h-4 w-4" />
-            Discuss{article.replyCount > 0 ? ` (${article.replyCount})` : ""}
-          </Link>
-        </Button>
+        // The Spotlight rows' pill look (components/ui/chip.ts), like every feed row action.
+        <Link href={article.threadHref} className={chipClassName()}>
+          Discuss{article.replyCount > 0 ? ` (${article.replyCount})` : ""}
+        </Link>
       ) : (
-        <Button size="sm" variant="outline" onClick={startDiscussion} disabled={starting}>
-          <MessageSquare className="mr-1.5 h-4 w-4" />
+        <button type="button" onClick={startDiscussion} disabled={starting} className={chipClassName()}>
           {starting ? "Starting…" : "Discuss"}
-        </Button>
+        </button>
       )}
       {error && <p className="text-xs text-destructive">{error}</p>}
     </div>

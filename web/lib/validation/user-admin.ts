@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Role, Tier } from "@/lib/generated/prisma/enums";
+import { newEmailSchema } from "@/lib/validation/email-change";
 
 export const ROLE_LABELS: Record<Role, string> = {
   [Role.guest]: "Guest",
@@ -28,11 +29,18 @@ export const updateRoleTierActionSchema = z.object({
 
 export const suspendActionSchema = z.object({ action: z.literal("suspend") });
 export const reinstateActionSchema = z.object({ action: z.literal("reinstate") });
+// Admin override of a member's sign-in email — no code to the new address,
+// the admin vouches for it (e.g. the member lost access to the old inbox).
+export const changeEmailActionSchema = z.object({
+  action: z.literal("change_email"),
+  newEmail: newEmailSchema,
+});
 
 export const userAdminActionSchema = z.discriminatedUnion("action", [
   updateRoleTierActionSchema,
   suspendActionSchema,
   reinstateActionSchema,
+  changeEmailActionSchema,
 ]);
 
 export type UserAdminAction = z.infer<typeof userAdminActionSchema>;

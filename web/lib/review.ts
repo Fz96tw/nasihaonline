@@ -107,6 +107,20 @@ export type SeekingReviewersItem = {
   createdAt: string;
   volunteerCount: number;
   myOfferStatus: ReviewVolunteerStatus | null;
+  /** Expertise the submitter asked for (Skill catalog). */
+  skills: { id: string; name: string }[];
+  /** The subset of `skills` the viewer has on their own profile — non-empty means "you're a good fit". */
+  matchingSkills: { id: string; name: string }[];
+};
+
+/** A member suggested as a reviewer because their profile skills overlap the item's requested expertise. */
+export type SuggestedReviewer = {
+  id: string;
+  name: string | null;
+  avatarUrl: string | null;
+  titleSpecialty: string | null;
+  /** The requested skills this member has, by name — why they were suggested. */
+  matchedSkills: string[];
 };
 
 /** /review-feedback/[id] detail page's data load. */
@@ -124,6 +138,8 @@ export type ReviewItemDetail = {
   // (community-based-categorization initiative, objective 3).
   categories: { name: string; slug: string; communityName: string }[];
   tags: { name: string; slug: string }[];
+  /** Expertise the submitter wants from reviewers (Skill catalog). */
+  skills: { id: string; name: string }[];
   submitter: { id: string; name: string | null; avatarUrl: string | null };
   createdAt: string;
   youtubeUrl: string | null;
@@ -154,6 +170,7 @@ export type ReviewItemForEdit = {
   volunteerNote: string | null;
   categoryIds: string[];
   tagIds: string[];
+  skillIds: string[];
   youtubeUrl: string | null;
   heroImageUrl: string | null;
   externalUrl: string | null;

@@ -1,12 +1,24 @@
 import type { Metadata } from "next";
+import { Fragment, Suspense } from "react";
 import Link from "next/link";
 import { cookies } from "next/headers";
 import { redirect } from "next/navigation";
 import { Rss } from "lucide-react";
 import { getSessionUser } from "@/lib/auth";
 import { getFeedPage } from "@/lib/feed-server";
-import { FEED_TYPES, FEED_TYPE_LABELS, isFeedItemType } from "@/lib/feed";
+import {
+  FEED_TYPES,
+  FEED_TYPE_LABELS,
+  HELP_FEED_FILTER,
+  HELP_FEED_FILTER_LABEL,
+  feedFilterQuery,
+  isFeedFilter,
+  type FeedFilter,
+} from "@/lib/feed";
+import { SpotlightNudgeLoader } from "@/components/spotlight/spotlight-nudge-loader";
+import { summaryRowAllowed, whatsNewInitialPane } from "@/lib/spotlight";
 import { FeedList } from "@/components/feed/feed-list";
+import { SpotlightSummaryRow } from "@/components/spotlight/spotlight-summary-row";
 import { ComposeFab } from "@/components/feed/compose-fab";
 import { WhatsNewPanes } from "@/components/feed/whats-new-panes";
 import { ThisWeekEventsStrip, ThisWeekPill, WeekStripProvider } from "@/components/feed/this-week-events-strip";
@@ -37,12 +49,13 @@ const WEEK_STRIP_DISMISSED_COOKIE = "whats_new_week_strip_dismissed";
 export default async function WhatsNewPage({
   searchParams,
 }: {
-  searchParams: { type?: string; q?: string; myCommunities?: string };
+  searchParams: { type?: string; q?: string; myCommunities?: string; view?: string };
 }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
-  const activeType = isFeedItemType(searchParams.type) ? searchParams.type : undefined;
+  // A real feed type, or the Help wanted pseudo-type (?type=help, §4.13/§4.19).
+  const activeType: FeedFilter | undefined = isFeedFilter(searchParams.type) ? searchParams.type : undefined;
   const q = searchParams.q?.trim() || undefined;
   // "Show only my communities" — explicit "1"/"0" in the URL (from clicking
   // the checkbox, or a link that preserves it) always wins; otherwise fall
@@ -60,9 +73,11 @@ export default async function WhatsNewPage({
     getAllCommunities(),
     getFollowingFeedAuthorIds(user.id),
   ]);
-  // The All | Following panes only exist for members who follow someone, and
-  // never during a search (search results are one merged list).
-  const showPanes = followedIds.length > 0 && !q;
+  // The All | Following | Spotlight panes show for every member, but never
+  // during a search (search results are one merged list). Following only
+  // exists for members who follow someone (§4.19, 1.13).
+  const showPanes = !q;
+  const followsSomeone = followedIds.length > 0;
   const communityIds = getMemberCommunityIdsForFiltering(profile, myCommunities);
   // Same rationale as CommunityFilterPills(Nav): once the member already
   // belongs to every community, "Show only my communities" is a no-op, so
@@ -74,10 +89,10 @@ export default async function WhatsNewPage({
   // single-type filter.
   const showWeekStrip = !q && (!activeType || activeType === "event");
   const weekStripDismissed = cookies().get(WEEK_STRIP_DISMISSED_COOKIE)?.value === "1";
-  const [{ items, nextCursor, hasMore, totalCount, countsByType }, weekStripEvents] = await Promise.all([
+  const [{ items, nextCursor, hasMore, totalCount, countsByType, helpCount }, weekStripEvents] = await Promise.all([
     getFeedPage({
       cursor: null,
-      types: activeType ? [activeType] : undefined,
+      ...feedFilterQuery(activeType),
       viewerId: user.id,
       viewerRole: user.role,
       q,
@@ -125,10 +140,15 @@ export default async function WhatsNewPage({
   // there's still an obvious way back to "All". FEED_TYPES itself stays
   // canonical/unfiltered everywhere else (feed-server.ts, the API route) —
   // this only changes what renders here.
+  // Help wanted follows the same search rule: shown only when it has matches
+  // (or is active). It rides on the Forum pill's slot, so it also needs Forum
+  // to be listed — in search mode a help request match is always a Forum match.
+  const showHelpPill = !q || activeType === HELP_FEED_FILTER || (helpCount ?? 0) > 0;
   const visiblePillTypes = FEED_TYPES.filter((type) => {
     if (type === "inbox" && !q) return false;
     if (!countsByType) return true;
     if (type === activeType) return true;
+    if (type === "forum_thread" && activeType === HELP_FEED_FILTER) return true;
     return (countsByType[type] ?? 0) > 0;
   });
 
@@ -161,14 +181,31 @@ export default async function WhatsNewPage({
           All
         </Link>
         {visiblePillTypes.map((type) => (
-          <Link key={type} href={filterHref(type)} className={filterLinkClasses(activeType === type)}>
-            {FEED_TYPE_LABELS[type]}
-          </Link>
+          <Fragment key={type}>
+            <Link href={filterHref(type)} className={filterLinkClasses(activeType === type)}>
+              {FEED_TYPE_LABELS[type]}
+            </Link>
+            {/* Help wanted sits between Forum and Peer Review (§4.13). */}
+            {type === "forum_thread" && showHelpPill && (
+              <Link href={filterHref(HELP_FEED_FILTER)} className={filterLinkClasses(activeType === HELP_FEED_FILTER)}>
+                {HELP_FEED_FILTER_LABEL}
+              </Link>
+            )}
+          </Fragment>
         ))}
         <ThisWeekPill />
       </div>
 
       <ThisWeekEventsStrip />
+
+      {/* The due onboarding or launch card (§4.19, 1.14), at the top of the plain
+          browse view only. Its own Suspense boundary, so a slow query never delays
+          the feed; it never floats over the page. */}
+      {summaryRowAllowed(q, activeType) && (
+        <Suspense fallback={null}>
+          <SpotlightNudgeLoader user={user} interestAreas={profile.interestAreas} />
+        </Suspense>
+      )}
 
       {/* Named so it slides with the strip's collapse/expand view transition instead of jumping. */}
       <div className="rounded-[10px] border" style={{ viewTransitionName: "whats-new-feed" }}>
@@ -182,6 +219,8 @@ export default async function WhatsNewPage({
           q={q}
           myCommunities={myCommunities}
           currentUserId={user.id}
+          // Spotlight summary (1.16): only on the plain browse view; it renders nothing until it has something new.
+          insertAfter={summaryRowAllowed(q, activeType) ? <SpotlightSummaryRow /> : undefined}
         />
       </div>
     </>
@@ -209,6 +248,8 @@ export default async function WhatsNewPage({
           allPaneControls={communitiesControl}
           allPane={allPane}
           currentUserId={user.id}
+          showFollowing={followsSomeone}
+          initialPane={whatsNewInitialPane(searchParams.view, followsSomeone)}
         />
       ) : (
         <>
@@ -219,7 +260,7 @@ export default async function WhatsNewPage({
           {allPane}
         </>
       )}
-      {!q && <ComposeFab />}
+      {!q && <ComposeFab help={{ interestAreas: profile.interestAreas, careerStage: profile.careerStage }} />}
     </main>
   );
 }

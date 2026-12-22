@@ -4,6 +4,7 @@ import { getSessionUser } from "@/lib/auth";
 import { getForumCategories, getForumThreadDetail } from "@/lib/forums-server";
 import { getKnowledgeCategories } from "@/lib/library-server";
 import { getAllCommunities, getOrCreateProfile } from "@/lib/profile-server";
+import { getAllSkills } from "@/lib/skills-server";
 import { EditThreadForm } from "@/components/forums/edit-thread-form";
 import { Role } from "@/lib/generated/prisma/enums";
 
@@ -32,11 +33,12 @@ export default async function EditForumThreadPage({
   const isAuthor = user.id === thread.authorId;
   if (!isAuthor && !isPrivileged) notFound();
 
-  const [forums, categories, communities, profile] = await Promise.all([
+  const [forums, categories, communities, profile, skills] = await Promise.all([
     getForumCategories(user.id, isPrivileged),
     getKnowledgeCategories(),
     getAllCommunities(),
     getOrCreateProfile(user.id),
+    getAllSkills(),
   ]);
 
   return (
@@ -46,6 +48,7 @@ export default async function EditForumThreadPage({
         <p className="text-muted-foreground">Update where it&apos;s posted, its audience, title, and topics below.</p>
       </div>
       <EditThreadForm
+        skills={skills.map(({ id, name }) => ({ id, name }))}
         threadId={thread.id}
         currentUserId={user.id}
         forums={forums}
@@ -59,6 +62,8 @@ export default async function EditForumThreadPage({
           forumId: thread.forum.id,
           forumSlug: thread.forum.slug,
           categoryIds: thread.categories.map((category) => category.id),
+          isHelpRequest: thread.isHelpRequest,
+          skillIds: thread.skills.map((skill) => skill.id),
         }}
       />
     </main>

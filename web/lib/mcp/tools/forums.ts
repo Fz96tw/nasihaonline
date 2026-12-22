@@ -11,6 +11,8 @@ import { KnowledgeItemError, getPublishedKnowledgeItemById, startKnowledgeItemDi
 import { searchForumDocuments } from "@/lib/meilisearch";
 import { enqueueForumThreadIndexSync } from "@/lib/queues/search-index-queue";
 import { QuickRecordingError } from "@/lib/quick-recordings-server";
+import { skillsByName } from "@/lib/skills-server";
+import { MAX_HELP_SKILLS } from "@/lib/validation/forum";
 import { McpToolError, notFound } from "@/lib/mcp/runner";
 import { defineTool, type McpToolContext } from "@/lib/mcp/tool";
 import { isPrivileged, page, pageInput, pageOutput, plural } from "@/lib/mcp/tools/common";
@@ -301,15 +303,27 @@ export const createThreadTool = defineWriteTool({
     title: z.string().trim().min(1).max(200),
     body: postBody,
     topicIds: z.array(z.string().max(64)).max(10).optional().describe("Optional topic (category) ids for the forum's community."),
+    askingForHelp: z
+      .boolean()
+      .optional()
+      .describe("Mark the thread as a request for help (Help wanted). Needs at least one topicId; to reach every member, post it in General."),
+    skills: z
+      .array(z.string().trim().min(1).max(100))
+      .max(MAX_HELP_SKILLS)
+      .optional()
+      .describe("Optional, help requests only: skills the member needs, by name from NASIHA's skill list (e.g. \"Cardiology\"). Members with them see the request first; unknown names are left out."),
     ...confirmationInput,
   }),
   async prepare(args, ctx) {
     const { user } = ctx.member;
     const forum = await getForumBySlug(args.forumSlug, user.id, isPrivileged(user));
     if (!forum) throw notFound();
+    const skills = args.askingForHelp ? await skillsByName(args.skills ?? []) : [];
+    const skillNote = skills.length > 0 ? ` Skills needed: ${skills.map((skill) => skill.name).join(", ")}.` : "";
+    const helpNote = args.askingForHelp ? ` It will be marked as a request for help (Help wanted).${skillNote}` : "";
     return {
-      preview: `Start a thread in ${forum.forum.name} titled "${args.title}":\n"${truncateText(args.body, 600)}"${clinicalNote(forum.forum.slug)}`,
-      details: { forumId: forum.forum.id, forumName: forum.forum.name, forumSlug: forum.forum.slug },
+      preview: `Start a thread in ${forum.forum.name} titled "${args.title}":\n"${truncateText(args.body, 600)}"${helpNote}${clinicalNote(forum.forum.slug)}`,
+      details: { forumId: forum.forum.id, forumName: forum.forum.name, forumSlug: forum.forum.slug, skillIds: skills.map((skill) => skill.id) },
     };
   },
   async commit(args, ctx, prepared) {
@@ -326,6 +340,8 @@ export const createThreadTool = defineWriteTool({
           visibility: ForumThreadVisibility.community,
           invitedUserIds: [],
           categoryIds: args.topicIds ?? [],
+          isHelpRequest: args.askingForHelp === true,
+          skillIds: (prepared.details.skillIds as string[] | undefined) ?? [],
         },
         isPrivileged(user),
       );

@@ -52,6 +52,10 @@ const PUBLIC_ROUTES: Record<string, { reason: string; protection?: RegExp }> = {
   "library/hero/[...key]": { reason: "public image, random key" },
   "meet/message-image/[...key]": { reason: "waiting-room image guests see, random key" },
   "profile/photo/[...key]": { reason: "public avatar, random key" },
+  "recording-template/photo/[identity]": {
+    reason: "avatars for the egress recorder, which has no session; only for someone in the room",
+    protection: /\bverifyRecorderToken\(/,
+  },
   "surveys/hero/[...key]": { reason: "public image, random key" },
   "team/photo/[...key]": { reason: "public team photo, random key" },
   "team": { reason: "public Our Team page data" },
@@ -147,6 +151,7 @@ const PUBLIC_IMAGE_PREFIX: Record<string, string[] | "avatars-bucket"> = {
   "meet/message-image/[...key]": ["meeting-message/"],
   "surveys/hero/[...key]": ["survey-hero/"],
   "profile/photo/[...key]": "avatars-bucket",
+  "recording-template/photo/[identity]": "avatars-bucket",
   "team/photo/[...key]": "avatars-bucket",
 };
 

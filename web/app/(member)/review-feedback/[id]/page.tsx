@@ -23,6 +23,7 @@ import { ReviewCommentThread } from "@/components/review/review-comment-thread";
 import { VolunteerOffersPanel } from "@/components/review/volunteer-offers-panel";
 import { ReviewLifecycleActions } from "@/components/review/review-lifecycle-actions";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
+import { ReviewerExpertise } from "@/components/review/reviewer-expertise";
 import { SavedBanner } from "@/components/saved-banner";
 import { HighlightText } from "@/components/highlight-text";
 import { RestrictedAccessNotice } from "@/components/restricted-access-notice";
@@ -79,6 +80,8 @@ export default async function ReviewItemDetailPage({
           </div>
         )}
 
+        <HeroBanner url={item.heroImageUrl} alt={item.title} />
+
         <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{FEED_TYPE_LABELS.peer_review}</p>
 
         <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -117,6 +120,7 @@ export default async function ReviewItemDetailPage({
               Looking for: <HighlightText text={item.volunteerNote} query={q} />
             </p>
           )}
+          <ReviewerExpertise skills={item.skills} className="mb-4" />
           <ReviewOfferButton itemId={item.id} initialStatus={item.myOfferStatus} />
         </div>
 
@@ -165,6 +169,8 @@ export default async function ReviewItemDetailPage({
         </div>
       )}
 
+      <HeroBanner url={item.heroImageUrl} alt={item.title} />
+
       <p className="mb-2 text-xs font-semibold uppercase tracking-wide text-muted-foreground">{FEED_TYPE_LABELS.peer_review}</p>
 
       <div className="mb-3 flex flex-wrap items-center gap-2">
@@ -202,6 +208,8 @@ export default async function ReviewItemDetailPage({
           Looking for: <HighlightText text={item.volunteerNote} query={q} />
         </p>
       )}
+
+      <ReviewerExpertise skills={item.skills} className="mb-8" />
 
       <ResourcePreview
         title={item.title}
@@ -274,5 +282,16 @@ export default async function ReviewItemDetailPage({
         />
       </div>
     </main>
+  );
+}
+
+/** The item's hero image, the same banner as the Library detail page; the What's New row shows it too. */
+function HeroBanner({ url, alt }: { url: string | null; alt: string }) {
+  if (!url) return null;
+  return (
+    <div className="mb-6 flex h-72 w-full items-center justify-center overflow-hidden rounded-lg bg-muted">
+      {/* eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, not a next/image-eligible local asset */}
+      <img src={url} alt={alt} className="h-full w-full object-cover" />
+    </div>
   );
 }

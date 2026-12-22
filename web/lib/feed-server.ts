@@ -110,6 +110,57 @@ type DiscussionThreadForFeed = {
 } | null;
 
 /**
+ * Everyone with a live (non-removed) post in each of these threads, for a
+ * participant avatar stack: one GROUP BY, then one user lookup. Suspended
+ * members are left out, same as the feed's own author filter. Ordered for
+ * the viewer: members they follow first, then most recently active.
+ * `skipPostIds` leaves posts out (e.g. a From the Web thread's automatic
+ * opening post, so its starter only counts once they've really replied).
+ */
+async function loadThreadParticipants(
+  threadIds: string[],
+  viewerId: string | null | undefined,
+  skipPostIds: string[] = [],
+): Promise<Map<string, FeedThreadParticipant[]>> {
+  const participantsByThread = new Map<string, FeedThreadParticipant[]>();
+  if (threadIds.length === 0) return participantsByThread;
+  const [groups, viewerFollows] = await Promise.all([
+    db.forumPost.groupBy({
+      by: ["threadId", "authorId"],
+      where: {
+        threadId: { in: threadIds },
+        removed: false,
+        ...(skipPostIds.length > 0 ? { id: { notIn: skipPostIds } } : {}),
+      },
+      _max: { createdAt: true },
+    }),
+    viewerId
+      ? db.memberFollow.findMany({ where: { followerId: viewerId }, select: { followedId: true } })
+      : Promise.resolve([]),
+  ]);
+  const participantUsers = groups.length
+    ? await db.user.findMany({
+        where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) }, suspended: false },
+        select: AUTHOR_SELECT,
+      })
+    : [];
+  const participantById = new Map(participantUsers.map((user) => [user.id, authorOf(user)]));
+  const viewerFollowSet = new Set(viewerFollows.map((row) => row.followedId));
+  const unranked = new Map<string, (FeedThreadParticipant & { lastPostAt: Date })[]>();
+  for (const group of groups) {
+    const author = participantById.get(group.authorId);
+    if (!author?.id || !group._max.createdAt) continue;
+    const list = unranked.get(group.threadId) ?? [];
+    list.push({ id: author.id, name: author.name, avatarUrl: author.avatarUrl, lastPostAt: group._max.createdAt });
+    unranked.set(group.threadId, list);
+  }
+  unranked.forEach((people, threadId) => {
+    participantsByThread.set(threadId, rankThreadParticipants(people, viewerFollowSet));
+  });
+  return participantsByThread;
+}
+
+/**
  * The latest reply that bumped an event/Library item's feed row, or null
  * when the row sits at its original position (lastActivityAt still equals
  * `baseTime`, or the thread holds only its auto-created opening post).
@@ -278,12 +329,16 @@ export async function getFeedPage(params: {
    * for browse mode (no `q`); omit/undefined for the ordinary feed.
    */
   authorIds?: string[];
+  /** The Help wanted pill (§4.19): only forum threads flagged as help requests. Pair with types: ["forum_thread"]. */
+  helpOnly?: boolean;
 }): Promise<{
   items: FeedItem[];
   nextCursor: FeedCursor | null;
   hasMore: boolean;
   totalCount?: number;
   countsByType?: Partial<Record<FeedItemType, number>>;
+  /** Search mode only: matching help requests, so the Help wanted pill shows only when it has matches. */
+  helpCount?: number;
 }> {
   const pageSize = params.pageSize ?? DEFAULT_PAGE_SIZE;
   // Every domain fetches one row past the page so the merged list can tell
@@ -498,6 +553,9 @@ export async function getFeedPage(params: {
     // matched, via the single bumped row.
     ...(before ? (query ? { lastActivityAt: beforeRange } : { createdAt: beforeRange }) : {}),
     ...(forumHitIds ? { id: { in: forumHitIds } } : {}),
+    // Help wanted: any thread flagged as a help request, in whichever forum it was posted
+    // (active: a switched-off forum's threads stay out of it).
+    ...(params.helpOnly ? { isHelpRequest: true, forum: { active: true } } : {}),
     ...(authorIds
       ? { AND: [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] }
       : {}),
@@ -742,6 +800,7 @@ export async function getFeedPage(params: {
         title: true,
         createdAt: true,
         lastActivityAt: true,
+        isHelpRequest: true,
         author: { select: AUTHOR_SELECT },
         forum: { select: { name: true, slug: true, category: { select: { communityId: true, community: { select: { name: true } } } } } },
         // Latest post's author + body — a bump from a reply should credit
@@ -985,13 +1044,18 @@ export async function getFeedPage(params: {
           return [...byApproved, ...byActivity.filter((article) => !seen.has(article.id))];
         });
   const articleCountPromise = query ? db.externalArticle.count({ where: articleOwnWhere }) : Promise.resolve(0);
+  const helpCountPromise =
+    query && forumHitIds?.length !== 0
+      ? db.forumThread.count({ where: { ...forumWhere, isHelpRequest: true, forum: { active: true } } })
+      : Promise.resolve(0);
 
   const [
     [events, libraryItems, forumThreads, announcements, surveys, seekingReviewItems, inboxRaw],
     [eventCount, libraryCount, forumCount, announcementCount, surveyCount, reviewCount],
     articles,
     articleCount,
-  ] = await Promise.all([itemsPromise, countsPromise, articlesPromise, articleCountPromise]);
+    helpCount,
+  ] = await Promise.all([itemsPromise, countsPromise, articlesPromise, articleCountPromise, helpCountPromise]);
 
   // Each browsed/followed thread's opening post, for the thread's own
   // "New thread" row — the `posts` select above is newest-first (take: 1),
@@ -1041,38 +1105,10 @@ export async function getFeedPage(params: {
   // page's threads, then one user lookup. Suspended members are left out,
   // same as the feed's own author filter. Ordered for the viewer: members
   // they follow first, then most recently active.
-  const participantsByThread = new Map<string, FeedThreadParticipant[]>();
-  if (forumThreads.length > 0) {
-    const [groups, viewerFollows] = await Promise.all([
-      db.forumPost.groupBy({
-        by: ["threadId", "authorId"],
-        where: { threadId: { in: forumThreads.map((thread) => thread.id) }, removed: false },
-        _max: { createdAt: true },
-      }),
-      viewerId
-        ? db.memberFollow.findMany({ where: { followerId: viewerId }, select: { followedId: true } })
-        : Promise.resolve([]),
-    ]);
-    const participantUsers = groups.length
-      ? await db.user.findMany({
-          where: { id: { in: Array.from(new Set(groups.map((group) => group.authorId))) }, suspended: false },
-          select: AUTHOR_SELECT,
-        })
-      : [];
-    const participantById = new Map(participantUsers.map((user) => [user.id, authorOf(user)]));
-    const viewerFollowSet = new Set(viewerFollows.map((row) => row.followedId));
-    const unranked = new Map<string, (FeedThreadParticipant & { lastPostAt: Date })[]>();
-    for (const group of groups) {
-      const author = participantById.get(group.authorId);
-      if (!author?.id || !group._max.createdAt) continue;
-      const list = unranked.get(group.threadId) ?? [];
-      list.push({ id: author.id, name: author.name, avatarUrl: author.avatarUrl, lastPostAt: group._max.createdAt });
-      unranked.set(group.threadId, list);
-    }
-    unranked.forEach((people, threadId) => {
-      participantsByThread.set(threadId, rankThreadParticipants(people, viewerFollowSet));
-    });
-  }
+  const participantsByThread = await loadThreadParticipants(
+    forumThreads.map((thread) => thread.id),
+    viewerId,
+  );
 
   // Following mode: the newest non-removed post by a followed member in each
   // event/library discussion thread and standalone forum thread, flagged as a
@@ -1186,6 +1222,28 @@ export async function getFeedPage(params: {
   // holds that timestamp.
   const bundleSource = bundleArticles ? articles.slice(0, ARTICLE_BUNDLE_SIZE) : [];
   const newestArticle = bundleSource[0];
+  // Each shown article's discussion participants, over its image: the carousel's slides, or (with no carousel,
+  // e.g. under the From the Web pill) every article's own row. The thread's opening post is the automatic
+  // "share your thoughts below" from whoever clicked Discuss, so it doesn't count: the starter shows only once
+  // they've really replied.
+  // Every fetched article's thread, not just the carousel's: discussion-reply rows (below) show the
+  // participant stack too, and in carousel mode those come from articles outside bundleSource.
+  const articleThreadIds = articles.flatMap((article) =>
+    article.forumThread ? [article.forumThread.id] : [],
+  );
+  const articleOpeningPosts = articleThreadIds.length
+    ? await db.forumPost.findMany({
+        where: { threadId: { in: articleThreadIds } },
+        distinct: ["threadId"],
+        orderBy: { createdAt: "asc" },
+        select: { id: true },
+      })
+    : [];
+  const articleParticipants = await loadThreadParticipants(
+    articleThreadIds,
+    viewerId,
+    articleOpeningPosts.map((post) => post.id),
+  );
   const articleBundleRows: FeedItem[] =
     newestArticle && (isBefore(newestArticle.approvedAt as Date))
       ? [
@@ -1214,6 +1272,7 @@ export async function getFeedPage(params: {
                   viewCount: article._count.views,
                   threadHref: thread ? withFeedRef(`/forums/${FROM_THE_WEB_FORUM_SLUG}/${thread.id}`) : null,
                   replyCount,
+                  participants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, null),
                   communities: communityNamesOf(article.communities),
                 };
               }),
@@ -1314,6 +1373,8 @@ export async function getFeedPage(params: {
         type: "event",
         id: reply.id,
         title: event.title,
+        // The subtitle too, so the row names the event the way its own row does (shown smaller here).
+        ...(event.subtitle ? { eventSubtitle: event.subtitle } : {}),
         excerpt: "Replied in the event discussion",
         // The event page embeds its discussion thread, so this links
         // straight to the reply (same #post-<id> anchor as forum_thread rows).
@@ -1464,6 +1525,7 @@ export async function getFeedPage(params: {
         return {
           type: "forum_thread",
           id,
+          ...(thread.isHelpRequest ? { helpRequest: true } : {}),
           title: thread.title,
           excerpt: isReply
             ? `Replied to a thread in ${thread.forum.name}`
@@ -1672,6 +1734,7 @@ export async function getFeedPage(params: {
         articleViewCount: article._count.views,
         // Same convention as library rows: shown once a discussion exists.
         forumReplyCount: thread ? thread._count.posts - 1 : undefined,
+        bannerParticipants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, null),
         communities: communityNamesOf(article.communities),
       };
       const rows = !bundleArticles && (isBefore(approvedAt)) ? [ownRow] : [];
@@ -1691,6 +1754,11 @@ export async function getFeedPage(params: {
           author: authorOf(reply.author),
           replyExcerpt: replyExcerptOf(stripPastedImageTokens(reply.body)) || undefined,
           imageUrl: null,
+          // Same footer as the article's own row (opens + discussion replies), with the
+          // discussion's other participants stacked beside the reply count like a forum row.
+          articleViewCount: article._count.views,
+          forumReplyCount: thread ? thread._count.posts - 1 : 0,
+          participants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, reply.author.id),
           communities: communityNamesOf(article.communities),
         },
       ];
@@ -1751,7 +1819,7 @@ export async function getFeedPage(params: {
         .reduce((sum, [, count]) => sum + count, 0)
     : undefined;
 
-  return { items, nextCursor, hasMore, totalCount, countsByType };
+  return { items, nextCursor, hasMore, totalCount, countsByType, helpCount: query ? helpCount : undefined };
 }
 
 export type AnnouncementDetail = {

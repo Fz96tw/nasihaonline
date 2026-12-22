@@ -9,6 +9,8 @@ import type { DirectoryMember } from "@/lib/members";
 
 const SUGGESTION_LIMIT = 8;
 
+type MemberChip = Pick<DirectoryMember, "id" | "name" | "avatarUrl">;
+
 /**
  * Shared multi-select member picker — built on the same `/api/members`
  * search + directory-eligibility backend as MentionTextarea's `@`
@@ -21,15 +23,23 @@ export function InviteePicker({
   value,
   onChange,
   excludeUserId,
+  knownMembers = [],
 }: {
   value: string[];
   onChange: (ids: string[]) => void;
+  /** Members a caller may add to `value` from outside the picker (e.g. suggested reviewers) — lets their chips render with a name and avatar. */
+  knownMembers?: MemberChip[];
   /** The organizer's own id — excluded from suggestions since they're already implicitly part of the event as its host. */
   excludeUserId?: string;
 }) {
   const [query, setQuery] = useState("");
   const [suggestions, setSuggestions] = useState<DirectoryMember[]>([]);
-  const [selected, setSelected] = useState<DirectoryMember[]>([]);
+  const [selected, setSelected] = useState<MemberChip[]>([]);
+  // Chips follow `value` (the source of truth), so an id added or removed
+  // by the caller shows up here too.
+  const chips = value
+    .map((id) => selected.find((member) => member.id === id) ?? knownMembers.find((member) => member.id === id))
+    .filter((member): member is MemberChip => member !== undefined);
 
   useEffect(() => {
     if (query.trim().length === 0) {
@@ -99,9 +109,9 @@ export function InviteePicker({
         )}
       </div>
 
-      {selected.length > 0 && (
+      {chips.length > 0 && (
         <div className="flex flex-wrap gap-2">
-          {selected.map((member) => (
+          {chips.map((member) => (
             <Badge key={member.id} variant="info" className="flex items-center gap-1.5 py-1 pl-1 pr-2">
               <Avatar name={member.name ?? "Member"} src={member.avatarUrl} size="xs" className="h-4 w-4" />
               {member.name}

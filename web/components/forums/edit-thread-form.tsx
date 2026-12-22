@@ -14,6 +14,10 @@ import { getCsrfToken } from "@/lib/csrf-client";
 import { InviteePicker } from "@/components/members/invitee-picker";
 import { ForumThreadVisibility } from "@/lib/generated/prisma/enums";
 import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
+import { HelpRequestField } from "@/components/forums/help-request-field";
+import { HelpSkillsField } from "@/components/forums/help-skills-field";
+import type { TagOption } from "@/components/tag-picker";
+import { helpSkillIdsToSave } from "@/lib/help-skills";
 import type { KnowledgeCategoryOption } from "@/lib/library";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
 
@@ -44,6 +48,7 @@ export function EditThreadForm({
   communities,
   myCommunityIds,
   existingThread,
+  skills = [],
 }: {
   threadId: string;
   currentUserId: string;
@@ -59,7 +64,11 @@ export function EditThreadForm({
     forumId: string;
     forumSlug: string;
     categoryIds: string[];
+    isHelpRequest: boolean;
+    skillIds: string[];
   };
+  /** The Skill catalog, for a help request's optional "Skills you need". */
+  skills?: TagOption[];
 }) {
   const router = useRouter();
   const [submitting, setSubmitting] = useState(false);
@@ -75,17 +84,22 @@ export function EditThreadForm({
       forumId: existingThread.forumId,
       categoryIds: existingThread.categoryIds,
       deidentificationConfirmed: false,
+      isHelpRequest: existingThread.isHelpRequest,
+      skillIds: existingThread.skillIds,
     },
     mode: "onTouched",
   });
 
   const visibility = form.watch("visibility");
-  const isRestricted = visibility === ForumThreadVisibility.invited;
   const forumId = form.watch("forumId");
   const canMove = forums.some((forum) => forum.id === existingThread.forumId);
   const selectedForum = forums.find((forum) => forum.id === forumId);
   const forumSlug = selectedForum?.slug ?? existingThread.forumSlug;
   const requireDeidentification = forumId !== existingThread.forumId && forumSlug === CLINICAL_DISCUSSIONS_SLUG;
+  // Help requests (§4.19) are never invite-only, so an already-restricted
+  // thread can't become one.
+  const isHelpRequest = !alreadyRestricted && form.watch("isHelpRequest") === true;
+  const isRestricted = visibility === ForumThreadVisibility.invited && !isHelpRequest;
   // Pre-check the communities the thread's existing Topics belong to, so a
   // general-forum thread's current tags are visible without extra clicks.
   const [initialTopicCommunityIds] = useState(() =>
@@ -107,6 +121,12 @@ export function EditThreadForm({
   }
 
   async function onSubmit(values: UpdateForumThreadValues) {
+    values = { ...values, isHelpRequest, skillIds: helpSkillIdsToSave(isHelpRequest, values.skillIds) };
+    if (isHelpRequest && values.categoryIds.length === 0) {
+      form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
+      return;
+    }
+    if (isHelpRequest) values = { ...values, visibility: ForumThreadVisibility.community, invitedUserIds: [] };
     if (requireDeidentification && !values.deidentificationConfirmed) {
       form.setError("deidentificationConfirmed", {
         message: "You must confirm all patient information has been de-identified.",
@@ -152,6 +172,11 @@ export function EditThreadForm({
           <ThreadDestinationPicker forums={forums} communities={communities} forumId={forumId} onSelectForum={selectForum} />
         )}
 
+        {isHelpRequest ? (
+          <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
+            Every member can see and reply to requests for help. Tag the field you need help in so members who know it are told about it.
+          </p>
+        ) : (
         <FormField
           control={form.control}
           name="visibility"
@@ -179,6 +204,7 @@ export function EditThreadForm({
             </FormItem>
           )}
         />
+        )}
 
         {!alreadyRestricted && isRestricted && (
           <FormField
@@ -211,12 +237,16 @@ export function EditThreadForm({
           )}
         />
 
+        {!alreadyRestricted && (
+          <HelpRequestField form={form} />
+        )}
+
         <FormField
           control={form.control}
           name="categoryIds"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>Topics (optional)</FormLabel>
+              <FormLabel>{isHelpRequest ? "Topics (required)" : "Topics (optional)"}</FormLabel>
               <ThreadTopicsCheckboxes
                 categories={categories}
                 communities={communities}
@@ -229,6 +259,8 @@ export function EditThreadForm({
             </FormItem>
           )}
         />
+
+        <HelpSkillsField form={form} skills={skills} isHelpRequest={isHelpRequest} />
 
         {requireDeidentification && (
           <FormField

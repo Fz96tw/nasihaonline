@@ -19,6 +19,10 @@ function requireRestrictedThreadInvariants(
   }
 }
 
+/** Most skills a help request can ask for (same cap as peer review). */
+export const MAX_HELP_SKILLS = 10;
+const helpSkillIds = z.array(z.string()).max(MAX_HELP_SKILLS, `Pick at most ${MAX_HELP_SKILLS} skills`);
+
 /**
  * "New Thread" body shape (§4.13) — shared between the client form
  * (zodResolver) and POST /api/forums/:forumId/threads's server-side parse,
@@ -38,6 +42,12 @@ export const createForumThreadSchema = z
     // required community tag; the thread's forum already doubles as the
     // required top-level classification.
     categoryIds: z.array(z.string()),
+    // "I'm asking for help" (§4.19). Optional so other callers (MCP, group
+    // messages) needn't send it.
+    isHelpRequest: z.boolean().optional(),
+    // Skills a help request asks for (Skill catalog). Optional; ignored on
+    // a thread that isn't a help request.
+    skillIds: helpSkillIds.optional(),
   })
   .superRefine(requireRestrictedThreadInvariants);
 
@@ -101,6 +111,11 @@ export const updateForumThreadSchema = z
     forumId: z.string().trim().min(1),
     categoryIds: z.array(z.string()),
     deidentificationConfirmed: z.boolean(),
+    // Omitted = leave the thread's flag as it is.
+    isHelpRequest: z.boolean().optional(),
+    // Omitted = leave the thread's skills as they are (cleared anyway when
+    // the thread is no longer a help request).
+    skillIds: helpSkillIds.optional(),
   })
   .superRefine(requireRestrictedThreadInvariants);
 

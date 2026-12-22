@@ -24,6 +24,29 @@ export function isFeedItemType(value: string | null | undefined): value is FeedI
   return value != null && (FEED_TYPES as string[]).includes(value);
 }
 
+/**
+ * The "Help wanted" pill (§4.13/§4.19) — a pseudo-type, not a FeedItemType:
+ * `?type=help` narrows the feed to forum_thread rows flagged as help requests
+ * (and, in Phase 2, help_request rows). Those threads still show under the
+ * Forum pill and in the unfiltered feed.
+ */
+export const HELP_FEED_FILTER = "help";
+export const HELP_FEED_FILTER_LABEL = "Help wanted";
+
+/** A What's New type filter: a real feed type, or the Help wanted pseudo-type. */
+export type FeedFilter = FeedItemType | typeof HELP_FEED_FILTER;
+
+export function isFeedFilter(value: string | null | undefined): value is FeedFilter {
+  return value === HELP_FEED_FILTER || isFeedItemType(value);
+}
+
+/** The getFeedPage arguments a filter maps to. */
+export function feedFilterQuery(filter: FeedFilter | undefined): { types?: FeedItemType[]; helpOnly?: boolean } {
+  if (!filter) return {};
+  if (filter === HELP_FEED_FILTER) return { types: ["forum_thread"], helpOnly: true };
+  return { types: [filter] };
+}
+
 /** One slide of a FeedItem's carousel: an image, or a YouTube video shown as a click-to-play facade (autoplaying muted only when it is the first slide). */
 export type FeedGallerySlide =
   | { kind: "image"; url: string; /** The item's hero/cover image — rendered as a fixed cropped banner (16:9 mobile, 2:1 sm+) rather than fit-to-frame. */ banner?: boolean }
@@ -43,8 +66,13 @@ export type ArticleBundleSlide = {
   viewCount: number;
   threadHref: string | null;
   replyCount: number;
+  /** Members who've posted in its discussion (not counting the automatic opening post), shown over the banner. */
+  participants?: FeedBannerParticipants;
   communities?: string[];
 };
+
+/** A From the Web article's discussion participants, shown over its image (the carousel and the pill's rows). */
+export type FeedBannerParticipants = { people: FeedThreadParticipant[]; total: number };
 
 /** id prefix of the "From the Web" carousel row — never a real article id. */
 export const ARTICLE_BUNDLE_ID_PREFIX = "from-the-web:";
@@ -88,6 +116,8 @@ export function threadParticipantsForRow(
 export type FeedItem = {
   type: FeedItemType;
   id: string;
+  /** Forum threads flagged as help requests (§4.19): the row reads "{name} is asking for help", with a Help wanted badge and an Offer help action (same label as Spotlight). */
+  helpRequest?: boolean;
   title: string;
   excerpt: string;
   href: string;
@@ -170,6 +200,8 @@ export type FeedItem = {
    * newest slide's, so a new release lifts it back to the top (§4.18).
    */
   articleBundle?: { slides: ArticleBundleSlide[]; seeAllHref: string };
+  /** A From the Web article's own row: who's in its discussion (not counting the automatic opening post), over its image. */
+  bannerParticipants?: FeedBannerParticipants;
   /** Only a weekly-digest "announcement" item carries this — true when the row is the community's weekly digest, so FeedRow prefixes the title with a digest icon. */
   isDigest?: boolean;
   /**

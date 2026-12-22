@@ -7,6 +7,8 @@ import type { ConductNoticeView } from "@/lib/conduct";
 import { getPrivacyRequestsForUser } from "@/lib/privacy-server";
 import type { PrivacyRequestView } from "@/lib/privacy";
 import { PasswordChangeForm } from "@/components/settings/password-change-form";
+import { EmailChangeForm } from "@/components/settings/email-change-form";
+import { getPendingEmailChange } from "@/lib/email-change-server";
 import { PrivacyRequestsSection } from "@/components/settings/privacy-requests-section";
 import { ConductNoticesSection } from "@/components/settings/conduct-notices-section";
 import { SettingsTabs } from "@/components/settings/settings-tabs";
@@ -17,7 +19,7 @@ export const metadata: Metadata = {
   title: "Settings",
 };
 
-const TAB_VALUES = ["password", "privacy", "apps", "conduct"] as const;
+const TAB_VALUES = ["password", "email", "privacy", "apps", "conduct"] as const;
 
 export default async function SettingsPage({
   searchParams,
@@ -48,6 +50,7 @@ export default async function SettingsPage({
   const pendingPrivacyCount = privacyRequestViews.filter((request) => request.status === "pending").length;
 
   const connectedApps = await listClientGrants(user.id);
+  const pendingEmailChange = await getPendingEmailChange(user.id);
 
   const showConduct = noticeViews.length > 0;
   const requestedTab = TAB_VALUES.find((tab) => tab === searchParams.tab);
@@ -74,6 +77,18 @@ export default async function SettingsPage({
               <p className="text-sm text-muted-foreground">Change the password you use to sign in.</p>
             </div>
             <PasswordChangeForm />
+          </section>
+        }
+        emailContent={
+          <section className="flex flex-col gap-4 rounded-[10px] border bg-card p-6 shadow-sm">
+            <div>
+              <h2 className="text-lg font-semibold">Email address</h2>
+              <p className="text-sm text-muted-foreground">
+                Change the email you sign in with. NASIHA emails go to this address too. We&apos;ll send a
+                code to the new address to confirm it&apos;s yours.
+              </p>
+            </div>
+            <EmailChangeForm currentEmail={user.email} initialPendingEmail={pendingEmailChange} />
           </section>
         }
         privacyContent={

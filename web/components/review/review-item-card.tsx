@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { BookOpen, ClipboardList, FileText, Hand, MessageSquare, PenLine, PlayCircle, Stethoscope, type LucideIcon } from "lucide-react";
+import { BookOpen, ClipboardList, FileText, Hand, Sparkles, MessageSquare, PenLine, PlayCircle, Stethoscope, type LucideIcon } from "lucide-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Avatar } from "@/components/ui/avatar";
@@ -134,6 +134,18 @@ export function SeekingReviewersCard({ item, currentUserId }: { item: SeekingRev
       <p className="line-clamp-3 text-sm text-muted-foreground">{item.description}</p>
       {item.volunteerNote && (
         <p className="line-clamp-2 text-xs italic text-muted-foreground">Looking for: {item.volunteerNote}</p>
+      )}
+      {item.matchingSkills.length > 0 ? (
+        <p className="flex items-start gap-1.5 text-xs font-medium text-primary">
+          <Sparkles className="mt-px h-3.5 w-3.5 shrink-0" />
+          <span>Matches your expertise: {item.matchingSkills.map((skill) => skill.name).join(", ")}</span>
+        </p>
+      ) : (
+        item.skills.length > 0 && (
+          <p className="line-clamp-2 text-xs text-muted-foreground">
+            Expertise wanted: {item.skills.map((skill) => skill.name).join(", ")}
+          </p>
+        )
       )}
       <div className="flex items-center gap-2 text-sm text-muted-foreground">
         <Avatar name={item.submitter.name ?? "Member"} src={item.submitter.avatarUrl} size="xs" />

@@ -7,12 +7,15 @@ import { getAllSkills } from "@/lib/skills-server";
 import { DirectoryFiltersBar } from "@/components/members/directory-filters-bar";
 import { DirectoryView } from "@/components/members/directory-view";
 import { ParallaxHeroImage } from "@/components/home/parallax-hero-image";
+import { DirectoryLinkFilters } from "@/components/members/directory-link-filters";
+import { InterestArea, OpenToTag } from "@/lib/generated/prisma/enums";
+import { parseEnumList } from "@/lib/query-params";
 
 export const metadata: Metadata = {
   title: "Member Directory",
 };
 
-export default async function MembersPage({ searchParams }: { searchParams: { pane?: string } }) {
+export default async function MembersPage({ searchParams }: { searchParams: { pane?: string; openTo?: string; interest?: string } }) {
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
@@ -23,8 +26,16 @@ export default async function MembersPage({ searchParams }: { searchParams: { pa
     getMyPeople(user.id),
   ]);
 
+  // ?openTo= and ?interest= pre-apply Directory filters (§4.19's Need help? /
+  // Can help? links). Only when one is present, so a plain /members visit keeps
+  // whatever filters the member last had.
+  const linkOpenTo = parseEnumList(searchParams.openTo, Object.values(OpenToTag));
+  const linkInterests = parseEnumList(searchParams.interest, Object.values(InterestArea));
+  const hasLinkFilters = linkOpenTo.length > 0 || linkInterests.length > 0;
+
   return (
     <main className="min-h-screen">
+      {hasLinkFilters && <DirectoryLinkFilters interestAreas={linkInterests} openTo={linkOpenTo} />}
       <section className="relative overflow-hidden px-8 py-16 text-center text-primary-foreground">
         <ParallaxHeroImage src="/images/members3.jpg" priority />
         <div className="absolute inset-0 -z-10 bg-[rgba(10,20,70,.4)]" />

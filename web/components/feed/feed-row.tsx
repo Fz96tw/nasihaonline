@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { ChevronLeft, ChevronRight, Eye, Hand, Lock, MessageSquare, Newspaper, Play } from "lucide-react";
-import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS } from "@/lib/feed";
+import { type FeedGallerySlide, type FeedItem, FEED_TYPE_LABELS, HELP_FEED_FILTER_LABEL } from "@/lib/feed";
 import { formatRelativeTime } from "@/lib/format-date";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 import { Avatar } from "@/components/ui/avatar";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
+import { BannerParticipants } from "@/components/feed/banner-participants";
 import { Badge } from "@/components/ui/badge";
 import { ReviewOfferButton } from "@/components/review/review-offer-button";
+import { chipClassName } from "@/components/ui/chip";
 import { HighlightText } from "@/components/highlight-text";
 import { cn } from "@/lib/utils";
 import { ReflectionFeedCard } from "@/components/feed/reflection-feed-card";
@@ -309,6 +311,8 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
   // full-width below (like other feed types) and the corner square is
   // dropped to avoid showing two images for the same row.
   const isForumThread = item.type === "forum_thread";
+  // A help request's own row (not a reply row to it).
+  const isHelpRequestRow = isForumThread && !!item.helpRequest && !item.isReply;
   const hasThreadYoutube = isForumThread && !item.bodyImageUrl && !!item.youtubeEmbedUrl && !!item.youtubeThumbnailUrl;
   const hasThreadImage = isForumThread && !!item.imageUrl && !item.bodyImageUrl && !hasThreadYoutube;
   // Library items opted into the title-overlay treatment (§ Library hero
@@ -334,7 +338,8 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
   const hasInlineEventBadge = hasEventBadge && !hasOverlayEventBadge;
 
   return (
-    <li>
+    // data-feed-row: marks a real feed item (the Spotlight summary row isn't one, §4.19).
+    <li data-feed-row>
       <FeedRowLink
         item={item}
         className={cn(
@@ -349,10 +354,18 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
               <div className="flex items-center gap-2">
                 <span className="truncate text-base font-medium">
                   {item.author.name ? <HighlightText text={item.author.name} query={q} /> : "NASIHA Member"}
+                  {/* Help requests (§4.19): "{name} is asking for help" on the thread's own row. */}
+                  {isHelpRequestRow && <span className="font-normal text-muted-foreground"> is asking for help</span>}
                 </span>
-                <Badge variant="neutral" className="flex-shrink-0">
-                  {FEED_TYPE_LABELS[item.type]}
-                </Badge>
+                {item.helpRequest ? (
+                  <Badge variant="warning" className="flex-shrink-0">
+                    {HELP_FEED_FILTER_LABEL}
+                  </Badge>
+                ) : (
+                  <Badge variant="neutral" className="flex-shrink-0">
+                    {FEED_TYPE_LABELS[item.type]}
+                  </Badge>
+                )}
                 {item.author.id && item.author.id !== currentUserId && (
                   // Sits inside the card's <Link>: swallow the click so
                   // following doesn't also navigate to the item.
@@ -504,8 +517,14 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                           </Badge>
                         )}
                       </div>
-                      {item.eventSubtitle && !isDiscussionReplyRow && (
-                        <div className="line-clamp-2 text-xl font-medium text-muted-foreground">
+                      {item.eventSubtitle && (
+                        // On a reply row (e.g. a meeting's chat transcript) it sits under the smaller title, so it's smaller too.
+                        <div
+                          className={cn(
+                            "line-clamp-2 font-medium text-muted-foreground",
+                            isDiscussionReplyRow ? "text-sm" : "text-xl",
+                          )}
+                        >
                           <HighlightText text={item.eventSubtitle} query={q} />
                         </div>
                       )}
@@ -567,17 +586,31 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                   </div>
                 ) : (
                   !isForumThread && item.imageUrl && !item.youtubeEmbedUrl && !item.gallery && (
-                    // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
-                    <img
-                      src={item.imageUrl}
-                      alt=""
-                      referrerPolicy="no-referrer"
-                      className={cn(
-                        "mt-2 rounded-md",
-                        // Body images render at natural size (capped) rather than letterboxed in a full-width grey box.
-                        item.imageIsBodyImage ? "mx-auto block max-h-48 max-w-full" : "w-full bg-muted aspect-video sm:aspect-[2/1] object-cover object-center",
-                      )}
-                    />
+                    item.bannerParticipants ? (
+                      // A From the Web article with a discussion: who's in it, in the image's top-right corner (like the carousel).
+                      <div className="relative mt-2">
+                        {/* eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale */}
+                        <img
+                          src={item.imageUrl}
+                          alt=""
+                          referrerPolicy="no-referrer"
+                          className="w-full rounded-md bg-muted aspect-video sm:aspect-[2/1] object-cover object-center"
+                        />
+                        <BannerParticipants participants={item.bannerParticipants} />
+                      </div>
+                    ) : (
+                      // eslint-disable-next-line @next/next/no-img-element -- MinIO-proxied URL, see Avatar's same rationale
+                      <img
+                        src={item.imageUrl}
+                        alt=""
+                        referrerPolicy="no-referrer"
+                        className={cn(
+                          "mt-2 rounded-md",
+                          // Body images render at natural size (capped) rather than letterboxed in a full-width grey box.
+                          item.imageIsBodyImage ? "mx-auto block max-h-48 max-w-full" : "w-full bg-muted aspect-video sm:aspect-[2/1] object-cover object-center",
+                        )}
+                      />
+                    )
                   )
                 )}
               </>
@@ -599,6 +632,11 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
             )}
             {item.stats && (
               <div className="mt-2 flex items-center justify-end gap-3 text-xs text-muted-foreground">
+                {isHelpRequestRow && (
+                  // The row itself is the link, so this reads as its action rather than a nested link.
+                  // Styled as the shared pill action (components/ui/chip.ts), as a span since it's inside the row's link.
+                  <span className={chipClassName("primary", "mr-auto")}>Offer help</span>
+                )}
                 <span className="flex items-center gap-1" title="Unique visitors">
                   <Eye className="h-3.5 w-3.5" />
                   {item.stats.views}
@@ -622,7 +660,9 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
                   <Eye className="h-3.5 w-3.5" />
                   {item.libraryViewCount ?? item.articleViewCount}
                 </span>
-                {item.forumReplyCount !== undefined && (
+                {item.forumReplyCount !== undefined && item.participants ? (
+                  <ThreadParticipantStack participants={item.participants} replies={item.forumReplyCount} />
+                ) : item.forumReplyCount !== undefined && (
                   <span className="flex items-center gap-1" title="Discussion thread replies">
                     <MessageSquare className="h-3.5 w-3.5" />
                     {item.forumReplyCount}
@@ -641,7 +681,7 @@ export function FeedRow({ item, q, currentUserId }: { item: FeedItem; q?: string
             <Hand className="h-3.5 w-3.5" />
             {item.reviewOfferPrompt}
           </span>
-          {item.canOfferToReview && <ReviewOfferButton itemId={item.id} initialStatus={item.myOfferStatus ?? null} />}
+          {item.canOfferToReview && <ReviewOfferButton itemId={item.id} initialStatus={item.myOfferStatus ?? null} chip />}
         </div>
       )}
     </li>

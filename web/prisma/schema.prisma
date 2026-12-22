@@ -168,6 +168,13 @@ model User {
 
   gameRuns GameRun[]
 
+  // Spotlight (§4.19) — per-card state: onboarding/launch showings and
+  // outcomes, seen discovery cards, summary-row dismissals. (The automatic
+  // deck's pacing columns were dropped with the deck, 1.14.)
+  engagementCardStates EngagementCardState[]
+  // Spotlight tab items the member has had on screen (1.15's "new" dot).
+  spotlightSeenItems   SpotlightSeenItem[]
+
   @@map("users")
 }
 
@@ -255,11 +262,13 @@ model Profile {
 // only attach existing skills, not create new ones inline — anything not
 // in the seed list stays in Profile.expertiseAreas as free-text fallback.
 model Skill {
-  id        String         @id @default(cuid())
-  name      String         @unique
-  slug      String         @unique
-  createdAt DateTime       @default(now())
-  profiles  ProfileSkill[]
+  id           String             @id @default(cuid())
+  name         String             @unique
+  slug         String             @unique
+  createdAt    DateTime           @default(now())
+  profiles     ProfileSkill[]
+  reviewItems  ReviewItemSkill[]
+  forumThreads ForumThreadSkill[]
 
   @@map("skills")
 }
@@ -398,6 +407,9 @@ model SiteSettings {
   // members' AI-assistant connections. Off = every /mcp call is refused at
   // once (OAuth grants stay in place). Ships off; turned on at launch.
   mcpEnabled                          Boolean         @default(false)
+  // Spotlight (§4.19) — when the Need help / Can help buttons were launched.
+  // The launch card runs for 60 days from here; null = no launch card.
+  helpButtonsLaunchedAt               DateTime?
   updatedAt                           DateTime        @updatedAt
 
   @@map("site_settings")
@@ -2323,6 +2335,7 @@ model ReviewItem {
 
   categories      ReviewItemCategory[]
   tags            ReviewItemTag[]
+  skills          ReviewItemSkill[]
   attachments     ReviewItemAttachment[]
   invitees        ReviewItemInvitee[]
   comments        ReviewComment[]
@@ -2441,6 +2454,21 @@ model ReviewItemTag {
   @@id([reviewItemId, tagId])
   @@index([tagId])
   @@map("review_item_tags")
+}
+
+// Expertise the submitter wants reviewers to have, drawn from the same Skill
+// catalog as ProfileSkill — matched against members' profile skills to
+// suggest reviewers (invite mode) and to flag open calls a member is a good
+// fit for (volunteer mode). Optional: an item may have none.
+model ReviewItemSkill {
+  reviewItemId String
+  reviewItem   ReviewItem @relation(fields: [reviewItemId], references: [id], onDelete: Cascade)
+  skillId      String
+  skill        Skill      @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([reviewItemId, skillId])
+  @@index([skillId])
+  @@map("review_item_skills")
 }
 
 // A member's offer to review a `seekingReviewers` ReviewItem they weren't
@@ -2571,6 +2599,12 @@ model ForumThread {
   // forum thread page redirects participants to /inbox instead.
   isGroupMessage Boolean @default(false)
 
+  // "I'm asking for help" (§4.19): drives the Help wanted badge and feed
+  // filter and the Spotlight "Members looking for help" card, wherever the
+  // thread was posted. Always true in the Need help forum; elsewhere the
+  // author ticks it. A help request needs a category and is never invite-only.
+  isHelpRequest Boolean @default(false)
+
   // Set by deleteForumThread (the author, or a moderator/admin, self-serve
   // removing a standalone thread) — same "row kept, everyone loses access"
   // shape as ForumPost.removed, but unconditional rather than swapping in a
@@ -2593,6 +2627,8 @@ model ForumThread {
   // Event/KnowledgeItem's required community tag — the thread's forum
   // already doubles as the required top-level classification.
   categories     ForumThreadCategory[]
+  // Skills a help request asks for (optional; only when isHelpRequest).
+  skills         ForumThreadSkill[]
 
   // Set only for the auto-created thread behind an Event's optional
   // "create a discussion thread" checkbox (§4.6) — null for every
@@ -2632,6 +2668,19 @@ model ForumThreadCategory {
   @@id([forumThreadId, categoryId])
   @@index([categoryId])
   @@map("forum_thread_categories")
+}
+
+// Skills (Skill catalog) a help request asks for, matched before its
+// categories on the Spotlight "Can you help?" card. Mirrors ReviewItemSkill.
+model ForumThreadSkill {
+  forumThreadId String
+  forumThread   ForumThread @relation(fields: [forumThreadId], references: [id], onDelete: Cascade)
+  skillId       String
+  skill         Skill       @relation(fields: [skillId], references: [id], onDelete: Cascade)
+
+  @@id([forumThreadId, skillId])
+  @@index([skillId])
+  @@map("forum_thread_skills")
 }
 
 // Invite list for a member-initiated restricted ForumThread
@@ -3382,4 +3431,53 @@ model McpCallLog {
   @@index([userId, createdAt])
   @@index([createdAt])
   @@map("mcp_call_logs")
+}
+
+// ===== Your Nasiha tiles (§4.19, community engagement Phase 1) =====
+
+enum EngagementCardOutcome {
+  dismissed
+  // Onboarding/launch cards' "Don't remind me".
+  opted_out
+  acted
+}
+
+// One row per (member, cardKey) once a Spotlight card has been seen in a deck,
+// shown (onboarding cards), opted out of or acted on. Kept in the DB, not a
+// cookie, so a card seen on the phone doesn't come back on the laptop.
+// cardKey embeds the newest item's id or the ISO week (e.g. "help:{id}",
+// "people:2026-W50"), so new content gets a fresh key and a new card.
+model EngagementCardState {
+  id          String                @id @default(cuid())
+  userId      String
+  user        User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  cardKey     String
+  // dismissed = a Spotlight card was seen (or an onboarding card shown).
+  outcome     EngagementCardOutcome
+  // Onboarding schedule only: how many decks the card has been in, and when.
+  showCount   Int                   @default(0)
+  lastShownAt DateTime?
+  updatedAt   DateTime              @updatedAt
+
+  @@unique([userId, cardKey])
+  @@index([userId])
+  @@map("engagement_card_states")
+}
+
+// One row per Spotlight tab item (a help request, question or member) a
+// member has had on screen, refreshed on every visit (1.15). Anything in a
+// rail without a row here is "new": it lights the dot on the Spotlight pill
+// and feeds the All feed's summary row. Rows untouched for 90 days are pruned.
+model SpotlightSeenItem {
+  id     String   @id @default(cuid())
+  userId String
+  user   User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  // help | unanswered | people | new-members
+  kind   String
+  itemId String
+  seenAt DateTime @default(now())
+
+  @@unique([userId, kind, itemId])
+  @@index([userId, seenAt])
+  @@map("spotlight_seen_items")
 }

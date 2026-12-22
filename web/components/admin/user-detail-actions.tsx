@@ -18,22 +18,25 @@ export function UserDetailActions({
   tier: initialTier,
   suspended,
   isSelf,
+  email,
 }: {
   userId: string;
   role: Role;
   tier: Tier | null;
   suspended: boolean;
   isSelf: boolean;
+  email: string;
 }) {
   const router = useRouter();
   const [role, setRole] = useState<Role>(initialRole);
   const [tier, setTier] = useState<Tier | typeof NO_TIER>(initialTier ?? NO_TIER);
   const [reason, setReason] = useState("");
-  const [pending, setPending] = useState<"save" | "suspend" | "reinstate" | "delete" | null>(null);
+  const [newEmail, setNewEmail] = useState("");
+  const [pending, setPending] = useState<"save" | "suspend" | "reinstate" | "delete" | "email" | null>(null);
   const [error, setError] = useState<string | null>(null);
   const tierWillChange = tier !== (initialTier ?? NO_TIER);
 
-  async function submit(body: Record<string, unknown>, kind: "save" | "suspend" | "reinstate") {
+  async function submit(body: Record<string, unknown>, kind: "save" | "suspend" | "reinstate" | "email") {
     setPending(kind);
     setError(null);
     try {
@@ -48,6 +51,7 @@ export function UserDetailActions({
         throw new Error(typeof payload?.error === "string" ? payload.error : "Request failed");
       }
       if (kind === "save") setReason("");
+      if (kind === "email") setNewEmail("");
       router.refresh();
     } catch (err) {
       setError(err instanceof Error ? err.message : "Something went wrong. Please try again.");
@@ -71,6 +75,22 @@ export function UserDetailActions({
   function suspend() {
     if (!window.confirm("Suspend this user? They will immediately lose sign-in and member access.")) return;
     void submit({ action: "suspend" }, "suspend");
+  }
+
+  function changeEmail() {
+    const next = newEmail.trim().toLowerCase();
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(next)) {
+      setError("Enter a valid email address.");
+      return;
+    }
+    if (
+      !window.confirm(
+        `Change this member's sign-in email from ${email} to ${next}?\n\nThey'll sign in with the new address from now on, the old one stops working, and a notice goes to the old address plus a confirmation to the new one. The new address isn't verified with a code — only do this if you're sure it's theirs.`,
+      )
+    ) {
+      return;
+    }
+    void submit({ action: "change_email", newEmail: next }, "email");
   }
 
   function reinstate() {
@@ -169,6 +189,34 @@ export function UserDetailActions({
             {pending === "suspend" ? "Suspending…" : "Suspend"}
           </Button>
         )}
+      </div>
+
+      <div className="flex flex-col gap-3 rounded-[10px] border p-4 sm:col-span-2">
+        <h3 className="text-sm font-semibold">Sign-in email</h3>
+        <p className="text-sm text-muted-foreground">
+          Currently <span className="font-medium text-foreground">{email}</span>. Changing it here takes effect
+          right away, without a verification code; the old address gets a notice and the new one a confirmation. Members can also change their own from Settings →
+          Change Email, which does check the new address.
+        </p>
+        <div className="flex flex-col gap-2 sm:flex-row">
+          <Input
+            type="email"
+            aria-label="New sign-in email"
+            placeholder="new.address@example.com"
+            value={newEmail}
+            onChange={(event) => setNewEmail(event.target.value)}
+            maxLength={254}
+            autoComplete="off"
+          />
+          <Button
+            variant="outline"
+            disabled={pending !== null || newEmail.trim() === ""}
+            onClick={changeEmail}
+            className="shrink-0"
+          >
+            {pending === "email" ? "Changing…" : "Change email"}
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-col gap-3 rounded-[10px] border border-destructive/40 p-4 sm:col-span-2">

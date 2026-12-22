@@ -34,3 +34,55 @@ export function isPrimaryActionTarget(target: EventTarget | null): boolean {
   const el = target instanceof Element ? target.closest("button, a") : null;
   return el !== null && !el.closest("[data-live-secondary]");
 }
+
+// Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3.6).
+// Only the cardKey *type* (its prefix, never ids), the career stage and
+// small states/counts are sent — never member or item ids, names or titles.
+export type SpotlightEvent =
+  | "card-viewed"
+  | "card-clicked"
+  | "card-later"
+  | "card-opted-out"
+  | "need-help"
+  | "can-help"
+  | "introduced"
+  | "followed"
+  // The All feed's summary row (1.16); a chip's cardType is its rail kind.
+  | "summary-shown"
+  | "summary-opened"
+  | "summary-chip"
+  | "summary-dismissed";
+
+/** Every Spotlight event, as Umami names it (spotlight-…): listed on /admin/community-engagement. */
+export const SPOTLIGHT_EVENTS: { event: SpotlightEvent; meaning: string }[] = [
+  { event: "card-viewed", meaning: "A card came into view (by card type; source tab = Spotlight tab, feed = the All feed's onboarding card)" },
+  { event: "card-clicked", meaning: "A card's item, See all or button was tapped (by card type and source)" },
+  { event: "card-later", meaning: "× on the All feed's onboarding or launch card: back on its next scheduled showing" },
+  { event: "card-opted-out", meaning: "Don't remind me on an onboarding card" },
+  { event: "need-help", meaning: "Need help? tapped" },
+  { event: "can-help", meaning: "Can help? tapped" },
+  { event: "introduced", meaning: "Send a hello / Welcome them sent (by card type)" },
+  { event: "followed", meaning: "Follow tapped on a people card (by card type)" },
+  { event: "summary-shown", meaning: "The All feed's Spotlight summary row was shown" },
+  { event: "summary-opened", meaning: "A summary row slide was tapped (by rail kind: help, unanswered, people, new-members)" },
+  { event: "summary-chip", meaning: "A summary row chip was tapped (by rail kind: help, unanswered, people, new-members)" },
+  { event: "summary-dismissed", meaning: "The summary row was dismissed" },
+];
+
+export function trackSpotlight(
+  event: SpotlightEvent,
+  data: {
+    cardType?: string;
+    careerStage?: string | null;
+    source?: string;
+  } = {},
+) {
+  const payload: Record<string, string | number | boolean> = { careerStage: data.careerStage ?? "early_career" };
+  if (data.cardType) payload.cardType = data.cardType;
+  if (data.source) payload.source = data.source;
+  try {
+    (window as UmamiWindow).umami?.track?.(`spotlight-${event}`, payload);
+  } catch {
+    // Analytics must never break the UI.
+  }
+}

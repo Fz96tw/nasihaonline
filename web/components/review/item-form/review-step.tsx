@@ -74,6 +74,7 @@ export function ReviewStep({
   communities,
   categories,
   tags,
+  skills,
   issuesByStep,
   statuses,
   file,
@@ -88,6 +89,7 @@ export function ReviewStep({
   communities: { id: string; name: string }[];
   categories: ReviewCategoryOption[];
   tags: ReviewTagOption[];
+  skills: { id: string; name: string }[];
   issuesByStep: ReviewStepIssues;
   statuses: ReviewStepStatuses;
   file: File | null;
@@ -166,6 +168,7 @@ export function ReviewStep({
         <Row label="Categories">{names(categories, values.categoryIds) || NOT_SET}</Row>
         {communityNames && <Row label="Communities">{communityNames}</Row>}
         {tags.length > 0 && <Row label="Tags">{names(tags, values.tagIds) || "None"}</Row>}
+        <Row label="Reviewer expertise">{names(skills, values.skillIds) || "None"}</Row>
       </Section>
 
       <Section title="Material" stepId="material" issues={issuesByStep.material} onEdit={onEdit}>

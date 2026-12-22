@@ -80,6 +80,23 @@ describe("Inbox group messages (DB-backed)", { skip }, () => {
     friend = await member("friend", "Fay Friend", { tier: "friend" });
     dana = await member("dana", "Dana Doe");
     moderator = await member("moderator", "Mo Moderator", { role: "moderator" });
+
+    // Created here, not in the first test, so a test run on its own by marker
+    // (the verify protocol's --grep) still has the group (objective 69033ac7).
+    ({ id: groupId } = await groups.createGroupMessage(author.id, {
+      recipientIds: [alice.id, bob.id, friend.id, author.id],
+      subject: "Group test: journal club",
+      body: "Shall we meet Thursday?",
+    }));
+  });
+
+  it("[AC:69033ac7:ac_1] [AC:69033ac7:ac_2] the group every test uses exists before any test runs, so a test run alone by marker has it", async () => {
+    // before() creates it; a --grep run that skips the ac_1 test below must not see an undefined id.
+    assert.equal(typeof groupId, "string");
+    const thread = await db.forumThread.findUniqueOrThrow({ where: { id: groupId }, select: { isGroupMessage: true, authorId: true } });
+    assert.equal(thread.isGroupMessage, true);
+    assert.equal(thread.authorId, author.id);
+    assert.equal(await forums.getForumThreadDetail("group-messages", groupId, alice.id), null);
   });
 
   it("[AC:b0496a5f:ac_1] creates a group message from two or more recipients, dropping ineligible ones", async () => {
@@ -88,12 +105,8 @@ describe("Inbox group messages (DB-backed)", { skip }, () => {
       400,
     );
 
-    const { id } = await groups.createGroupMessage(author.id, {
-      recipientIds: [alice.id, bob.id, friend.id, author.id],
-      subject: "Group test: journal club",
-      body: "Shall we meet Thursday?",
-    });
-    groupId = id;
+    // The group itself is created in before() from the same recipients.
+    const id = groupId;
 
     const thread = await db.forumThread.findUniqueOrThrow({
       where: { id },

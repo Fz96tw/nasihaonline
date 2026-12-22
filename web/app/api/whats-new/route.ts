@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
 import { getFeedPage } from "@/lib/feed-server";
-import { decodeFeedCursor, isFeedItemType } from "@/lib/feed";
+import { decodeFeedCursor, feedFilterQuery, isFeedFilter } from "@/lib/feed";
 import { getFollowingChips, getFollowingFeedAuthorIds } from "@/lib/member-follows-server";
 import { getMemberCommunityIdsForFiltering, getOrCreateProfile } from "@/lib/profile-server";
 
@@ -41,7 +41,7 @@ export async function GET(request: NextRequest) {
   const profile = await getOrCreateProfile(user.id);
   const page = await getFeedPage({
     cursor,
-    types: isFeedItemType(type) ? [type] : undefined,
+    ...feedFilterQuery(isFeedFilter(type) ? type : undefined),
     viewerId: user.id,
     viewerRole: user.role,
     q,

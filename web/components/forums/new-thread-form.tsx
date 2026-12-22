@@ -21,6 +21,10 @@ import { QuickRecordingPicker, type QuickRecordingListItem } from "@/components/
 import { clearLocalDraft, readLocalDraft, writeLocalDraft } from "@/lib/local-draft";
 import { CLINICAL_DISCUSSIONS_SLUG, type ForumCategory } from "@/lib/forums";
 import { ThreadDestinationPicker, ThreadTopicsCheckboxes } from "@/components/forums/thread-classification-fields";
+import { HelpRequestField } from "@/components/forums/help-request-field";
+import { HelpSkillsField } from "@/components/forums/help-skills-field";
+import type { TagOption } from "@/components/tag-picker";
+import { helpSkillIdsToSave } from "@/lib/help-skills";
 
 const DEFAULT_VALUES: CreateForumThreadValues = {
   title: "",
@@ -29,6 +33,8 @@ const DEFAULT_VALUES: CreateForumThreadValues = {
   visibility: ForumThreadVisibility.community,
   invitedUserIds: [],
   categoryIds: [],
+  isHelpRequest: false,
+  skillIds: [],
 };
 
 const BODY_PLACEHOLDER = [
@@ -122,6 +128,10 @@ export function NewThreadForm({
   communities,
   myCommunityIds,
   variant = "forum",
+  initialTitle = "",
+  initialBody = "",
+  initialHelpRequest = false,
+  skills = [],
 }: {
   /**
    * "post" is the feed-style composer at /post/new: no forum/thread wording,
@@ -136,6 +146,13 @@ export function NewThreadForm({
   categories: KnowledgeCategoryOption[];
   communities: { id: string; name: string }[];
   myCommunityIds: string[];
+  /** Pre-filled text, e.g. the "Introduce yourself" starter (§4.19). A restored local draft still wins. */
+  initialTitle?: string;
+  initialBody?: string;
+  /** Start with "I'm asking for help" ticked (Need help? → Ask the community). */
+  initialHelpRequest?: boolean;
+  /** The Skill catalog, for a help request's optional "Skills you need". */
+  skills?: TagOption[];
 }) {
   // The destination can be changed in-form, so forum-derived values are
   // state-driven rather than props. The draft key below stays pinned to the
@@ -161,12 +178,15 @@ export function NewThreadForm({
 
   const form = useForm<CreateForumThreadValues>({
     resolver: zodResolver(createForumThreadSchema),
-    defaultValues: DEFAULT_VALUES,
+    defaultValues: { ...DEFAULT_VALUES, title: initialTitle, body: initialBody, isHelpRequest: initialHelpRequest },
     mode: "onTouched",
   });
 
   const visibility = form.watch("visibility");
-  const isRestricted = visibility === ForumThreadVisibility.invited;
+  // A help request (§4.19): the author ticked "I'm asking for help". It
+  // needs a tag and is always visible to everyone who can open the forum.
+  const isHelpRequest = form.watch("isHelpRequest") === true;
+  const isRestricted = visibility === ForumThreadVisibility.invited && !isHelpRequest;
 
   // Autosave to localStorage, scoped per forum — a lightweight recovery net
   // for "closed the tab mid-post," distinct from the server-side Save as
@@ -209,6 +229,16 @@ export function NewThreadForm({
   }
 
   async function onSubmit(values: CreateForumThreadValues) {
+    // Checked here rather than in the shared Zod schema, so the rule can't
+    // silently block a submit when the destination changes mid-form.
+    values = { ...values, isHelpRequest, skillIds: helpSkillIdsToSave(isHelpRequest, values.skillIds) };
+    if (isHelpRequest && values.categoryIds.length === 0) {
+      form.setError("categoryIds", { message: "Choose at least one field so members who know it can find your request." });
+      return;
+    }
+    if (isHelpRequest && values.visibility === ForumThreadVisibility.invited) {
+      values = { ...values, visibility: ForumThreadVisibility.community, invitedUserIds: [] };
+    }
     if (requireDeidentification && !values.deidentificationConfirmed) {
       form.setError("deidentificationConfirmed", {
         message: "You must confirm all patient information has been de-identified.",
@@ -262,6 +292,7 @@ export function NewThreadForm({
           <ThreadDestinationPicker forums={forums} communities={communities} forumId={forumId} onSelectForum={selectForum} />
         )}
 
+        {!isHelpRequest && (
         <FormField
           control={form.control}
           name="visibility"
@@ -293,6 +324,13 @@ export function NewThreadForm({
             </FormItem>
           )}
         />
+        )}
+
+        {isHelpRequest && (
+          <p className="rounded-md border bg-muted/40 p-4 text-sm text-muted-foreground">
+            {audienceName ? `Every ${audienceName} member` : "Every member"} can see and reply to requests for help. Tag the field you need help in so members who know it are told about it.
+          </p>
+        )}
 
         {isRestricted && (
           <FormField
@@ -318,7 +356,16 @@ export function NewThreadForm({
             <FormItem>
               <FormLabel>{isPost ? "Headline" : "Title"}</FormLabel>
               <FormControl>
-                <Input placeholder={isPost ? "What do you want to share?" : "e.g. Approach to refractory hypertension"} {...field} />
+                <Input
+                  placeholder={
+                    isHelpRequest
+                      ? "What do you need help with?"
+                      : isPost
+                        ? "What do you want to share?"
+                        : "e.g. Approach to refractory hypertension"
+                  }
+                  {...field}
+                />
               </FormControl>
               <FormMessage />
             </FormItem>
@@ -339,12 +386,14 @@ export function NewThreadForm({
           )}
         />
 
+        <HelpRequestField form={form} />
+
         <FormField
           control={form.control}
           name="categoryIds"
           render={({ field }) => (
             <FormItem>
-              <FormLabel>{isPost ? "Tags (optional)" : "Topics (optional)"}</FormLabel>
+              <FormLabel>{isHelpRequest ? (isPost ? "Tags (required)" : "Topics (required)") : isPost ? "Tags (optional)" : "Topics (optional)"}</FormLabel>
               <ThreadTopicsCheckboxes
                 categories={categories}
                 communities={communities}
@@ -357,6 +406,8 @@ export function NewThreadForm({
             </FormItem>
           )}
         />
+
+        <HelpSkillsField form={form} skills={skills} isHelpRequest={isHelpRequest} />
 
         {requireDeidentification && (
           <FormField

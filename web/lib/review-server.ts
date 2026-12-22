@@ -19,6 +19,7 @@ import {
   KnowledgeVisibility,
   LedgerStatus,
   LedgerTransactionType,
+  OpenToTag,
   RecordingOwnerType,
   ReviewItemStatus,
   ReviewVolunteerStatus,
@@ -32,6 +33,7 @@ import { createNotification } from "@/lib/notifications-server";
 import { ensureCommunityMembership } from "@/lib/profile-server";
 import { unlinkSharedRecordings } from "@/lib/quick-recordings-server";
 import { sendReviewInviteEmail, sendReviewLifecycleEmail } from "@/lib/email";
+import { validSkillIds } from "@/lib/skills-server";
 import type {
   MyReviewSubmission,
   ReviewCategoryOption,
@@ -43,6 +45,7 @@ import type {
   ReviewTagOption,
   SeekingReviewersItem,
   SharedReviewItem,
+  SuggestedReviewer,
 } from "@/lib/review";
 
 // Absolute, not relative — same rationale as library-server.ts's APP_URL.
@@ -126,6 +129,8 @@ export async function createReviewItem(
     level: KnowledgeLevel;
     categoryIds: string[];
     tagIds: string[];
+    /** Expertise wanted from reviewers. Omitted on update = leave the item's skills unchanged. */
+    skillIds?: string[];
     youtubeUrl: string | null;
     externalUrl: string | null;
     deidentificationConfirmed: boolean;
@@ -163,6 +168,7 @@ export async function createReviewItem(
     throw new ReviewItemError(400, "Select at least one valid category.");
   }
   const communityIds = Array.from(new Set(categories.map((category) => category.communityId)));
+  const skillIds = await validSkillIds(input.skillIds ?? []);
 
   const isRecordedLecture = input.contentType === KnowledgeContentType.recorded_lecture;
   if (isRecordedLecture && !input.youtubeUrl) {
@@ -214,6 +220,7 @@ export async function createReviewItem(
       volunteerNote: input.volunteerNote,
       categories: { create: input.categoryIds.map((categoryId) => ({ categoryId })) },
       tags: { create: input.tagIds.map((tagId) => ({ tagId })) },
+      skills: skillIds.length > 0 ? { create: skillIds.map((skillId) => ({ skillId })) } : undefined,
       attachments: attachment ? { create: [attachment] } : undefined,
       invitees: invitedUsers.length > 0 ? { create: invitedUsers.map((user) => ({ userId: user.id })) } : undefined,
     },
@@ -330,6 +337,8 @@ export async function updateReviewItem(
     level: KnowledgeLevel;
     categoryIds: string[];
     tagIds: string[];
+    /** Expertise wanted from reviewers. Omitted on update = leave the item's skills unchanged. */
+    skillIds?: string[];
     youtubeUrl: string | null;
     externalUrl: string | null;
     deidentificationConfirmed: boolean;
@@ -362,6 +371,7 @@ export async function updateReviewItem(
   if (categories.length !== input.categoryIds.length) {
     throw new ReviewItemError(400, "Select at least one valid category.");
   }
+  const skillIds = input.skillIds === undefined ? null : await validSkillIds(input.skillIds);
 
   const isRecordedLecture = input.contentType === KnowledgeContentType.recorded_lecture;
   if (isRecordedLecture && !input.youtubeUrl) {
@@ -409,6 +419,9 @@ export async function updateReviewItem(
   await db.$transaction(async (tx) => {
     await tx.reviewItemCategory.deleteMany({ where: { reviewItemId: itemId } });
     await tx.reviewItemTag.deleteMany({ where: { reviewItemId: itemId } });
+    if (skillIds !== null) {
+      await tx.reviewItemSkill.deleteMany({ where: { reviewItemId: itemId } });
+    }
     if (dropsExistingAttachment) {
       await tx.reviewItemAttachment.delete({ where: { id: existingAttachment!.id } });
     }
@@ -426,6 +439,7 @@ export async function updateReviewItem(
         volunteerNote: input.volunteerNote,
         categories: { create: input.categoryIds.map((categoryId) => ({ categoryId })) },
         tags: { create: input.tagIds.map((tagId) => ({ tagId })) },
+        skills: skillIds && skillIds.length > 0 ? { create: skillIds.map((skillId) => ({ skillId })) } : undefined,
         attachments: newAttachment ? { create: [newAttachment] } : undefined,
       },
     });
@@ -459,6 +473,7 @@ export async function getReviewItemForEdit(id: string): Promise<ReviewItemForEdi
       volunteerNote: true,
       categories: { select: { categoryId: true } },
       tags: { select: { tagId: true } },
+      skills: { select: { skillId: true } },
       youtubeUrl: true,
       heroImageUrl: true,
       externalUrl: true,
@@ -479,6 +494,7 @@ export async function getReviewItemForEdit(id: string): Promise<ReviewItemForEdi
     volunteerNote: item.volunteerNote,
     categoryIds: item.categories.map((c) => c.categoryId),
     tagIds: item.tags.map((t) => t.tagId),
+    skillIds: item.skills.map((s) => s.skillId),
     youtubeUrl: item.youtubeUrl,
     heroImageUrl: getKnowledgeItemHeroImageUrl(item.heroImageUrl),
     externalUrl: item.externalUrl,
@@ -800,6 +816,7 @@ export async function getReviewItemDetail(itemId: string, actingUser: UserModel)
       publishedKnowledgeItem: { select: { status: true } },
       categories: { select: { category: { select: { name: true, slug: true, community: { select: { name: true } } } } } },
       tags: { select: { tag: { select: { name: true, slug: true } } } },
+      skills: { select: { skill: { select: { id: true, name: true } } }, orderBy: { skill: { name: "asc" } } },
       attachments: { select: { fileName: true, mimeType: true, objectKey: true }, take: 1 },
       invitees: { select: { userId: true } },
       volunteerOffers: { where: { userId: actingUser.id }, select: { status: true } },
@@ -833,6 +850,7 @@ export async function getReviewItemDetail(itemId: string, actingUser: UserModel)
       communityName: category.community.name,
     })),
     tags: item.tags.map(({ tag }) => tag),
+    skills: item.skills.map(({ skill }) => skill),
     submitter: {
       id: item.submitter.id,
       name: item.submitter.name,
@@ -1349,11 +1367,20 @@ export async function getSeekingReviewersFeed(viewerId: string): Promise<Seeking
       submitter: { select: { id: true, name: true, profile: { select: { avatarUrl: true } } } },
       _count: { select: { volunteerOffers: { where: { status: { not: ReviewVolunteerStatus.withdrawn } } } } },
       volunteerOffers: { where: { userId: viewerId }, select: { status: true } },
+      skills: { select: { skill: { select: { id: true, name: true } } }, orderBy: { skill: { name: "asc" } } },
     },
     orderBy: { createdAt: "desc" },
   });
 
-  return items.map((item) => ({
+  const viewerSkillIds = new Set(
+    (
+      await db.profileSkill.findMany({ where: { profile: { userId: viewerId } }, select: { skillId: true } })
+    ).map((row) => row.skillId),
+  );
+
+  // Calls that match the viewer's own profile skills come first (newest
+  // first within each group) — that's who the submitter asked for.
+  const feed = items.map((item) => ({
     id: item.id,
     title: item.title,
     description: item.description,
@@ -1369,5 +1396,62 @@ export async function getSeekingReviewersFeed(viewerId: string): Promise<Seeking
     createdAt: item.createdAt.toISOString(),
     volunteerCount: item._count.volunteerOffers,
     myOfferStatus: item.volunteerOffers[0]?.status ?? null,
+    skills: item.skills.map(({ skill }) => skill),
+    matchingSkills: item.skills.map(({ skill }) => skill).filter((skill) => viewerSkillIds.has(skill.id)),
   }));
+  return feed.sort((a, b) => Number(b.matchingSkills.length > 0) - Number(a.matchingSkills.length > 0));
+}
+
+const SUGGESTED_REVIEWER_LIMIT = 8;
+
+/**
+ * Members whose profile skills overlap the requested expertise — powers the
+ * "Suggested reviewers" list in the submit form's invite mode. Same
+ * Directory visibility gate as getDirectoryMembers (listInDirectory, eligible
+ * tier, not suspended), so a member who hid themselves is never suggested;
+ * the requester and anyone in `excludeUserIds` (already picked) are left out.
+ * Ranked by how many requested skills they have, then members open to
+ * mentoring, then name.
+ */
+export async function getSuggestedReviewers(
+  viewerId: string,
+  skillIds: string[],
+  excludeUserIds: string[] = [],
+): Promise<SuggestedReviewer[]> {
+  const requested = Array.from(new Set(skillIds));
+  if (requested.length === 0) return [];
+
+  const profiles = await db.profile.findMany({
+    where: {
+      listInDirectory: true,
+      userId: { notIn: [viewerId, ...excludeUserIds] },
+      user: { tier: { in: DIRECTORY_TIERS }, suspended: false },
+      skills: { some: { skillId: { in: requested } } },
+    },
+    select: {
+      userId: true,
+      avatarUrl: true,
+      titleSpecialty: true,
+      showSpecialtyLocation: true,
+      openTo: true,
+      user: { select: { name: true } },
+      skills: { where: { skillId: { in: requested } }, select: { skill: { select: { name: true } } } },
+    },
+  });
+
+  return profiles
+    .filter((profile) => profile.user.name)
+    .map((profile) => ({
+      profile,
+      score: profile.skills.length * 2 + (profile.openTo.includes(OpenToTag.mentoring) ? 1 : 0),
+    }))
+    .sort((a, b) => b.score - a.score || (a.profile.user.name ?? "").localeCompare(b.profile.user.name ?? ""))
+    .slice(0, SUGGESTED_REVIEWER_LIMIT)
+    .map(({ profile }) => ({
+      id: profile.userId,
+      name: profile.user.name,
+      avatarUrl: getProfileAvatarUrl(profile.avatarUrl),
+      titleSpecialty: profile.showSpecialtyLocation ? profile.titleSpecialty : null,
+      matchedSkills: profile.skills.map(({ skill }) => skill.name).sort(),
+    }));
 }

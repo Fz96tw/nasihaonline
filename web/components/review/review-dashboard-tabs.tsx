@@ -68,6 +68,7 @@ export function ReviewDashboardTabs({
   currentUserId,
   currentUserName,
   currentUserAvatarUrl,
+  initialTab = "mine",
 }: {
   mySubmissions: MyReviewSubmission[];
   sharedWithMe: SharedReviewItem[];
@@ -78,8 +79,10 @@ export function ReviewDashboardTabs({
   currentUserId: string;
   currentUserName: string;
   currentUserAvatarUrl?: string | null;
+  /** From /review-feedback?tab= — "seeking" is linked from Your Nasiha's "Open review calls" (§4.19). */
+  initialTab?: "mine" | "shared" | "seeking";
 }) {
-  const [tab, setTab] = useState("mine");
+  const [tab, setTab] = useState<string>(initialTab);
   // Local state, not URL params — the tabs' own selection isn't URL-driven
   // either. Defaults to unchecked/no pill (everything), matching every
   // other page's pill filter's own default.

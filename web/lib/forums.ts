@@ -37,6 +37,12 @@ export const FROM_THE_WEB_FORUM_SLUG = "from-the-web";
 // (inactive, so it never lists on /forums or accepts forum-composer
 // threads) by lib/inbox-groups-server.ts. ForumThread.isGroupMessage, not
 // this slug, is what every exclusion filter keys off.
+// The retired "Need help" forum (§4.13/§4.19). Help requests are now a flag
+// on any thread (ForumThread.isHelpRequest); on 2026-12-13 this forum's
+// threads moved to General and the forum was deactivated. The slug is kept
+// only so old /forums/need-help links redirect (getRetiredHelpThread).
+export const RETIRED_NEED_HELP_FORUM_SLUG = "need-help";
+
 export const GROUP_MESSAGES_FORUM_SLUG = "group-messages";
 export const GROUP_MESSAGES_FORUM_NAME = "Group Messages";
 
@@ -155,6 +161,8 @@ export type ForumThreadDetail = {
   posts: ForumPostNode[];
   /** Member-Initiated Restricted Forum Threads (§4.13/§11.16). */
   visibility: ForumThreadVisibility;
+  /** "I'm asking for help" (§4.19). */
+  isHelpRequest: boolean;
   /** Populated only when visibility is `invited` — empty for a `community` thread. */
   invitees: ForumThreadRosterMember[];
   /** False for a thread linked to an Event or Knowledge Library item (inherited visibility) — its title/audience are managed automatically and can't be edited via /forums/[category]/[threadId]/edit. */
@@ -163,6 +171,8 @@ export type ForumThreadDetail = {
   mentionAllowedIds: string[] | null;
   /** Optional "Topics" (community-based-categorization initiative, objective 6) — empty for most threads. */
   categories: { id: string; name: string; slug: string }[];
+  /** Skills a help request asks for (Skill catalog), by name; empty otherwise. */
+  skills: { id: string; name: string }[];
   /** Only a Weekly Reflection thread: the hero banner's image (null = gradient) and the quote snapshot taken when it was posted. */
   reflection: { imageUrl: string | null; quote: string; attribution: string } | null;
   /**

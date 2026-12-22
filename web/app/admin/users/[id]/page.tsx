@@ -74,6 +74,7 @@ export default async function AdminUserDetailPage({ params }: { params: { id: st
         tier={user.tier}
         suspended={user.suspended}
         isSelf={user.id === admin.id}
+        email={user.email}
       />
 
       <Card>

@@ -10,6 +10,7 @@ import {
 } from "livekit-server-sdk";
 import { getRoomServiceClient } from "@/lib/livekit";
 import { getRecordingsS3Config } from "@/lib/recordings-storage";
+import { recordingTemplateUrlFor } from "@/lib/recording-template-server";
 
 const LIVEKIT_URL = process.env.LIVEKIT_URL;
 const LIVEKIT_API_KEY = process.env.LIVEKIT_API_KEY;
@@ -74,6 +75,10 @@ export async function startEgress(roomName: string): Promise<StartEgressResult> 
   });
 
   const layout = await recordingLayoutFor(roomName);
+  // Our own template page (app/recording-template): a tile for every
+  // participant, names, photos, "+N more" and a title bar. Undefined keeps
+  // LiveKit's stock template (quick recordings, or RECORDING_TEMPLATE_URL=off).
+  const customBaseUrl = await recordingTemplateUrlFor(roomName);
 
   async function attempt(): Promise<StartEgressResult> {
     try {
@@ -89,6 +94,7 @@ export async function startEgress(roomName: string): Promise<StartEgressResult> 
         // static content, so 20fps costs nothing visually while still
         // cutting real encode load (~3Mbps default -> 2Mbps).
         encodingOptions: new EncodingOptions({ width: 1280, height: 720, framerate: 20, videoBitrate: 2000 }),
+        ...(customBaseUrl ? { customBaseUrl } : {}),
       });
       if (info.status === EgressStatus.EGRESS_FAILED) {
         return { error: info.error || "Egress failed to start." };
@@ -120,6 +126,10 @@ export async function startEgress(roomName: string): Promise<StartEgressResult> 
  *   webcam-only recording kept swapping the two people around every time the
  *   conversation changed hands (member complaint, 2026-11-06). The grid
  *   matches what everyone in the meeting actually sees with no share.
+ *
+ * Our own template (app/recording-template) works the same rule out from
+ * the room itself, so with it this only matters for recordings still on
+ * LiveKit's stock template (quick recordings, RECORDING_TEMPLATE_URL=off).
  *
  * `ignore` excludes a track or participant that the webhook says is going
  * away but may still be listed by the room service for a moment.
