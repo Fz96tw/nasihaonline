@@ -13,7 +13,7 @@ export type WrapSlide =
   | { kind: "topics"; topics: string[] }
   | { kind: "shared"; stats: WrapStat[] }
   | { kind: "people"; people: WrapPerson[] }
-  | { kind: "summary"; title: string; persona: string; numbers: WrapStat[] }
+  | { kind: "summary"; title: string; persona: string; reason: string; numbers: WrapStat[] }
   | { kind: "thanks"; title: string; closingMessage: string };
 
 export const DEFAULT_CLOSING_MESSAGE = "Thank you for being part of NASIHA. We can't wait to see what you share next.";
@@ -78,9 +78,50 @@ export function buildWrapSlides(
 
   if (stats.topPeople.length) slides.push({ kind: "people", people: stats.topPeople });
 
-  slides.push({ kind: "summary", title: wrap.title, persona: WRAP_PERSONA_LABELS[stats.persona], numbers: summaryNumbers(stats) });
+  slides.push({
+    kind: "summary",
+    title: wrap.title,
+    persona: WRAP_PERSONA_LABELS[stats.persona],
+    reason: personaReason(stats),
+    numbers: summaryNumbers(stats),
+  });
   slides.push({ kind: "thanks", title: wrap.title, closingMessage: wrap.closingMessage?.trim() || DEFAULT_CLOSING_MESSAGE });
   return slides;
+}
+
+const plural = (n: number, one: string, many: string) => `${n.toLocaleString("en-US")} ${n === 1 ? one : many}`;
+
+/**
+ * One line under the persona on the summary card saying why the member got
+ * it, from the same numbers pickPersona weighed (PRD §4.21), e.g. "You
+ * started 20 forum threads and posted 44 replies, your biggest activity this
+ * period." Counts only: no names or titles.
+ */
+export function personaReason(stats: WrapStats): string {
+  const top = (what: string) => `${what}, your biggest activity this period.`;
+  switch (stats.persona) {
+    case "host":
+      return top(`You hosted ${plural(stats.sessionsHosted, "session", "sessions")}`);
+    case "contributor":
+      return top(`You shared ${plural(stats.libraryItems, "Library item", "Library items")}`);
+    case "reviewer":
+      return top(`You gave feedback on ${plural(stats.peerReviews, "peer review", "peer reviews")}`);
+    case "conversationalist": {
+      const parts = [
+        stats.forumThreads > 0 ? `started ${plural(stats.forumThreads, "forum thread", "forum threads")}` : null,
+        stats.forumReplies > 0 ? `posted ${plural(stats.forumReplies, "forum reply", "forum replies")}` : null,
+      ].filter(Boolean);
+      return top(`You ${parts.join(" and ")}`);
+    }
+    case "connector":
+      return top(`You had ${plural(stats.oneOnOnes, "1:1 meeting", "1:1 meetings")}`);
+    case "helper":
+      return top(`You earned ${plural(stats.hoursEarned, "Knowledge Hour", "Knowledge Hours")} by contributing`);
+    case "learner":
+      return top(`You attended ${plural(stats.sessionsAttended, "session", "sessions")}`);
+    case "explorer":
+      return "Your persona comes from what you do most on NASIHA. Join a session or start a conversation, and your next wrap will tell your story.";
+  }
 }
 
 /**

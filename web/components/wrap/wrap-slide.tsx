@@ -57,6 +57,7 @@ export function WrapSlideView({ slide, reduced, imageHref }: { slide: WrapSlide;
           <div className="relative rounded-3xl bg-white p-6 text-slate-900 shadow-2xl">
             <p className="text-sm font-medium uppercase tracking-widest text-indigo-700">{slide.title}</p>
             <p className="mt-2 text-3xl font-extrabold">{slide.persona}</p>
+            <p className="mt-1 text-sm text-slate-600">{slide.reason}</p>
             {slide.numbers.length > 0 ? (
               <dl className="mt-6 grid grid-cols-2 gap-4">
                 {slide.numbers.map((n) => (

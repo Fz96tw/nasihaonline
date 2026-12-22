@@ -9,6 +9,7 @@ import {
   autoAdvanceMs,
   buildWrapSlides,
   deckReducer,
+  personaReason,
   keyAction,
   summaryNumbers,
   swipeIntent,
@@ -112,6 +113,27 @@ describe("Nasiha Wrap: slides", () => {
       assert.ok(!json.includes(forbidden), `the image must not include "${forbidden}"`);
     }
     assert.deepEqual(summaryNumbers(ZERO), [], "a quiet member's card has no numbers rather than zeros");
+  });
+});
+
+describe("Nasiha Wrap: persona reason", () => {
+  test("[AC:b02769f7:ac_1] the summary card explains the persona from the numbers that picked it", () => {
+    const summary = buildWrapSlides(FULL, WRAP).find((s) => s.kind === "summary");
+    assert.ok(summary && summary.kind === "summary");
+    assert.equal(summary.reason, "You started 4 forum threads and posted 17 forum replies, your biggest activity this period.");
+
+    const cases: [Partial<WrapStats>, string][] = [
+      [{ persona: "host", sessionsHosted: 1 }, "You hosted 1 session, your biggest activity this period."],
+      [{ persona: "contributor", libraryItems: 3 }, "You shared 3 Library items, your biggest activity this period."],
+      [{ persona: "reviewer", peerReviews: 2 }, "You gave feedback on 2 peer reviews, your biggest activity this period."],
+      [{ persona: "conversationalist", forumReplies: 9 }, "You posted 9 forum replies, your biggest activity this period."],
+      [{ persona: "connector", oneOnOnes: 13 }, "You had 13 1:1 meetings, your biggest activity this period."],
+      [{ persona: "helper", hoursEarned: 13.5 }, "You earned 13.5 Knowledge Hours by contributing, your biggest activity this period."],
+      [{ persona: "learner", sessionsAttended: 1 }, "You attended 1 session, your biggest activity this period."],
+    ];
+    for (const [stats, reason] of cases) assert.equal(personaReason({ ...ZERO, ...stats }), reason);
+    assert.match(personaReason(ZERO), /^Your persona comes from what you do most/);
+    assert.ok(!personaReason(FULL).includes("Amina"), "counts only, never names");
   });
 });
 
