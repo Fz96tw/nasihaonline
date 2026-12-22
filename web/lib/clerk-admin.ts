@@ -1,5 +1,6 @@
 import { createClerkClient } from "@clerk/nextjs/server";
 import type { Role, Tier } from "@/lib/generated/prisma/enums";
+import { setClerkPrimaryEmailWith } from "@/lib/email-change";
 
 const clerk = createClerkClient({ secretKey: process.env.CLERK_SECRET_KEY });
 
@@ -96,62 +97,14 @@ export async function syncUserRoleTierToClerk(clerkUserId: string, role: Role, t
   });
 }
 
-export class EmailInUseError extends Error {
-  constructor() {
-    super("That email address is already used by another account.");
-  }
-}
-
-function clerkErrorCodes(error: unknown): string[] {
-  const errors = (error as { errors?: Array<{ code?: string }> })?.errors;
-  return Array.isArray(errors) ? errors.map((e) => e.code ?? "") : [];
-}
-
 /**
  * Makes `newEmail` the Clerk user's verified primary address and removes
- * every other address, so the old one can no longer be used to sign in.
- * Callers are responsible for having verified the address (member flow:
- * a code sent to it) or vouching for it (admin override). Creating it as
- * primary in one call means every user.updated webhook Clerk fires along
- * the way already carries the new primary — the webhook's upsert never
- * writes the old address back over ours.
+ * every other one; the rules live in lib/email-change.ts (tested there with
+ * a fake client). Callers have verified the address (member flow: a code
+ * sent to it) or vouch for it (admin override).
  */
 export async function setClerkPrimaryEmail(clerkUserId: string, newEmail: string) {
-  const user = await clerk.users.getUser(clerkUserId);
-  const existing = user.emailAddresses.find(
-    (address) => address.emailAddress.toLowerCase() === newEmail,
-  );
-
-  let primaryId: string;
-  if (existing) {
-    await clerk.emailAddresses.updateEmailAddress(existing.id, { verified: true, primary: true });
-    primaryId = existing.id;
-  } else {
-    try {
-      const created = await clerk.emailAddresses.createEmailAddress({
-        userId: clerkUserId,
-        emailAddress: newEmail,
-        verified: true,
-        primary: true,
-      });
-      primaryId = created.id;
-    } catch (error) {
-      const codes = clerkErrorCodes(error);
-      if (codes.includes("form_identifier_exists") || codes.includes("email_address_exists")) {
-        throw new EmailInUseError();
-      }
-      throw error;
-    }
-  }
-
-  // Best-effort: an address tied to a social login can refuse deletion; the
-  // switch has already happened (new primary), so don't fail it over that.
-  for (const address of user.emailAddresses) {
-    if (address.id === primaryId) continue;
-    await clerk.emailAddresses.deleteEmailAddress(address.id).catch((error) => {
-      console.warn(`[clerk] Could not remove old email address ${address.id}`, error);
-    });
-  }
+  await setClerkPrimaryEmailWith(clerk, clerkUserId, newEmail);
 }
 
 /** Whether the Clerk user has a password at all, and if so whether `password` is it. */

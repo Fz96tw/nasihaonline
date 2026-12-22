@@ -1,12 +1,12 @@
 import { NextRequest, NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireUser } from "@/lib/auth";
-import { rateLimit } from "@/lib/rate-limit";
-import { checkClerkPassword } from "@/lib/clerk-admin";
 import {
   EmailChangeError,
+  EmailChangeRateLimitedError,
   EmailInUseError,
+  WrongPasswordError,
   confirmEmailChange,
-  startEmailChange,
+  requestEmailChange,
 } from "@/lib/email-change-server";
 import { emailChangeActionSchema } from "@/lib/validation/email-change";
 
@@ -14,7 +14,8 @@ import { emailChangeActionSchema } from "@/lib/validation/email-change";
  * POST /api/me/email — the signed-in member changes their own sign-in
  * email (/settings → Change Email). Always the caller's own account; never
  * accepts a user id. Admins changing someone else's go through
- * PATCH /api/admin/users/[id] instead.
+ * PATCH /api/admin/users/[id] instead. The rules (rate limit, password,
+ * code) live in lib/email-change.ts.
  */
 export async function POST(request: NextRequest) {
   let user;
@@ -33,30 +34,22 @@ export async function POST(request: NextRequest) {
 
   try {
     if (parsed.data.action === "start") {
-      // Each start sends an email and checks a password — cap both.
-      const limit = await rateLimit(`email-change-start:${user.id}`, { limit: 5, windowSeconds: 60 * 60 });
-      if (!limit.success) {
-        return NextResponse.json(
-          { error: "Too many attempts. Please wait an hour and try again." },
-          { status: 429 },
-        );
-      }
-
-      const password = await checkClerkPassword(user.clerkUserId, parsed.data.currentPassword);
-      if (password === "wrong") {
-        return NextResponse.json(
-          { error: "That password isn't right.", field: "currentPassword" },
-          { status: 400 },
-        );
-      }
-
-      await startEmailChange(user, parsed.data.newEmail);
-      return NextResponse.json({ ok: true, pendingEmail: parsed.data.newEmail });
+      const pendingEmail = await requestEmailChange(user, {
+        newEmail: parsed.data.newEmail,
+        currentPassword: parsed.data.currentPassword,
+      });
+      return NextResponse.json({ ok: true, pendingEmail });
     }
 
-    const newEmail = await confirmEmailChange(user, parsed.data.code);
-    return NextResponse.json({ ok: true, email: newEmail });
+    const email = await confirmEmailChange(user, parsed.data.code);
+    return NextResponse.json({ ok: true, email });
   } catch (error) {
+    if (error instanceof EmailChangeRateLimitedError) {
+      return NextResponse.json({ error: error.message }, { status: 429 });
+    }
+    if (error instanceof WrongPasswordError) {
+      return NextResponse.json({ error: error.message, field: "currentPassword" }, { status: 400 });
+    }
     if (error instanceof EmailInUseError) {
       return NextResponse.json({ error: error.message, field: "newEmail" }, { status: 409 });
     }

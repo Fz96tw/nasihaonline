@@ -7,7 +7,7 @@ import { recordAdminAction } from "@/lib/audit-server";
 import { enqueueProfileIndexSync } from "@/lib/queues/search-index-queue";
 import { userAdminActionSchema } from "@/lib/validation/user-admin";
 import { isSystemUser } from "@/lib/system-user";
-import { EmailChangeError, EmailInUseError, applyEmailChange } from "@/lib/email-change-server";
+import { EmailChangeError, adminChangeMemberEmail } from "@/lib/email-change-server";
 
 export async function PATCH(request: Request, { params }: { params: { id: string } }) {
   let admin;
@@ -63,17 +63,10 @@ export async function PATCH(request: Request, { params }: { params: { id: string
 
   if (parsed.data.action === "change_email") {
     try {
-      const updated = await applyEmailChange(target, parsed.data.newEmail, { changedByAdmin: true });
-      await recordAdminAction({
-        actorId: admin.id,
-        action: "user.email_changed",
-        entityType: "User",
-        entityId: target.id,
-        metadata: { from: target.email, to: updated.email },
-      });
+      const updated = await adminChangeMemberEmail(admin, target, parsed.data.newEmail);
       return NextResponse.json({ user: updated });
     } catch (error) {
-      if (error instanceof EmailInUseError || error instanceof EmailChangeError) {
+      if (error instanceof EmailChangeError) {
         return NextResponse.json({ error: error.message }, { status: 409 });
       }
       throw error;
