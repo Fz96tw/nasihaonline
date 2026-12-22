@@ -186,6 +186,15 @@ export function deckReducer(state: DeckState, action: DeckAction, count: number)
   }
 }
 
+/**
+ * Whether the first slide's "tap or swipe to continue" hint shows: only on
+ * the cover, and only until the member has left it once (by hand or by the
+ * timer). It never comes back after that, even on returning to the cover.
+ */
+export function showStartHint(index: number, leftCover: boolean): boolean {
+  return index === 0 && !leftCover;
+}
+
 /** A finished touch movement counts as a swipe once it has moved this far, mostly sideways. */
 export const SWIPE_MIN_PX = 40;
 

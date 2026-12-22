@@ -10,6 +10,7 @@ import {
   buildWrapSlides,
   deckReducer,
   personaReason,
+  showStartHint,
   keyAction,
   summaryNumbers,
   swipeIntent,
@@ -178,6 +179,12 @@ describe("Nasiha Wrap: deck navigation", () => {
     assert.deepEqual(keyAction("ArrowLeft"), { type: "prev" });
     assert.deepEqual(keyAction(" "), { type: "togglePause" });
     assert.equal(keyAction("a"), null);
+  });
+
+  test("[AC:b02769f7:ac_3] the cover's how-to-move hint shows until the member first leaves the cover, and never again", () => {
+    assert.equal(showStartHint(0, false), true);
+    assert.equal(showStartHint(1, false), false);
+    assert.equal(showStartHint(0, true), false, "back on the cover later: no hint");
   });
 
   test("[AC:b02769f7:ac_4] under reduced motion there's no auto-advance", () => {

@@ -1,14 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
-import { Pause, Play, X } from "lucide-react";
+import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import {
   SLIDE_MS,
   autoAdvanceMs,
   deckReducer,
   keyAction,
+  showStartHint,
   swipeIntent,
   tapDirection,
   type DeckAction,
@@ -35,6 +36,11 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
     (s: DeckState, a: DeckAction) => deckReducer(s, a, count),
     { index: 0, paused: false },
   );
+  // Once the member has left the cover, the start hint is gone for good.
+  const [leftCover, setLeftCover] = useState(false);
+  useEffect(() => {
+    if (state.index > 0) setLeftCover(true);
+  }, [state.index]);
   const touch = useRef<{ x: number; y: number } | null>(null);
   const swiped = useRef(false);
   const autoMs = autoAdvanceMs(reduced);
@@ -79,84 +85,130 @@ export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]
   }, []);
 
   const slide = slides[state.index];
+  const atStart = state.index === 0;
+  const atEnd = state.index === count - 1;
 
   return (
-    <div
-      className="relative flex h-[100dvh] w-full touch-pan-y select-none flex-col overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-violet-900 sm:h-[min(860px,calc(100dvh-3rem))] sm:w-[420px] sm:rounded-[2rem] sm:shadow-2xl sm:ring-1 sm:ring-white/10"
-      onTouchStart={onTouchStart}
-      onTouchEnd={onTouchEnd}
-      onClick={onClick}
-      role="region"
-      aria-roledescription="slide deck"
-      aria-label="Your Nasiha Wrap"
-    >
-      {!reduced && <BackgroundShapes />}
+    // Phones: just the full-screen deck. Wider screens: ‹ › buttons either side of the card.
+    <div className="flex w-full items-center justify-center sm:w-auto sm:gap-5">
+      <DeskArrow direction="prev" hidden={atStart} onClick={() => dispatch({ type: "prev" })} />
+      <div
+        className="relative flex h-[100dvh] w-full touch-pan-y select-none flex-col overflow-hidden bg-gradient-to-br from-blue-950 via-indigo-900 to-violet-900 sm:h-[min(860px,calc(100dvh-3rem))] sm:w-[420px] sm:rounded-[2rem] sm:shadow-2xl sm:ring-1 sm:ring-white/10"
+        onTouchStart={onTouchStart}
+        onTouchEnd={onTouchEnd}
+        onClick={onClick}
+        role="region"
+        aria-roledescription="slide deck"
+        aria-label="Your Nasiha Wrap"
+      >
+        {!reduced && <BackgroundShapes />}
 
-      <div className="relative z-10 flex flex-col gap-3 px-4 pt-4">
-        <div className="flex gap-1" aria-hidden="true">
-          {slides.map((s, i) => (
-            <div key={`${s.kind}-${i}`} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
-              {i < state.index && <div className="h-full w-full bg-white" />}
-              {i === state.index &&
-                (autoMs === null ? (
-                  <div className="h-full w-full bg-white" />
-                ) : (
-                  <div
-                    key={state.index}
-                    data-testid="wrap-tick"
-                    className="h-full bg-white"
-                    style={{
-                      animation: `wrap-tick ${autoMs}ms linear forwards`,
-                      animationPlayState: state.paused ? "paused" : "running",
-                    }}
-                    onAnimationEnd={() => dispatch({ type: "tick" })}
-                  />
-                ))}
+        <div className="relative z-10 flex flex-col gap-3 px-4 pt-4">
+          <div className="flex gap-1" aria-hidden="true">
+            {slides.map((s, i) => (
+              <div key={`${s.kind}-${i}`} className="h-1 flex-1 overflow-hidden rounded-full bg-white/25">
+                {i < state.index && <div className="h-full w-full bg-white" />}
+                {i === state.index &&
+                  (autoMs === null ? (
+                    <div className="h-full w-full bg-white" />
+                  ) : (
+                    <div
+                      key={state.index}
+                      data-testid="wrap-tick"
+                      className="h-full bg-white"
+                      style={{
+                        animation: `wrap-tick ${autoMs}ms linear forwards`,
+                        animationPlayState: state.paused ? "paused" : "running",
+                      }}
+                      onAnimationEnd={() => dispatch({ type: "tick" })}
+                    />
+                  ))}
+              </div>
+            ))}
+          </div>
+          <div className="flex items-center justify-between">
+            <span className="text-xs font-medium uppercase tracking-widest text-white/70">
+              {state.index + 1} / {count}
+            </span>
+            <div className="flex items-center gap-1">
+              {autoMs !== null && (
+                <button
+                  type="button"
+                  onClick={() => dispatch({ type: "togglePause" })}
+                  className="rounded-full p-2 text-white active:bg-white/20"
+                  aria-label={state.paused ? "Play" : "Pause"}
+                >
+                  {state.paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
+                </button>
+              )}
+              <Link href={closeHref} className="rounded-full p-2 text-white active:bg-white/20" aria-label="Close">
+                <X className="h-5 w-5" />
+              </Link>
             </div>
-          ))}
-        </div>
-        <div className="flex items-center justify-between">
-          <span className="text-xs font-medium uppercase tracking-widest text-white/70">
-            {state.index + 1} / {count}
-          </span>
-          <div className="flex items-center gap-1">
-            {autoMs !== null && (
-              <button
-                type="button"
-                onClick={() => dispatch({ type: "togglePause" })}
-                className="rounded-full p-2 text-white active:bg-white/20"
-                aria-label={state.paused ? "Play" : "Pause"}
-              >
-                {state.paused ? <Play className="h-5 w-5" /> : <Pause className="h-5 w-5" />}
-              </button>
-            )}
-            <Link href={closeHref} className="rounded-full p-2 text-white active:bg-white/20" aria-label="Close">
-              <X className="h-5 w-5" />
-            </Link>
           </div>
         </div>
-      </div>
 
-      <div className="relative z-10 flex flex-1 items-center justify-center px-6 pb-10" aria-live="polite">
-        <AnimatePresence mode="wait" initial={false}>
-          <motion.div
-            key={state.index}
-            className="w-full max-w-md"
-            initial={reduced ? false : { opacity: 0, x: 40 }}
-            animate={{ opacity: 1, x: 0 }}
-            exit={reduced ? { opacity: 1 } : { opacity: 0, x: -40 }}
-            transition={{ duration: reduced ? 0 : 0.35 }}
-          >
-            <WrapSlideView slide={slide} reduced={reduced} imageHref={imageHref} />
-          </motion.div>
-        </AnimatePresence>
-      </div>
+        <div className="relative z-10 flex flex-1 items-center justify-center px-6 pb-10" aria-live="polite">
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={state.index}
+              className="w-full max-w-md"
+              initial={reduced ? false : { opacity: 0, x: 40 }}
+              animate={{ opacity: 1, x: 0 }}
+              exit={reduced ? { opacity: 1 } : { opacity: 0, x: -40 }}
+              transition={{ duration: reduced ? 0 : 0.35 }}
+            >
+              <WrapSlideView slide={slide} reduced={reduced} imageHref={imageHref} onRestart={() => dispatch({ type: "goto", index: 0 })} />
+            </motion.div>
+          </AnimatePresence>
+        </div>
 
-      <style>{`@keyframes wrap-tick { from { width: 0% } to { width: 100% } }`}</style>
-      <span className="sr-only">
-        Slides move on every {Math.round(SLIDE_MS / 1000)} seconds. Use the arrow keys or swipe to move, and space to pause.
-      </span>
+        {showStartHint(state.index, leftCover) && <StartHint reduced={reduced} />}
+
+        <style>{`@keyframes wrap-tick { from { width: 0% } to { width: 100% } }`}</style>
+        <span className="sr-only">
+          Slides move on every {Math.round(SLIDE_MS / 1000)} seconds. Use the arrow keys or swipe to move, and space to pause.
+        </span>
+      </div>
+      <DeskArrow direction="next" hidden={atEnd} onClick={() => dispatch({ type: "next" })} />
     </div>
+  );
+}
+
+/**
+ * The cover's "how to move" hint: tap or swipe on phones, click or the arrow
+ * key on wider screens. It nudges gently (still under reduced motion, where
+ * slides don't advance by themselves) and goes once the member leaves the cover.
+ */
+function StartHint({ reduced }: { reduced: boolean }) {
+  return (
+    <div className="pointer-events-none absolute inset-x-0 bottom-6 z-10 flex justify-center" aria-hidden="true">
+      <motion.span
+        className="flex items-center gap-1 rounded-full bg-white/15 px-4 py-2 text-sm font-medium text-white"
+        animate={reduced ? undefined : { x: [0, 6, 0] }}
+        transition={reduced ? undefined : { duration: 1.4, repeat: Infinity, ease: "easeInOut" }}
+      >
+        <span className="sm:hidden">Tap or swipe to continue</span>
+        <span className="hidden sm:inline">Click or press → to continue</span>
+        <ChevronRight className="h-4 w-4" />
+      </motion.span>
+    </div>
+  );
+}
+
+/** ‹ / › beside the card on wider screens (never on phones). Kept in place but invisible at the ends, so the card doesn't shift. */
+function DeskArrow({ direction, hidden, onClick }: { direction: "prev" | "next"; hidden: boolean; onClick: () => void }) {
+  const Icon = direction === "prev" ? ChevronLeft : ChevronRight;
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      disabled={hidden}
+      aria-label={direction === "prev" ? "Previous slide" : "Next slide"}
+      className={`hidden h-12 w-12 shrink-0 items-center justify-center rounded-full bg-white/10 text-white ring-1 ring-white/15 active:bg-white/25 sm:flex ${hidden ? "invisible" : ""}`}
+    >
+      <Icon className="h-6 w-6" />
+    </button>
   );
 }
 

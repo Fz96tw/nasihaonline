@@ -82,6 +82,20 @@ describe("Nasiha Wrap deck mechanics", () => {
     assert.match(slide, /<Celebration \/>/, "a celebration when the summary card appears");
   });
 
+  test("[AC:b02769f7:ac_3] the deck shows how to move: a start hint, ‹ › buttons beside the card on wider screens, and Back to start", () => {
+    assert.match(deck, /\{showStartHint\(state\.index, leftCover\) && <StartHint reduced=\{reduced\} \/>\}/);
+    assert.match(deck, /if \(state\.index > 0\) setLeftCover\(true\);/);
+    assert.match(deck, /<span className="sm:hidden">Tap or swipe to continue<\/span>/);
+    assert.match(deck, /<span className="hidden sm:inline">Click or press → to continue<\/span>/);
+    assert.match(deck, /<DeskArrow direction="prev" hidden=\{atStart\} onClick=\{\(\) => dispatch\(\{ type: "prev" \}\)\} \/>/);
+    assert.match(deck, /<DeskArrow direction="next" hidden=\{atEnd\} onClick=\{\(\) => dispatch\(\{ type: "next" \}\)\} \/>/);
+    assert.match(deck, /hidden h-12 w-12[^`]*sm:flex/, "the side arrows only show on wider screens");
+    assert.match(deck, /onRestart=\{\(\) => dispatch\(\{ type: "goto", index: 0 \}\)\}/);
+    assert.match(slide, /onClick=\{onRestart\}[\s\S]*?Back to start/);
+    // The hint holds still under reduced motion (where nothing advances by itself), but stays until the member moves.
+    assert.match(deck, /animate=\{reduced \? undefined : \{ x: \[0, 6, 0\] \}\}/);
+  });
+
   test("[AC:b02769f7:ac_4] reduced motion turns off auto-advance, count-up and the cycling word, and shows final values", () => {
     assert.match(deck, /const reduced = useReducedMotion\(\) \?\? false/);
     assert.match(deck, /const autoMs = autoAdvanceMs\(reduced\)/);

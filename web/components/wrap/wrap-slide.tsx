@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, Share2 } from "lucide-react";
+import { Download, RotateCcw, Share2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { useCountUp } from "@/lib/count-up";
 import { TOPIC_CYCLE_MS, type WrapSlide, type WrapStat } from "@/lib/wrap-slides";
@@ -12,7 +12,18 @@ const EYEBROW = "text-sm font-medium uppercase tracking-widest text-white/70";
 const BUTTON = "inline-flex items-center gap-2 rounded-full px-5 py-2.5 font-medium active:scale-95";
 
 /** One slide's content. No hover styles: see WrapDeck. */
-export function WrapSlideView({ slide, reduced, imageHref }: { slide: WrapSlide; reduced: boolean; imageHref: string }) {
+export function WrapSlideView({
+  slide,
+  reduced,
+  imageHref,
+  onRestart,
+}: {
+  slide: WrapSlide;
+  reduced: boolean;
+  imageHref: string;
+  /** Back to the first slide (the deck stops on the last one rather than looping). */
+  onRestart: () => void;
+}) {
   switch (slide.kind) {
     case "cover":
       return (
@@ -96,6 +107,9 @@ export function WrapSlideView({ slide, reduced, imageHref }: { slide: WrapSlide;
           <h2 className="text-3xl font-bold">Thank you</h2>
           <p className="whitespace-pre-line text-lg text-white/90">{slide.closingMessage}</p>
           <ShareButtons imageHref={imageHref} />
+          <button type="button" onClick={onRestart} className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 active:text-white">
+            <RotateCcw className="h-4 w-4" /> Back to start
+          </button>
         </div>
       );
   }
