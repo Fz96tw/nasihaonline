@@ -65,7 +65,7 @@ export async function computeWrapStats(userId: string, period: { start: Date; en
     }),
     db.contributionLedger.groupBy({
       by: ["type"],
-      where: { userId, status: "confirmed", createdAt: inPeriod },
+      where: { userId, type: "earned", status: "confirmed", createdAt: inPeriod },
       _sum: { hours: true },
     }),
     db.knowledgeItem.findMany({
@@ -180,7 +180,6 @@ export async function computeWrapStats(userId: string, period: { start: Date; en
     ),
     oneOnOnes: meetings.filter((m) => m.senderId !== m.recipientId).length,
     hoursEarned: Math.round(hoursOf("earned") * 100) / 100,
-    hoursGiven: Math.round(hoursOf("spent") * 100) / 100,
     libraryItems: libraryItems.length,
     forumThreads: threads.length,
     forumReplies: replies.length,
