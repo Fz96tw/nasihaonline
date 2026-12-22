@@ -50,7 +50,7 @@ const ZERO = {
 const STATS: WrapStats = { version: 1, ...ZERO, sessionsAttended: 3, topTopics: ["Healthcare"], topPeople: [], persona: "learner" };
 
 describe("Nasiha Wrap: lifecycle rules", () => {
-  test("[AC:a9697d6f:ac_1] the create/edit form's dates become whole UTC days, and edits are allowed in Draft, Pilot and Withdrawn only", () => {
+  test("[AC:a9697d6f:ac_1] the create/edit form's dates become whole UTC days, and a wrap can be edited in any state", () => {
     const parsed = wrapFieldsSchema.parse({
       title: "  Your 2026 on NASIHA ",
       activityStart: "2026-01-01",
@@ -79,12 +79,16 @@ describe("Nasiha Wrap: lifecycle rules", () => {
 
     const fields = { ...parsed };
     const withPeriod = (status: WrapStatusValue) => ({ ...wrap(status), activityStart: parsed.activityStart, activityEnd: parsed.activityEnd });
-    for (const status of ["draft", "pilot", "withdrawn"] as const) {
-      assert.deepEqual(planWrapEdit(withPeriod(status), fields), { clearCache: false });
+    for (const status of ["draft", "pilot", "live", "ended", "withdrawn"] as const) {
+      assert.deepEqual(planWrapEdit(withPeriod(status), fields, { now: NOW, others: [] }), { clearCache: false });
     }
-    for (const status of ["live", "ended"] as const) {
-      assert.throws(() => planWrapEdit(withPeriod(status), fields), WrapError);
-    }
+    // A live wrap's new show window can't overlap another live or scheduled wrap.
+    const other = wrap("live", { id: "w9", title: "Other wrap", showStart: day("2027-01-15"), showEnd: day("2027-03-01") });
+    assert.throws(
+      () => planWrapEdit(withPeriod("live"), fields, { now: NOW, others: [other] }),
+      (error: unknown) => error instanceof WrapError && /overlaps "Other wrap"/.test(error.message),
+    );
+    assert.deepEqual(planWrapEdit(withPeriod("draft"), fields, { now: NOW, others: [other] }), { clearCache: false }, "drafts are checked at launch");
     assert.deepEqual(planWrapEdit(withPeriod("pilot"), { ...fields, activityEnd: day("2026-12-01") }), { clearCache: true });
   });
 

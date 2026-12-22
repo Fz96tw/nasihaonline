@@ -67,7 +67,12 @@ export default async function AdminWrapPage({ params }: { params: { id: string }
       <Card>
         <CardHeader>
           <CardTitle>Details</CardTitle>
-          {!editable && <CardDescription>Withdraw this wrap to edit it.</CardDescription>}
+          {wrap.status === "live" && (
+            <CardDescription>
+              This wrap is live: changes show to members straight away. Changing the activity period recalculates everyone&apos;s
+              numbers.
+            </CardDescription>
+          )}
         </CardHeader>
         {editable && (
           <CardContent>

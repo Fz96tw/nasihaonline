@@ -251,7 +251,14 @@ export async function createWrap(adminId: string, fields: WrapFields) {
 export async function updateWrap(adminId: string, wrapId: string, fields: WrapFields) {
   return db.$transaction(async (tx) => {
     const wrap = await requireWrap(tx, wrapId);
-    const { clearCache } = planWrapEdit(wrap, fields);
+    const others: WrapWindow[] =
+      wrap.status === "live"
+        ? await tx.wrap.findMany({
+            where: { id: { not: wrapId }, status: "live" },
+            select: { id: true, title: true, status: true, showStart: true, showEnd: true },
+          })
+        : [];
+    const { clearCache } = planWrapEdit(wrap, fields, { others });
     const updated = await tx.wrap.update({ where: { id: wrapId }, data: fields });
     if (clearCache) await tx.wrapMemberStats.deleteMany({ where: { wrapId } });
     await recordAdminAction(

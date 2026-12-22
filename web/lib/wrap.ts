@@ -97,7 +97,8 @@ export type WrapTransition = {
   clearCache: boolean;
 };
 
-const EDITABLE: ReadonlySet<WrapStatusValue> = new Set<WrapStatusValue>(["draft", "pilot", "withdrawn"]);
+// Every state can be edited: a live wrap's typo shouldn't need a withdraw first.
+const EDITABLE: ReadonlySet<WrapStatusValue> = new Set<WrapStatusValue>(["draft", "pilot", "live", "ended", "withdrawn"]);
 const ALLOWED_FROM: Record<WrapAction, ReadonlySet<WrapStatusValue>> = {
   pilot: new Set<WrapStatusValue>(["draft", "pilot"]),
   launch: new Set<WrapStatusValue>(["draft", "pilot", "withdrawn"]),
@@ -209,15 +210,29 @@ export function assertWrapFields(fields: WrapFields): void {
   }
 }
 
-/** Editing is allowed in Draft, Pilot and Withdrawn; changing the activity period discards cached stats. */
+/**
+ * Any wrap can be edited, live ones included; changing the activity period
+ * discards cached stats so every member's numbers are recomputed. A live
+ * wrap's new show window must not overlap another live or scheduled wrap
+ * (`others`), the same rule as launching.
+ */
 export function planWrapEdit(
   wrap: WrapWindow & { activityStart: Date; activityEnd: Date },
   fields: WrapFields,
+  ctx: { now?: Date; others?: WrapWindow[] } = {},
 ): { clearCache: boolean } {
   if (!isWrapEditable(wrap.status)) {
-    throw new WrapError("Only a draft, pilot or withdrawn wrap can be edited.");
+    throw new WrapError("This wrap can't be edited.");
   }
   assertWrapFields(fields);
+  if (wrap.status === "live") {
+    const clash = findOverlappingWrap({ id: wrap.id, showStart: fields.showStart, showEnd: fields.showEnd }, ctx.others ?? [], ctx.now ?? new Date());
+    if (clash) {
+      throw new WrapError(
+        `That show window overlaps "${clash.title}" (${formatDay(clash.showStart)} to ${formatDay(clash.showEnd)}). Only one wrap can be live at a time.`,
+      );
+    }
+  }
   const periodChanged =
     wrap.activityStart.getTime() !== fields.activityStart.getTime() ||
     wrap.activityEnd.getTime() !== fields.activityEnd.getTime();
