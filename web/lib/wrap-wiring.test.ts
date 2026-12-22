@@ -150,7 +150,8 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(loader, /await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)/);
     assert.match(prompt, /href=\{wrapHref\(prompt\.wrapId, surface\)\}/);
     assert.match(prompt, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
-    assert.match(read("lib/wrap-server.ts"), /return selectWrapPrompt\(/);
+    assert.match(read("lib/wrap-server.ts"), /const prompt = selectWrapPrompt\(/);
+    assert.match(read("lib/wrap-server.ts"), /headline: personalizeCardHeadline\(prompt\.headline, user\.name\)/, "\"Hello {name}!\" is filled per member");
   });
 
   test("[AC:cd2f6f71:ac_3] the row takes the onboarding card's slot ahead of it, on the plain browse view, in its own Suspense", () => {

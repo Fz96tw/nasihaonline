@@ -440,9 +440,22 @@ export function assertCardResettable(wrap: Pick<WrapWindow, "status" | "showStar
 }
 export type WrapPrompt = { wrapId: string; title: string; headline: string; phase: "pilot" | "live" };
 
-/** The card's headline: the admin's card message if set, otherwise "{title} is ready". */
+/** Where a card message puts the member's first name. */
+export const CARD_NAME_PLACEHOLDER = "{name}";
+
+/**
+ * The card's headline template: the admin's card message if set, otherwise
+ * "Hello {name}! {title} is ready". `{name}` is filled per member by
+ * personalizeCardHeadline.
+ */
 export function wrapCardHeadline(wrap: { title: string; cardMessage?: string | null }): string {
-  return wrap.cardMessage?.trim() || `${wrap.title} is ready`;
+  return wrap.cardMessage?.trim() || `Hello ${CARD_NAME_PLACEHOLDER}! ${wrap.title} is ready`;
+}
+
+/** Fills `{name}` with the member's first name, or "there" when they have none ("Hello there!"). */
+export function personalizeCardHeadline(headline: string, memberName: string | null | undefined): string {
+  const first = memberName?.trim().split(/\s+/)[0] || "there";
+  return headline.split(CARD_NAME_PLACEHOLDER).join(first);
 }
 
 /**

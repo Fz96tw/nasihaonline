@@ -8,6 +8,7 @@ import {
   isDismissalActive,
   loadWrapPromptOrNone,
   selectWrapPrompt,
+  personalizeCardHeadline,
   wrapCardHeadline,
   wrapCardKey,
   wrapsForActivity,
@@ -32,7 +33,7 @@ function wrap(id: string, status: WrapStatusValue, overrides: Partial<WrapPrompt
 
 describe("Nasiha Wrap: which wrap the card shows", () => {
   test("[AC:cd2f6f71:ac_1] a Live wrap inside its show window is shown to every member, linking to it", () => {
-    assert.deepEqual(selectWrapPrompt(member, [wrap("w1", "live")], none, NOW), { wrapId: "w1", title: "Wrap w1", headline: "Wrap w1 is ready", phase: "live" });
+    assert.deepEqual(selectWrapPrompt(member, [wrap("w1", "live")], none, NOW), { wrapId: "w1", title: "Wrap w1", headline: "Hello {name}! Wrap w1 is ready", phase: "live" });
     assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { showStart: day("2027-01-05") })], none, NOW), null, "not before the window opens");
     assert.equal(selectWrapPrompt(member, [wrap("w1", "draft")], none, NOW), null);
     assert.equal(selectWrapPrompt(null, [wrap("w1", "live")], none, NOW), null);
@@ -88,9 +89,13 @@ describe("Nasiha Wrap: which wrap the card shows", () => {
 });
 
 describe("Nasiha Wrap: card message", () => {
-  test("[AC:cd2f6f71:ac_1] the card's headline is the admin's card message, or \"{title} is ready\" when it's blank", () => {
-    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA" }), "Your 2026 on NASIHA is ready");
-    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "   " }), "Your 2026 on NASIHA is ready");
+  test("[AC:cd2f6f71:ac_1] the card's headline is the admin's card message, or \"Hello {name}! {title} is ready\" when it's blank", () => {
+    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA" }), "Hello {name}! Your 2026 on NASIHA is ready");
+    assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "   " }), "Hello {name}! Your 2026 on NASIHA is ready");
+    assert.equal(personalizeCardHeadline("Hello {name}! Your 2026 on NASIHA is ready", "Nadeem Haider"), "Hello Nadeem! Your 2026 on NASIHA is ready");
+    assert.equal(personalizeCardHeadline("Hello {name}! Ready", null), "Hello there! Ready");
+    assert.equal(personalizeCardHeadline("{name}, {name}!", "Sara"), "Sara, Sara!");
+    assert.equal(personalizeCardHeadline("No placeholder here", "Sara"), "No placeholder here");
     assert.equal(wrapCardHeadline({ title: "Your 2026 on NASIHA", cardMessage: "Your year in review is here 🎉" }), "Your year in review is here 🎉");
     assert.equal(selectWrapPrompt(member, [wrap("w1", "live", { cardMessage: "See your year" })], none, NOW)?.headline, "See your year");
     assert.equal(wrapFieldsSchema.parse({ ...FIELDS, cardMessage: "  Hello  " }).cardMessage, "Hello");

@@ -17,6 +17,7 @@ import {
   wrapsForActivity,
   assertCardResettable,
   isDismissalActive,
+  personalizeCardHeadline,
   WrapError,
   type WrapAction,
   type WrapPrompt,
@@ -149,7 +150,10 @@ export async function resolveWrapView(
  * The wrap card due for `user` (selectWrapPrompt), or null: a few small
  * queries, run by the card and by the onboarding card that yields to it.
  */
-export async function getWrapPrompt(user: NonNullable<WrapViewer>, now: Date = new Date()): Promise<WrapPrompt | null> {
+export async function getWrapPrompt(
+  user: NonNullable<WrapViewer> & { name?: string | null },
+  now: Date = new Date(),
+): Promise<WrapPrompt | null> {
   const wraps = await db.wrap.findMany({
     where: { status: { in: ["pilot", "live"] }, showEnd: { gt: now } },
     select: { id: true, title: true, cardMessage: true, cardResetAt: true, status: true, showStart: true, showEnd: true },
@@ -168,12 +172,14 @@ export async function getWrapPrompt(user: NonNullable<WrapViewer>, now: Date = n
   // A dismissal made before the admin's "Show the card again" no longer counts.
   const resetAt = new Map(wraps.map((w) => [wrapCardKey(w.id), w.cardResetAt]));
   const activeDismissals = dismissed.filter((d) => isDismissalActive(d.updatedAt, resetAt.get(d.cardKey)));
-  return selectWrapPrompt(
+  const prompt = selectWrapPrompt(
     user,
     wraps.map((w) => ({ ...w, isPilotMember: pilotIds.has(w.id) })),
     new Set(activeDismissals.map((d) => d.cardKey)),
     now,
   );
+  // "Hello {name}!": the member's first name goes in here, not in the shared template.
+  return prompt && { ...prompt, headline: personalizeCardHeadline(prompt.headline, user.name) };
 }
 
 /**

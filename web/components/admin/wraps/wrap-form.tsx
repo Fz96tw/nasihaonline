@@ -107,8 +107,9 @@ export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFo
           maxLength={WRAP_CARD_MESSAGE_MAX}
         />
         <p className="text-xs text-muted-foreground">
-          The headline of the card members see on their dashboard and What&apos;s New. Edit it to say anything you like; if you
-          clear it, the card says &ldquo;{wrapCardHeadline({ title: values.title || "Your wrap" })}&rdquo;.
+          The headline of the card members see on their dashboard and What&apos;s New. <code>{"{name}"}</code> becomes each
+          member&apos;s first name. Edit it to say anything you like; if you clear it, the card says &ldquo;
+          {wrapCardHeadline({ title: values.title || "Your wrap" })}&rdquo;.
         </p>
       </div>
       <div className="flex flex-col gap-2">
