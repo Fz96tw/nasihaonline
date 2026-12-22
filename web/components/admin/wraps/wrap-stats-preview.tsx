@@ -16,6 +16,7 @@ const ROWS: [NumberKey, string][] = [
   ["conferenceMinutes", "Minutes in Nasiha Conference"],
   ["oneOnOnes", "1:1 meetings"],
   ["hoursEarned", "Knowledge Hours earned"],
+  ["hoursSpent", "Knowledge Hours spent"],
   ["libraryItems", "Library items shared"],
   ["forumThreads", "Forum threads started"],
   ["forumReplies", "Forum replies"],

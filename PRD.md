@@ -644,7 +644,7 @@ A personal, animated recap of each member's NASIHA activity over a period an adm
   - sessions hosted and attended (`Attendance`, not cancelled events);
   - Nasiha Conference minutes (the union of their `MeetingPresence` intervals);
   - accepted 1:1 meetings;
-  - confirmed Knowledge Hours earned by contributing (hours spent on getting help are not counted or shown);
+  - confirmed Knowledge Hours earned by contributing, and confirmed Knowledge Hours spent asking other members for something (e.g. requesting a 1:1), each shown on the Knowledge Hours slide; only hours earned go on the summary card and image;
   - published library items;
   - forum threads and replies (not group messages, removed posts, or the discussion threads made automatically for events, items and web articles);
   - peer review items they gave feedback on, and items they submitted;
@@ -931,7 +931,7 @@ The plan below regroups work so each phase ships a coherent, demonstrable slice 
     Phase 1 was first built (2026-12-10) as Your Nasiha tiles, then reworked into the Spotlight (2026-12-12). (d)–(g) are Phase 2 only.
 
     Spec: `docs/community-engagement-revamp.md` §6.
-28. **Nasiha Wrap (§4.21) — open decisions.** (a) ~~*"Hours given":* read as confirmed `spent` hours (help received from others).~~ **Resolved (2026-12-22):** dropped. A wrap shows only Knowledge Hours **earned** by contributing; hours spent on getting help aren't something to celebrate on a recap. (b) *Member lookup:* the admin preview and pilot picker reuse the Directory member search, so members not listed in the Directory can't be looked up or added to a pilot. (c) *Time zone:* dates are UTC days, so a wrap "opens" on the evening before in the Americas. (d) *Stale cache:* a live wrap's cached stats aren't refreshed when late activity arrives in a period that has already passed, which is fine for a closed period. For a period still running, relaunch or edit the period to recompute.
+28. **Nasiha Wrap (§4.21) — open decisions.** (a) ~~*"Hours given":* read as confirmed `spent` hours (help received from others).~~ **Resolved (2026-12-22):** replaced by two honestly named lines on the Knowledge Hours slide: Knowledge Hours **earned** (by contributing) and Knowledge Hours **spent** (asking other members for something, e.g. a 1:1). The summary card and share image show only hours earned. (b) *Member lookup:* the admin preview and pilot picker reuse the Directory member search, so members not listed in the Directory can't be looked up or added to a pilot. (c) *Time zone:* dates are UTC days, so a wrap "opens" on the evening before in the Americas. (d) *Stale cache:* a live wrap's cached stats aren't refreshed when late activity arrives in a period that has already passed, which is fine for a closed period. For a period still running, relaunch or edit the period to recompute.
 
 ---
 

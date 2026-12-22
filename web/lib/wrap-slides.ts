@@ -58,8 +58,10 @@ export function buildWrapSlides(
   ]);
   if (sessions.length) slides.push({ kind: "sessions", stats: sessions });
 
-  // Hours earned by contributing only: hours spent on getting help aren't something to celebrate here.
-  const hours = nonZero([{ label: "Knowledge Hours earned", value: stats.hoursEarned }]);
+  const hours = nonZero([
+    { label: "Knowledge Hours earned", value: stats.hoursEarned },
+    { label: "Knowledge Hours spent", value: stats.hoursSpent },
+  ]);
   if (hours.length) slides.push({ kind: "hours", stats: hours });
 
   if (stats.topTopics.length) slides.push({ kind: "topics", topics: stats.topTopics });

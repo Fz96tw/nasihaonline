@@ -234,8 +234,10 @@ export type WrapStats = {
   conferenceMinutes: number;
   /** Accepted 1:1 meetings held in the period, as sender or recipient. */
   oneOnOnes: number;
-  /** Confirmed Knowledge Hours earned by contributing (hours spent on getting help aren't shown). */
+  /** Confirmed Knowledge Hours earned by contributing. */
   hoursEarned: number;
+  /** Confirmed Knowledge Hours spent asking other members for something (e.g. requesting a 1:1). */
+  hoursSpent: number;
   libraryItems: number;
   forumThreads: number;
   forumReplies: number;

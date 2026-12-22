@@ -183,7 +183,7 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     assert.equal(s.conferenceMinutes, 40, "10:00–10:40 as a union; a connection still open is ignored");
     assert.equal(s.oneOnOnes, 1, "the declined request doesn't count");
     assert.equal(s.hoursEarned, 2, "confirmed, inside the period");
-    assert.ok(!("hoursGiven" in s), "hours spent on getting help aren't counted");
+    assert.equal(s.hoursSpent, 1, "confirmed spent hours inside the period, as a positive number");
     assert.equal(s.libraryItems, 2, "published inside the period, the member's own restricted item included");
     assert.equal(s.forumThreads, 1, "not the group message or the removed thread");
     assert.equal(s.forumReplies, 2, "the reply in their own thread and in B's; not the opening post or a removed reply");

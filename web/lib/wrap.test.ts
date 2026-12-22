@@ -38,6 +38,7 @@ const ZERO = {
   conferenceMinutes: 0,
   oneOnOnes: 0,
   hoursEarned: 0,
+  hoursSpent: 0,
   libraryItems: 0,
   forumThreads: 0,
   forumReplies: 0,

@@ -24,6 +24,7 @@ const ZERO: WrapStats = {
   conferenceMinutes: 0,
   oneOnOnes: 0,
   hoursEarned: 0,
+  hoursSpent: 0,
   libraryItems: 0,
   forumThreads: 0,
   forumReplies: 0,
@@ -43,6 +44,7 @@ const FULL: WrapStats = {
   conferenceMinutes: 640,
   oneOnOnes: 3,
   hoursEarned: 6.5,
+  hoursSpent: 2,
   libraryItems: 1,
   forumThreads: 4,
   forumReplies: 17,
@@ -87,6 +89,10 @@ describe("Nasiha Wrap: slides", () => {
     const thanks = buildWrapSlides(ZERO, { ...WRAP, closingMessage: "   " }).at(-1);
     assert.ok(thanks && thanks.kind === "thanks");
     assert.equal(thanks.closingMessage, DEFAULT_CLOSING_MESSAGE);
+
+    const onlySpent = buildWrapSlides({ ...ZERO, hoursSpent: 1.5 }, WRAP).find((slide) => slide.kind === "hours");
+    assert.ok(onlySpent && onlySpent.kind === "hours");
+    assert.deepEqual(onlySpent.stats, [{ label: "Knowledge Hours spent", value: 1.5 }]);
 
     const onlyReplies = buildWrapSlides({ ...ZERO, forumReplies: 3 }, WRAP);
     assert.deepEqual(onlyReplies.map((s) => s.kind), ["cover", "shared", "summary", "thanks"]);
