@@ -7,6 +7,8 @@ import { z } from "zod";
 export const WRAP_TITLE_MAX = 120;
 export const WRAP_CLOSING_MAX = 1000;
 export const WRAP_CARD_MESSAGE_MAX = 120;
+/** Past this many characters the card message may wrap to a third line on phones (a soft warning, not a limit). */
+export const WRAP_CARD_MESSAGE_SOFT = 80;
 
 const day = z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Use a date like 2026-12-31");
 

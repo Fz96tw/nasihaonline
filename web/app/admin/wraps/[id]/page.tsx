@@ -76,7 +76,7 @@ export default async function AdminWrapPage({ params }: { params: { id: string }
         </CardHeader>
         {editable && (
           <CardContent>
-            <WrapForm wrapId={wrap.id} initial={{ title: wrap.title, ...days, closingMessage: wrap.closingMessage ?? "", cardMessage: wrapCardHeadline(wrap) }} />
+            <WrapForm wrapId={wrap.id} previewName={admin.name} initial={{ title: wrap.title, ...days, closingMessage: wrap.closingMessage ?? "", cardMessage: wrapCardHeadline(wrap) }} />
           </CardContent>
         )}
       </Card>

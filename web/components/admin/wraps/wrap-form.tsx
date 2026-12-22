@@ -6,8 +6,9 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { Textarea } from "@/components/ui/textarea";
-import { WRAP_CARD_MESSAGE_MAX, WRAP_CLOSING_MAX, WRAP_TITLE_MAX } from "@/lib/validation/wrap";
-import { wrapCardHeadline } from "@/lib/wrap";
+import { WRAP_CARD_MESSAGE_MAX, WRAP_CARD_MESSAGE_SOFT, WRAP_CLOSING_MAX, WRAP_TITLE_MAX } from "@/lib/validation/wrap";
+import { personalizeCardHeadline, wrapCardHeadline } from "@/lib/wrap";
+import { WrapCardView } from "@/components/wrap/wrap-card-view";
 import { wrapAdminRequest } from "./admin-fetch";
 
 export type WrapFormValues = {
@@ -21,7 +22,16 @@ export type WrapFormValues = {
 };
 
 /** Create (no `wrapId`) or edit a wrap. Dates are whole days, UTC, and both ends are included. */
-export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFormValues }) {
+export function WrapForm({
+  wrapId,
+  initial,
+  previewName,
+}: {
+  wrapId?: string;
+  initial: WrapFormValues;
+  /** The admin's own name, filled into {name} in the card preview. */
+  previewName?: string | null;
+}) {
   const router = useRouter();
   const [values, setValues] = useState(initial);
   const [saving, setSaving] = useState(false);
@@ -105,12 +115,32 @@ export function WrapForm({ wrapId, initial }: { wrapId?: string; initial: WrapFo
           value={values.cardMessage}
           onChange={set("cardMessage")}
           maxLength={WRAP_CARD_MESSAGE_MAX}
+          aria-describedby="wrap-card-message-count"
         />
-        <p className="text-xs text-muted-foreground">
-          The headline of the card members see on their dashboard and What&apos;s New. <code>{"{name}"}</code> becomes each
-          member&apos;s first name. Edit it to say anything you like; if you clear it, the card says &ldquo;
-          {wrapCardHeadline({ title: values.title || "Your wrap" })}&rdquo;.
-        </p>
+        <div className="flex flex-wrap items-start justify-between gap-2 text-xs text-muted-foreground">
+          <p className="max-w-prose">
+            The only text on the card members see on their dashboard and What&apos;s New. <code>{"{name}"}</code> becomes each
+            member&apos;s first name. If you clear it, the card says &ldquo;
+            {wrapCardHeadline({ title: values.title || "Your wrap" })}&rdquo;.
+          </p>
+          <p id="wrap-card-message-count" className={values.cardMessage.length > WRAP_CARD_MESSAGE_SOFT ? "font-medium text-amber-600" : ""}>
+            {values.cardMessage.length} / {WRAP_CARD_MESSAGE_MAX}
+            {values.cardMessage.length > WRAP_CARD_MESSAGE_SOFT && " · may wrap to 3 lines on phones"}
+          </p>
+        </div>
+        {/* Live preview: exactly the card members get, with the admin's own first name in {name}. */}
+        <div className="flex flex-col gap-1.5">
+          <p className="text-xs font-medium text-muted-foreground">Preview</p>
+          <div className="max-w-xl">
+            <WrapCardView
+              preview
+              headline={personalizeCardHeadline(
+                values.cardMessage.trim() || wrapCardHeadline({ title: values.title || "Your wrap" }),
+                previewName,
+              )}
+            />
+          </div>
+        </div>
       </div>
       <div className="flex flex-col gap-2">
         <Label htmlFor="wrap-closing">Closing message (optional)</Label>

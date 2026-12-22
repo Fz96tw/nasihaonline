@@ -149,7 +149,13 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(whatsNew, /<Suspense fallback=\{null\}>\s*<WrapPromptLoader user=\{user\} surface="feed" \/>/);
     assert.match(loader, /await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)/);
     assert.match(prompt, /href=\{wrapHref\(prompt\.wrapId, surface\)\}/);
-    assert.match(prompt, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
+    const view = read("components/wrap/wrap-card-view.tsx");
+    assert.match(view, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
+    assert.match(prompt, /<WrapCardView\s+headline=\{prompt\.headline\}/, "the real card and the admin preview share one look");
+    assert.match(read("components/admin/wraps/wrap-form.tsx"), /<WrapCardView\s+preview/);
+    assert.match(view, /text-lg font-bold leading-snug sm:text-xl/, "the card message is the card's large, bold, only text");
+    assert.doesNotMatch(view + prompt, /one of the first|quick look back/, "no second line competes with the card message");
+    assert.match(view, /flex flex-col gap-3[^"]*sm:flex-row/, "stacked on phones, one row on wider screens");
     assert.match(read("lib/wrap-server.ts"), /const prompt = selectWrapPrompt\(/);
     assert.match(read("lib/wrap-server.ts"), /headline: personalizeCardHeadline\(prompt\.headline, user\.name\)/, "\"Hello {name}!\" is filled per member");
   });

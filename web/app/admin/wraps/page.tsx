@@ -13,7 +13,7 @@ import { WRAP_EVENTS } from "@/lib/analytics";
  * new one as a Draft. Admin-only, like the other admin pages.
  */
 export default async function AdminWrapsPage() {
-  await requireAdminPage();
+  const admin = await requireAdminPage();
   const wraps = await listWraps();
   const now = new Date();
   const year = now.getUTCFullYear();
@@ -68,6 +68,7 @@ export default async function AdminWrapsPage() {
         </CardHeader>
         <CardContent>
           <WrapForm
+            previewName={admin.name}
             initial={{
               title: `Your ${year} on NASIHA`,
               activityStart: `${year}-01-01`,
