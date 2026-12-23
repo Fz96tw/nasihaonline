@@ -867,7 +867,7 @@ describe("Spotlight filter pills (1.19)", () => {
 
 describe("Spotlight: addressed to the member reading it", () => {
   test("section headings carry the reader's first name; help is reworded so it doesn't echo its bubbles", () => {
-    assert.equal(personalHeading("help", "Can you help?", "Sara"), "Sara, these members could use your help", "not an echo of the bubbles' \"Can you help?\"");
+    assert.equal(personalHeading("help", "Can you help?", "Sara"), "Sara, members need your help", "not an echo of the bubbles' \"Can you help?\"");
     assert.equal(personalHeading("unanswered", "Waiting to hear from you", "Sara"), "Waiting to hear from you, Sara");
     assert.equal(personalHeading("people", "Start a conversation", "Sara"), "Start a conversation, Sara");
     assert.equal(personalHeading("new-members", "Greet new members", "Sara"), "Greet new members, Sara");

@@ -339,13 +339,13 @@ export function firstNameOf(name: string | null | undefined): string | null {
 
 /**
  * A rail's heading addressed to the member reading it: "Start a conversation,
- * Sara". Help reads "Sara, these members could use your help" instead of
+ * Sara". Help reads "Sara, members need your help" instead of
  * "Can you help, Sara?", which would echo the "Can you help?" in every
  * bubble under it. The plain heading when we don't know their name.
  */
 export function personalHeading(kind: SpotlightCardKind, eyebrow: string, firstName: string | null): string {
   if (!firstName) return eyebrow;
-  if (kind === "help") return `${firstName}, these members could use your help`;
+  if (kind === "help") return `${firstName}, members need your help`;
   const [, text, end] = eyebrow.match(/^(.*?)([?!.]?)$/)!;
   return `${text}, ${firstName}${end}`;
 }
