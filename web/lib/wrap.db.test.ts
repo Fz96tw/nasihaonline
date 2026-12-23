@@ -60,6 +60,11 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
       ["b", "member"],
       ["c", "member"],
       ["d", "member"],
+      // H's people: hosting with no record of H, room-only overlap, and a host link.
+      ["h", "member"],
+      ["f", "member"],
+      ["g", "member"],
+      ["k", "member"],
     ] as const) {
       const user = await db.user.create({
         data: { clerkUserId: `${PREFIX}${key}`, email: `${PREFIX}${key}@example.test`, name: `Wrap ${key.toUpperCase()}`, role, tier: "active" },
@@ -168,6 +173,17 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
         { senderId: ids.a, recipientId: ids.d, topic: "declined", status: "declined", scheduledAt: inside("10-02T10:00:00") },
       ],
     });
+    // E5: H hosts, with no host attendance recorded; F was credited.
+    const e5 = await event("E5", "h", inside("11-01T10:00:00"));
+    await db.attendance.create({ data: { eventId: e5.id, userId: ids.f, role: "attendee", occurrenceDate: e5.startsAt } });
+    // E6: K hosts; H and G were only in the room (nobody credited), overlapping 10:30–11:00.
+    const e6 = await event("E6", "k", inside("11-05T10:00:00"));
+    await db.meetingPresence.createMany({
+      data: [
+        { eventId: e6.id, userId: ids.h, occurrenceDate: e6.startsAt, participantSid: `${PREFIX}h1`, joinedAt: inside("11-05T10:00:00"), leftAt: inside("11-05T11:00:00") },
+        { eventId: e6.id, userId: ids.g, occurrenceDate: e6.startsAt, participantSid: `${PREFIX}g1`, joinedAt: inside("11-05T10:30:00"), leftAt: inside("11-05T11:30:00") },
+      ],
+    });
     await db.gameRun.create({ data: { game: "tower", userId: ids.a, startedAt: inside("11-01T10:00:00"), finishedAt: inside("11-01T10:05:00"), score: 999 } });
   });
 
@@ -201,6 +217,15 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
     const empty = await stats.computeWrapStats(ids.a, { start: new Date("2024-01-01Z"), end: new Date("2024-02-01Z") });
     assert.equal(empty.sessionsAttended + empty.libraryItems + empty.forumReplies + empty.conferenceMinutes, 0);
     assert.equal(empty.persona, "explorer");
+  });
+
+  it("the people slide counts hosting without a record, room-only overlap and the host, ranked by points then minutes then recency", async () => {
+    const s = await stats.computeWrapStats(ids.h, period);
+    // G: E6 with 30 minutes together; K: hosted E6 (Nov 5); F: credited at H's E5 (Nov 1).
+    assert.deepEqual(
+      s.topPeople.map((p) => p.id),
+      [ids.g, ids.k, ids.f],
+    );
   });
 
   it("[AC:a9697d6f:ac_11] never counts or names content the member couldn't see, and never reads Lantern Tower runs", async () => {

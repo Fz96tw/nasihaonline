@@ -20,6 +20,7 @@ import {
   isDismissalActive,
   personalizeCard,
   WrapError,
+  WRAP_STATS_VERSION,
   type WrapAction,
   type WrapCommunityDeps,
   type WrapCommunityStats,
@@ -45,8 +46,14 @@ export const wrapStatsDeps: WrapStatsDeps = {
     return row ? { stats: row.stats as unknown as WrapStats, computedAt: row.computedAt } : null;
   },
   async writeCache(wrapId, userId, stats, computedAt) {
+    const data = stats as unknown as Prisma.InputJsonValue;
+    // Replace a row from an earlier stats version; a current one another request stored first is kept.
+    await db.wrapMemberStats.updateMany({
+      where: { wrapId, userId, NOT: { stats: { path: ["version"], equals: WRAP_STATS_VERSION } } },
+      data: { stats: data, computedAt },
+    });
     await db.wrapMemberStats.createMany({
-      data: [{ wrapId, userId, stats: stats as unknown as Prisma.InputJsonValue, computedAt }],
+      data: [{ wrapId, userId, stats: data, computedAt }],
       skipDuplicates: true,
     });
   },

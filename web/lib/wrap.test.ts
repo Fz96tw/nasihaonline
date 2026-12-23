@@ -13,6 +13,9 @@ import {
   planWrapEdit,
   topCounts,
   unionMinutes,
+  rankPeople,
+  WRAP_PEOPLE_POINTS,
+  WRAP_STATS_VERSION,
   wrapPhase,
   WrapError,
   type WrapStats,
@@ -48,7 +51,7 @@ const ZERO = {
   opensOfWork: 0,
   newFollowers: 0,
 };
-const STATS: WrapStats = { version: 1, ...ZERO, sessionsAttended: 3, topTopics: ["Healthcare"], topPeople: [], persona: "learner" };
+const STATS: WrapStats = { version: WRAP_STATS_VERSION, ...ZERO, sessionsAttended: 3, topTopics: ["Healthcare"], topPeople: [], persona: "learner" };
 
 describe("Nasiha Wrap: lifecycle rules", () => {
   test("[AC:a9697d6f:ac_1] the create/edit form's dates become whole UTC days, and a wrap can be edited in any state", () => {
@@ -198,7 +201,8 @@ function fakeDeps(overrides: Partial<WrapStatsDeps> = {}) {
     readCache: async (w, u) => cache.get(`${w}|${u}`) ?? null,
     writeCache: async (w, u, stats, computedAt) => {
       calls.write++;
-      if (!cache.has(`${w}|${u}`)) cache.set(`${w}|${u}`, { stats, computedAt });
+      const existing = cache.get(`${w}|${u}`);
+      if (!existing || existing.stats.version !== WRAP_STATS_VERSION) cache.set(`${w}|${u}`, { stats, computedAt });
     },
     compute: async () => {
       calls.compute++;
@@ -221,6 +225,52 @@ describe("Nasiha Wrap: stats engine", () => {
     assert.equal(calls.compute, 1);
     assert.equal(calls.write, 1);
     assert.equal((await getWrapWith(deps, "m1", "missing")).status, "not_found");
+  });
+
+  test("stats cached by an earlier computation version are recomputed and replaced", async () => {
+    const { deps, cache, calls } = fakeDeps();
+    cache.set("w1|m1", { stats: { ...STATS, version: WRAP_STATS_VERSION - 1, topPeople: [{ id: "old", name: "Old" }] }, computedAt: day("2026-12-01") });
+    const result = await getWrapWith(deps, "m1", "w1");
+    assert.equal(result.status === "ready" && result.stats.version, WRAP_STATS_VERSION);
+    assert.equal(calls.compute, 1);
+    assert.equal(cache.get("w1|m1")?.stats.version, WRAP_STATS_VERSION, "the stale row is replaced");
+    await getWrapWith(deps, "m1", "w1");
+    assert.equal(calls.compute, 1, "then read from the cache");
+  });
+
+  test("the people slide ranks by combined points, then minutes together, then most recent, then id", () => {
+    const at = (d: string) => new Date(`2026-${d}T10:00:00Z`);
+    const { session, meeting, reply, sharedThread } = WRAP_PEOPLE_POINTS;
+    const ranked = rankPeople(
+      [
+        // Host of two sessions, two replies, a shared thread: the most time together.
+        { userId: "host", points: session, minutes: 60, at: at("12-02") },
+        { userId: "host", points: session, minutes: 67, at: at("12-16") },
+        { userId: "host", points: reply, at: at("11-01") },
+        { userId: "host", points: reply, at: at("11-02") },
+        { userId: "host", points: sharedThread, at: at("11-02") },
+        // Same two sessions plus forum replies beats same two sessions alone.
+        { userId: "forum", points: session, minutes: 50, at: at("12-02") },
+        { userId: "forum", points: session, minutes: 50, at: at("12-16") },
+        { userId: "forum", points: reply, at: at("10-01") },
+        // Two sessions each: more minutes together wins.
+        { userId: "near", points: session, minutes: 60, at: at("12-02") },
+        { userId: "near", points: session, minutes: 60, at: at("12-16") },
+        { userId: "far", points: session, minutes: 40, at: at("12-02") },
+        { userId: "far", points: session, minutes: 40, at: at("12-16") },
+        // A 1:1 and a session: same points as "near", no minutes, so after it.
+        { userId: "meet", points: meeting, at: at("09-19") },
+        { userId: "meet", points: session, at: at("12-02") },
+      ],
+      10,
+    );
+    assert.deepEqual(ranked, ["host", "forum", "near", "far", "meet"]);
+    assert.deepEqual(
+      rankPeople([{ userId: "b", points: 2, at: at("01-01") }, { userId: "a", points: 2, at: at("02-01") }], 2),
+      ["a", "b"],
+      "equal points and minutes: the more recent first",
+    );
+    assert.deepEqual(rankPeople([{ userId: "b", points: 2, at: at("01-01") }, { userId: "a", points: 2, at: at("01-01") }], 1), ["a"], "then by id");
   });
 
   test("[AC:a9697d6f:ac_22] if computing fails the result is not ready, nothing is cached, and the next request tries again", async () => {

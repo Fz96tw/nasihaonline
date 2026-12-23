@@ -245,8 +245,16 @@ export function planWrapEdit(
 
 export type WrapPerson = { id: string; name: string };
 
+/**
+ * The stats' shape-and-meaning version. Bump it when the computation changes
+ * so cached stats from before are recomputed on their next open instead of
+ * being served forever (version 2: the combined people scoring).
+ */
+export const WRAP_STATS_VERSION = 2;
+
 export type WrapStats = {
-  version: 1;
+  /** WRAP_STATS_VERSION when computed; older cached rows may carry an earlier one. */
+  version: number;
   sessionsHosted: number;
   sessionsAttended: number;
   /** Minutes in Nasiha Conference rooms: the union of the member's connections, so overlaps count once. */
@@ -351,6 +359,45 @@ export function topCounts<K>(keys: K[], limit: number): K[] {
     .map(([key]) => key);
 }
 
+/**
+ * Points for each kind of time spent with another member, for the people
+ * slide. Kept whole numbers: a thread you both posted in is a weaker signal
+ * (maybe no real exchange), so it's worth half the others.
+ */
+export const WRAP_PEOPLE_POINTS = {
+  /** A session you were both at: both in the room, both credited, or one hosting the other. */
+  session: 2,
+  /** An accepted 1:1 meeting between you. */
+  meeting: 2,
+  /** A forum reply from one of you to the other's post or thread. */
+  reply: 2,
+  /** A forum thread you both posted in. */
+  sharedThread: 1,
+} as const;
+
+/** One piece of time spent with another member. `minutes` is time in a Conference room together; `at` is when. */
+export type WrapPersonSignal = { userId: string; points: number; minutes?: number; at: Date };
+
+/**
+ * The `limit` members the signals add up highest for, best first. Ties go to
+ * more minutes in a room together, then the most recent time together, then
+ * the member id, so the order never depends on how rows came back.
+ */
+export function rankPeople(signals: WrapPersonSignal[], limit: number): string[] {
+  const totals = new Map<string, { points: number; minutes: number; last: number }>();
+  for (const s of signals) {
+    const t = totals.get(s.userId) ?? { points: 0, minutes: 0, last: 0 };
+    t.points += s.points;
+    t.minutes += s.minutes ?? 0;
+    t.last = Math.max(t.last, s.at.getTime());
+    totals.set(s.userId, t);
+  }
+  return Array.from(totals.entries())
+    .sort(([idA, a], [idB, b]) => b.points - a.points || b.minutes - a.minutes || b.last - a.last || (idA < idB ? -1 : idA > idB ? 1 : 0))
+    .slice(0, limit)
+    .map(([id]) => id);
+}
+
 export type WrapResult =
   | { status: "ready"; stats: WrapStats; computedAt: Date }
   | { status: "not_ready" }
@@ -359,7 +406,7 @@ export type WrapResult =
 export type WrapStatsDeps = {
   loadWrap(wrapId: string): Promise<{ id: string; activityStart: Date; activityEnd: Date } | null>;
   readCache(wrapId: string, userId: string): Promise<{ stats: WrapStats; computedAt: Date } | null>;
-  /** Stores computed stats; keeps an existing row if another request stored one first. */
+  /** Stores computed stats, replacing a row from an earlier stats version; keeps a current one another request stored first. */
   writeCache(wrapId: string, userId: string, stats: WrapStats, computedAt: Date): Promise<void>;
   compute(userId: string, period: { start: Date; end: Date }): Promise<WrapStats>;
   now?(): Date;
@@ -385,7 +432,10 @@ export async function getWrapWith(deps: WrapStatsDeps, userId: string, wrapId: s
 
   try {
     const cached = await deps.readCache(wrapId, userId);
-    if (cached) return { status: "ready", stats: cached.stats, computedAt: cached.computedAt };
+    // Stats from an earlier computation version are stale: recompute and replace them.
+    if (cached && cached.stats.version === WRAP_STATS_VERSION) {
+      return { status: "ready", stats: cached.stats, computedAt: cached.computedAt };
+    }
   } catch (error) {
     log("[wrap] failed to read cached stats", error);
     return { status: "not_ready" };
