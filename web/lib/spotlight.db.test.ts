@@ -224,7 +224,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.ok(ids.includes(help.id), "the help request shows");
     for (const hidden of [removed, invited, gated, own, ownHelp]) assert.ok(!ids.includes(hidden.id), `thread ${hidden.id} must not show`);
     // Only discovery rails, never onboarding or launch cards.
-    assert.ok(rails.every((rail) => ["help", "unanswered", "people", "new-members"].includes(rail.kind)));
+    assert.ok(rails.every((rail) => ["help", "unanswered", "people", "mentors", "new-members"].includes(rail.kind)));
   });
 
   it("[AC:7689bd37:ac_2] rails hold more than a card, in rail order, and loading them records nothing", async () => {
@@ -237,7 +237,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const before = await fresh(viewer);
     const { rails } = await sp.getSpotlightRails(before);
     const kinds = rails.map((rail) => rail.kind);
-    assert.deepEqual(kinds, ["help", "unanswered", "people", "new-members"].filter((kind) => kinds.includes(kind as Card["kind"])));
+    assert.deepEqual(kinds, ["help", "unanswered", "people", "mentors", "new-members"].filter((kind) => kinds.includes(kind as Card["kind"])));
     const helpRail = rails.find((rail) => rail.kind === "help");
     for (const request of asked) assert.ok(itemIds(helpRail).includes(request.id), "all five requests are on the rail, past a card's 3");
     assert.equal(helpRail?.items.find((item) => item.id === asked[0].id)?.actionLabel, "Offer help");
@@ -269,7 +269,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const refs = railItemRefs(rails);
     // Nothing seen yet: every rail item is new, and nothing else is.
     assert.equal(counts.total, refs.length);
-    for (const kind of ["help", "unanswered", "people", "new-members"] as const) {
+    for (const kind of ["help", "unanswered", "people", "mentors", "new-members"] as const) {
       assert.equal(counts[kind], refs.filter((ref) => ref.kind === kind).length, `${kind} count`);
     }
     const ids = refs.map((ref) => ref.id);
@@ -422,7 +422,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const own = await reviewCall(viewer.id);
     await db.reviewVolunteerOffer.create({ data: { reviewItemId: own.id, userId: other.id } });
 
-    const kinds = new Set(["onboarding", "launch", "help", "unanswered", "people", "new-members"]);
+    const kinds = new Set(["onboarding", "launch", "help", "unanswered", "people", "mentors", "new-members"]);
     for (const card of await candidates(viewer)) {
       assert.ok(kinds.has(card.kind), card.key);
       assert.doesNotMatch(card.key, /^(meeting-request|review-offers|pending-confirmations|next-event):/);
@@ -499,7 +499,7 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
   it("[INV:directory-opt-out-respected] [AC:6a458de9:ac_8] people cards never name unlisted, suspended, Friend-tier members or the member themself", async () => {
     const viewer = await member("ppl-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking"] }, { skill: true });
     const old = { createdAt: new Date(Date.now() - 60 * DAY) };
-    const listed = await member("ppl-listed", old, { interestAreas: ["camping_hiking"], openTo: ["mentoring"] }, { skill: true });
+    const listed = await member("ppl-listed", old, { interestAreas: ["camping_hiking"], openTo: ["collaboration"] }, { skill: true });
     const unlisted = await member("ppl-unlisted", old, { interestAreas: ["camping_hiking"], listInDirectory: false }, { skill: true });
     const suspended = await member("ppl-suspended", { ...old, suspended: true }, { interestAreas: ["camping_hiking"] }, { skill: true });
     const friend = await member("ppl-friend", { ...old, tier: "friend" }, { interestAreas: ["camping_hiking"] }, { skill: true });
@@ -511,20 +511,19 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     const item = people!.items.find((entry) => entry.id === listed.id);
     assert.equal(item?.href, `/members/${listed.id}`);
     assert.match(item?.subtitle ?? "", /Shares /);
-    assert.match(item?.subtitle ?? "", /Open to mentoring/);
     assert.match(people!.key, /^people:\d{4}-W\d{2}$/);
   });
 
   it("[AC:1c41e509:ac_3] people cards carry each member's avatar, location and the interests and expertise they share", async () => {
-    const viewer = await member("p12-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking", "photography"] }, { skill: true });
+    const viewer = await member("p12-viewer", {}, { ...completeProfile, careerStage: "expert", interestAreas: ["camping_hiking", "photography"] }, { skill: true });
     const old = { createdAt: new Date(Date.now() - 60 * DAY) };
-    const match = await member("p12-match", old, { interestAreas: ["camping_hiking", "photography"], city: "Halifax", countryRegion: "Canada", openTo: ["just_chatting", "collaboration", "mentoring"] }, { skill: true });
+    const match = await member("p12-match", old, { interestAreas: ["camping_hiking", "photography"], city: "Halifax", countryRegion: "Canada", openTo: ["just_chatting", "collaboration", "being_mentored"] }, { skill: true });
     const people = await cardOf(viewer, "people");
     const entry = people?.people?.find((p) => p.id === match.id);
     assert.ok(entry, "the member is on the people card");
-    // Every "open to" choice, in profile wording; the student viewer's match (mentoring others) first.
+    // Every "open to" choice, in profile wording; the expert viewer's match (being mentored) first.
     assert.deepEqual(entry.openTo, [
-      { label: "Mentoring others", match: true },
+      { label: "Being mentored", match: true },
       { label: "Collaboration", match: false },
       { label: "Just chatting", match: false },
     ]);
@@ -532,6 +531,47 @@ describe("Spotlight and help request acceptance (DB-backed)", { skip }, () => {
     assert.deepEqual(entry!.sharedInterests, ["Camping & Hiking", "Photography"]);
     assert.equal(entry!.sharedExpertise.length, 1, "the shared tagged skill");
     assert.ok("avatarUrl" in entry!, "each member carries an avatar (or null for initials)");
+  });
+
+  it("Mentors available lists every listed member open to mentoring, shared or not, and Start a conversation leaves them out", async () => {
+    const viewer = await member("m-viewer", {}, { ...completeProfile, careerStage: "student", interestAreas: ["camping_hiking"] }, { skill: true });
+    const old = { createdAt: new Date(Date.now() - 60 * DAY) };
+    const sharing = await member("m-sharing", old, { interestAreas: ["camping_hiking"], openTo: ["mentoring"] }, { skill: true });
+    const elsewhere = await member("m-elsewhere", old, { interestAreas: ["photography"], openTo: ["mentoring", "collaboration"] });
+    const notMentor = await member("m-not", old, { interestAreas: ["camping_hiking"], openTo: ["collaboration"] }, { skill: true });
+    const unlisted = await member("m-unlisted", old, { interestAreas: ["camping_hiking"], openTo: ["mentoring"], listInDirectory: false });
+    const suspended = await member("m-suspended", { ...old, suspended: true }, { openTo: ["mentoring"] });
+    const friend = await member("m-friend", { ...old, tier: "friend" }, { openTo: ["mentoring"] });
+
+    const { rails } = await sp.getSpotlightRails(await fresh(viewer));
+    const mentors = rails.find((rail) => rail.kind === "mentors");
+    const mentorIds = mentors?.people?.map((p) => p.id) ?? [];
+    assert.ok(mentorIds.includes(sharing.id) && mentorIds.includes(elsewhere.id), "mentors whether or not they share anything");
+    for (const hidden of [notMentor, unlisted, suspended, friend, viewer]) assert.ok(!mentorIds.includes(hidden.id), `${hidden.name} isn't listed`);
+    assert.ok(mentorIds.indexOf(sharing.id) < mentorIds.indexOf(elsewhere.id), "most in common first");
+    assert.equal(mentors?.eyebrow, "Mentors available");
+    assert.match(mentors!.key, /^mentors:\d{4}-W\d{2}$/);
+    assert.equal(mentors?.seeAll?.href, "/members?openTo=mentoring");
+    const shown = mentors?.people?.find((p) => p.id === elsewhere.id);
+    assert.deepEqual(shown?.openTo[0], { label: "Mentoring others", match: true }, "their mentoring pill first and highlighted");
+    assert.deepEqual(shown?.otherInterests, ["Photography"], "and their other interests, to pick a mentor by");
+
+    const people = rails.find((rail) => rail.kind === "people");
+    const peopleIds = people?.people?.map((p) => p.id) ?? [];
+    assert.ok(peopleIds.includes(notMentor.id));
+    assert.ok(!peopleIds.includes(sharing.id), "a mentor who shares interests is listed once, under Mentors available");
+    assert.deepEqual(rails.map((rail) => rail.kind).filter((kind) => kind === "people" || kind === "mentors"), ["people", "mentors"]);
+  });
+
+  it("Ask about mentoring sends the mentoring template, only to a member open to mentoring", async () => {
+    const sender = await member("am-sender", {}, { interestAreas: ["camping_hiking"] });
+    const mentor = await member("am-mentor", {}, { interestAreas: ["photography"], openTo: ["mentoring"] });
+    const notMentor = await member("am-not", {}, { interestAreas: ["camping_hiking"], openTo: ["collaboration"] });
+    const { threadId } = await intro.introduceMember(await fresh(sender), mentor.id, "mentoring");
+    const sent = await db.inboxMessage.findUniqueOrThrow({ where: { id: threadId } });
+    assert.equal(sent.subject, "Mentoring");
+    assert.match(sent.body, /I saw you're open to mentoring\. Would you be up for a chat about it\?/);
+    await assert.rejects(intro.introduceMember(await fresh(sender), notMentor.id, "mentoring"), (error: { status?: number }) => error.status === 404);
   });
 
   it("[AC:1c41e509:ac_4] Send a hello sends the template Inbox message from the signed-in member, naming them and what they share", async () => {

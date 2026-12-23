@@ -16,6 +16,8 @@ export type EngagementCardActionValues = z.infer<typeof engagementCardActionSche
 /** POST /api/me/spotlight/introduce — "Send a hello" to a member on a people card. Never a sender id. */
 export const spotlightIntroduceSchema = z.object({
   recipientId: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid member"),
+  /** Mentors available's "Ask about mentoring": only to a member open to mentoring, with the mentoring template. */
+  purpose: z.enum(["mentoring"]).optional(),
 });
 
 /**
@@ -27,10 +29,10 @@ export const spotlightVisitSchema = z.object({
   items: z
     .array(
       z.object({
-        kind: z.enum(["help", "unanswered", "people", "new-members"]),
+        kind: z.enum(["help", "unanswered", "people", "mentors", "new-members"]),
         id: z.string().min(1).max(64).regex(/^[A-Za-z0-9_-]+$/, "Invalid item"),
       }),
     )
-    // Four rails of at most RAIL_MAX_ITEMS (12) each.
-    .max(48),
+    // Five rails of at most RAIL_MAX_ITEMS (12) each.
+    .max(60),
 });

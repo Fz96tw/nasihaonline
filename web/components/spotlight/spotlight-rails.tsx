@@ -51,12 +51,13 @@ export const BUBBLE_LINE: Partial<Record<SpotlightCardKind, string>> = {
   help: "Can you help?",
   unanswered: "Please share your thoughts",
   people: "We like the same things!",
+  mentors: "I'm happy to mentor!",
   "new-members": "Hi, I just joined!",
 };
 
 /**
  * A bubble's colours, one colour family per section so they're easy to tell apart (rose for help, beige for
- * questions, blue for shared interests, green for new members), in their palest shade so the page stays light.
+ * questions, blue for shared interests, violet for mentors, green for new members), in their palest shade so the page stays light.
  * `box` styles the bubble; the tail is an SVG, so it gets the same colours as plain CSS values (`base` is the
  * bubble's fill, `stroke` its border).
  */
@@ -67,6 +68,7 @@ const BUBBLE_TONES: Partial<Record<SpotlightCardKind, BubbleTone>> = {
   // Beige (no Tailwind shade): a warm, light tan.
   unanswered: { box: "border-[#e8dcc4] bg-[#faf6ee]", base: "#faf6ee", tint: "transparent", stroke: "#e8dcc4" },
   // emerald-50 / emerald-200.
+  mentors: { box: "border-violet-200 bg-violet-50", base: "#f5f3ff", tint: "transparent", stroke: "#ddd6fe" },
   "new-members": { box: "border-emerald-200 bg-emerald-50", base: "#ecfdf5", tint: "transparent", stroke: "#a7f3d0" },
 };
 // The people section: blue-50 / blue-200.
@@ -119,6 +121,12 @@ const SECTION_TONES: Partial<Record<SpotlightCardKind, SectionTone>> = {
     band: "border-l-[#c2a878] bg-[#f3ead9]",
     label: "text-[#6f5733]",
     fill: "bg-[#c2a878]",
+  },
+  mentors: {
+    heading: "border-l-violet-400 bg-violet-50",
+    band: "border-l-violet-500 bg-violet-100",
+    label: "text-violet-800",
+    fill: "bg-violet-500",
   },
   "new-members": {
     heading: "border-l-emerald-400 bg-emerald-50",
@@ -275,7 +283,7 @@ function PersonRow({
           {/* Their line, then their interests and expertise as outline pills, all inside the bubble. */}
           <SpeechBubble kind={kind}>
             <p aria-hidden="true" className="text-base font-semibold">
-              {kind === "people" || kind === "new-members" ? personBubbleLine(kind, person) : BUBBLE_LINE[kind]}
+              {kind === "people" || kind === "mentors" || kind === "new-members" ? personBubbleLine(kind, person) : BUBBLE_LINE[kind]}
             </p>
             <div className="mt-2 empty:hidden">
               <MemberPills person={person} />
@@ -634,7 +642,7 @@ export function SpotlightPane({
     const state = intros[target.id];
     if (state === "sending" || state === "sent") return;
     setIntros((prev) => ({ ...prev, [target.id]: "sending" }));
-    const result = await postIntroduction(target.id);
+    const result = await postIntroduction(target.id, card.kind === "mentors" ? "mentoring" : undefined);
     setIntros((prev) => ({ ...prev, [target.id]: result }));
     if (result === "sent") {
       postCardAction(card.key, "acted");

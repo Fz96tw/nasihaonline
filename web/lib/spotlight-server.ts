@@ -1,6 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
-import { EngagementCardOutcome, ForumThreadVisibility, ReviewItemStatus, Role, type Tier } from "@/lib/generated/prisma/enums";
+import { EngagementCardOutcome, ForumThreadVisibility, OpenToTag, ReviewItemStatus, Role, type Tier } from "@/lib/generated/prisma/enums";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import type { InterestArea } from "@/lib/generated/prisma/enums";
 import { isForumAccessibleToMember } from "@/lib/forums-server";
@@ -409,13 +409,15 @@ export async function inboxThreadsByMember(userId: string): Promise<Map<string, 
  * what they share. Members who opted out of the Directory are never returned.
  * With `firstSignedInSince`, only members who first signed in since then; with
  * `anyone`, those members whether or not they share anything (New members), newest first.
+ * With `openTo`, only members open to that, whether or not they share anything (Mentors available).
  */
 async function directoryMatches(
   userId: string,
   profile: MemberProfile,
-  opts: { firstSignedInSince?: Date; anyone?: boolean } = {},
+  opts: { firstSignedInSince?: Date; anyone?: boolean; openTo?: OpenToTag } = {},
 ): Promise<DirectoryMatch[]> {
-  const { firstSignedInSince, anyone = false } = opts;
+  const { firstSignedInSince, openTo } = opts;
+  const anyone = opts.anyone ?? !!openTo;
   const skillIds = profile.skills.map(({ skill }) => skill.id);
   const overlap = [
     ...(profile.interestAreas.length > 0 ? [{ interestAreas: { hasSome: profile.interestAreas } }] : []),
@@ -433,8 +435,9 @@ async function directoryMatches(
         ...(firstSignedInSince ? { welcomeAnnouncementSentAt: { gte: firstSignedInSince } } : {}),
       },
       ...(anyone ? {} : { OR: overlap }),
+      ...(openTo ? { openTo: { has: openTo } } : {}),
     },
-    ...(anyone ? { orderBy: { user: { welcomeAnnouncementSentAt: "desc" as const } } } : {}),
+    ...(anyone && !openTo ? { orderBy: { user: { welcomeAnnouncementSentAt: "desc" as const } } } : {}),
     take: 200,
     select: {
       userId: true,
@@ -477,7 +480,8 @@ async function directoryMatches(
  * "See all" for the people rails: the Directory's matching tab, with no filter on (2026-12-16). Shared interests
  * matches interests or expertise, like this rail; the old `?interest=` filter dropped members who share only expertise.
  */
-function directorySeeAll(pane: "sharedInterests" | "newMembers"): { label: string; href: string } {
+function directorySeeAll(pane: "sharedInterests" | "newMembers" | "mentors"): { label: string; href: string } {
+  if (pane === "mentors") return { label: "See all in the Directory", href: `/members?openTo=${OpenToTag.mentoring}` };
   return { label: "See all in the Directory", href: `/members?pane=${pane}` };
 }
 
@@ -560,10 +564,45 @@ async function newMembersCard(userId: string, profile: MemberProfile, limit = CA
 }
 
 /**
+ * Mentors available (2026-12-23): every Directory-listed member open to
+ * mentoring others, whether or not they share anything with the viewer, so
+ * a member can find a mentor outside their current interests. Most in common
+ * first, then a weekly rotation; members already in touch after the rest.
+ * They're left out of Start a conversation, so nobody is listed twice.
+ */
+async function mentorsCard(
+  userId: string,
+  profile: MemberProfile,
+  week: string,
+  limit = CARD_MAX_PEOPLE,
+): Promise<{ card: SpotlightCard | null; mentorIds: Set<string> }> {
+  const matches = await directoryMatches(userId, profile, { openTo: OpenToTag.mentoring });
+  const mentorIds = new Set(matches.map((match) => match.userId));
+  if (matches.length === 0) return { card: null, mentorIds };
+  matches.sort((a, b) => inTouchLast(a, b) || mostInCommon(a, b) || weeklyRank(a.userId, week) - weeklyRank(b.userId, week));
+  const shown = matches.slice(0, limit);
+  return {
+    card: {
+      key: `mentors:${week}`,
+      kind: "mentors",
+      eyebrow: "Mentors available",
+      title: "Members happy to share what they know. Ask about mentoring.",
+      items: shown.map((match) => personItem(match)),
+      // Their "Mentoring others" pill first and highlighted, whatever the viewer's own career stage; then what
+      // they share, then their other interests and expertise, which is what a member picks a mentor by.
+      people: shown.map((match) => person(match, OpenToTag.mentoring, true)),
+      seeAll: directorySeeAll("mentors"),
+    },
+    mentorIds,
+  };
+}
+
+/**
  * Members who share your interests or expertise. Ranked by how much they
- * share; students and early-career members see members open to mentoring
- * first, experts see members open to being mentored first. Among equal
- * matches the order rotates each week, and the card's key is the ISO week.
+ * share; experts see members open to being mentored first among equals
+ * (members open to mentoring are listed under Mentors available instead,
+ * and the caller passes them in `exclude`). Among equal matches the
+ * order rotates each week, and the card's key is the ISO week.
  */
 async function peopleCard(
   userId: string,
@@ -656,7 +695,7 @@ function onboardingCards(input: {
 }
 
 /**
- * The discovery cards (help, unanswered, people, new-members) that apply to
+ * The discovery cards (help, unanswered, people, mentors, new-members) that apply to
  * this member, each holding at most `limits` items or people. The Spotlight
  * tab's rails, its new counts and the All feed's summary row all come from
  * here, so they follow the same matching and visibility rules.
@@ -673,15 +712,20 @@ async function discoveryCards(
   const terms = memberMatchTerms(profile);
   const peopleAllowed = canUseDirectory && !bannerShowing;
 
-  const [help, unanswered, newMembers] = await Promise.all([
+  const week = isoWeek(new Date());
+  const [help, unanswered, newMembers, mentors] = await Promise.all([
     helpCard(user, terms, limits.items),
     unansweredCard(user, terms, limits.unanswered ?? limits.items),
     peopleAllowed ? newMembersCard(user.id, profile, limits.people) : Promise.resolve(null),
+    peopleAllowed ? mentorsCard(user.id, profile, week, limits.people) : Promise.resolve({ card: null, mentorIds: new Set<string>() }),
   ]);
+  // New members and mentors each have their own rail; Start a conversation lists everyone else.
+  // Every mentor is left out, not just the ones on screen, so a mentor past the rail's cap doesn't turn up here instead.
+  const { card: mentorsRail, mentorIds } = mentors;
   const people = peopleAllowed
-    ? await peopleCard(user.id, profile, new Set(newMembers?.items.map((item) => item.id) ?? []), isoWeek(new Date()), limits.people)
+    ? await peopleCard(user.id, profile, new Set([...(newMembers?.items.map((item) => item.id) ?? []), ...Array.from(mentorIds)]), week, limits.people)
     : null;
-  return [help, unanswered, people, newMembers].filter((card): card is SpotlightCard => card !== null);
+  return [help, unanswered, people, mentorsRail, newMembers].filter((card): card is SpotlightCard => card !== null);
 }
 
 /**

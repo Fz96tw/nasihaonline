@@ -40,13 +40,14 @@ export type IntroduceResult = "sent" | "rate-limited" | "failed";
  * "Send a hello" on a people card (§4.19). Unlike the writes above it
  * is awaited, so the card can say whether the message went out.
  */
-export async function postIntroduction(recipientId: string): Promise<IntroduceResult> {
+/** `mentoring`: Mentors available's "Ask about mentoring", sent with the mentoring template. */
+export async function postIntroduction(recipientId: string, purpose?: "mentoring"): Promise<IntroduceResult> {
   try {
     const csrfToken = await getCsrfToken();
     const response = await fetch("/api/me/spotlight/introduce", {
       method: "POST",
       headers: { "content-type": "application/json", "x-csrf-token": csrfToken },
-      body: JSON.stringify({ recipientId }),
+      body: JSON.stringify(purpose ? { recipientId, purpose } : { recipientId }),
     });
     if (response.ok) return "sent";
     return response.status === 429 ? "rate-limited" : "failed";

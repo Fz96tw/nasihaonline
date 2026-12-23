@@ -5,7 +5,7 @@ import { DIRECTORY_TIERS, NEW_MEMBER_WINDOW_DAYS } from "@/lib/members";
 import { sendMessage } from "@/lib/inbox-server";
 import { introductionMessage } from "@/lib/spotlight";
 import { inboxThreadsByMember } from "@/lib/spotlight-server";
-import type { Tier } from "@/lib/generated/prisma/enums";
+import { OpenToTag, type Tier } from "@/lib/generated/prisma/enums";
 
 // The Spotlight's one-tap "Send a hello" (PRD §4.19, 1.12): sends a
 // template Inbox message from the signed-in member to a member on their
@@ -14,7 +14,9 @@ import type { Tier } from "@/lib/generated/prisma/enums";
 // someone they're already in touch with, and either sharing an interest area
 // or skill (Start a conversation) or a new member (Greet new members lists
 // everyone who first signed in during the last NEW_MEMBER_WINDOW_DAYS, shared
-// or not).
+// or not). Mentors available's "Ask about mentoring" (purpose "mentoring")
+// goes only to a member open to mentoring, shared or not, and uses the
+// mentoring template.
 
 export class IntroduceError extends Error {
   constructor(
@@ -33,6 +35,7 @@ const profileSelect = {
 export async function introduceMember(
   sender: { id: string; name: string | null; tier: Tier | null },
   recipientId: string,
+  purpose?: "mentoring",
 ): Promise<{ threadId: string }> {
   // 404 for every "not someone you could be offered", so the route never
   // reveals whether an unlisted or suspended member exists.
@@ -44,7 +47,7 @@ export async function introduceMember(
     db.profile.findUnique({ where: { userId: sender.id }, select: profileSelect }),
     db.profile.findFirst({
       where: { userId: recipientId, listInDirectory: true, user: { tier: { in: DIRECTORY_TIERS }, suspended: false } },
-      select: { ...profileSelect, user: { select: { name: true, welcomeAnnouncementSentAt: true } } },
+      select: { ...profileSelect, openTo: true, user: { select: { name: true, welcomeAnnouncementSentAt: true } } },
     }),
   ]);
   if (!mine || !theirs) throw notFound();
@@ -58,7 +61,8 @@ export async function introduceMember(
   // First signed in within the window: the same stamp Greet new members counts from.
   const firstSignedIn = theirs.user.welcomeAnnouncementSentAt;
   const newMember = !!firstSignedIn && firstSignedIn.getTime() >= Date.now() - NEW_MEMBER_WINDOW_DAYS * 24 * 60 * 60 * 1000;
-  if (shared.length === 0 && !newMember) throw notFound();
+  const mentoring = purpose === "mentoring";
+  if (mentoring ? !theirs.openTo.includes(OpenToTag.mentoring) : shared.length === 0 && !newMember) throw notFound();
 
   // Never twice to the same person, and never to someone already in touch.
   if ((await inboxThreadsByMember(sender.id)).has(recipientId)) {
@@ -70,6 +74,7 @@ export async function introduceMember(
     recipientName: theirs.user.name ?? "",
     shared,
     newMember,
+    mentoring,
   });
   const { threadId } = await sendMessage(sender.id, { recipientId, subject, body, parentId: null });
   return { threadId };

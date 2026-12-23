@@ -30,7 +30,7 @@ export async function POST(request: NextRequest) {
   }
 
   try {
-    await introduceMember(user, parsed.data.recipientId);
+    await introduceMember(user, parsed.data.recipientId, parsed.data.purpose);
   } catch (error) {
     if (error instanceof IntroduceError || error instanceof SendMessageError) {
       // The inbox's 403 (no access) is reported as 404, like a missing member.

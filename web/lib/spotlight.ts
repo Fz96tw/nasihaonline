@@ -18,13 +18,16 @@ import type { Tier } from "@/lib/generated/prisma/enums";
  * help        — members looking for help in your field (help requests,
  *               open review calls).
  * unanswered  — forum questions in your field with no replies yet.
- * people      — members who share your interests or expertise.
+ * people      — members who share your interests or expertise (mentors are
+ *               listed under mentors instead).
+ * mentors     — members open to mentoring others, whether or not they share
+ *               your interests (2026-12-23).
  * new-members — members who first signed in recently, whether or not they share your interests.
  */
-export type SpotlightCardKind = "onboarding" | "launch" | "help" | "unanswered" | "people" | "new-members";
+export type SpotlightCardKind = "onboarding" | "launch" | "help" | "unanswered" | "people" | "mentors" | "new-members";
 
 /** Discovery kinds, in rail order. */
-export const CONTENT_KIND_ORDER: SpotlightCardKind[] = ["help", "unanswered", "people", "new-members"];
+export const CONTENT_KIND_ORDER: SpotlightCardKind[] = ["help", "unanswered", "people", "mentors", "new-members"];
 /** At most this many items (people or threads) listed on one card. */
 export const CARD_MAX_ITEMS = 3;
 /** At most this many members to step through on one people card. */
@@ -303,10 +306,19 @@ export function introductionMessage(input: {
   shared: string[];
   /** A new member (Greet new members): with nothing shared, a plain welcome instead of a claim about interests. */
   newMember?: boolean;
+  /** Mentors available: asking a member open to mentoring about it, shared interests or not. */
+  mentoring?: boolean;
 }): { subject: string; body: string } {
   const first = input.recipientName.trim().split(/\s+/)[0] || "there";
   const shared = input.shared.slice(0, 3);
   const sender = input.senderName.trim() || "a fellow member";
+  if (input.mentoring) {
+    const common = shared.length > 0 ? ` and that we share an interest in ${listPhrase(shared)}` : "";
+    return {
+      subject: "Mentoring",
+      body: `Hi ${first}, I'm ${sender}. I saw you're open to mentoring${common}. Would you be up for a chat about it?`,
+    };
+  }
   if (shared.length === 0 && input.newMember) {
     return {
       subject: "Welcome to NASIHA",
@@ -356,9 +368,9 @@ export function personalHeading(kind: SpotlightCardKind, eyebrow: string, firstN
  * interests first, then expertise, as the pills under it are ordered; "like"
  * only when they're all interests, since "we both like Surgery" reads oddly);
  * three or more are counted, since the pills already list them. New members
- * say they just joined first. Nothing shared: the section's plain line.
+ * say they just joined first, and mentors that they're happy to mentor. Nothing shared: the section's plain line.
  */
-export function personBubbleLine(kind: "people" | "new-members", person: Pick<SpotlightPerson, "sharedInterests" | "sharedExpertise">): string {
+export function personBubbleLine(kind: "people" | "mentors" | "new-members", person: Pick<SpotlightPerson, "sharedInterests" | "sharedExpertise">): string {
   const shared = [...person.sharedInterests, ...person.sharedExpertise];
   const verb = person.sharedExpertise.length === 0 ? "We both like" : "We're both into";
   const inCommon =
@@ -370,6 +382,7 @@ export function personBubbleLine(kind: "people" | "new-members", person: Pick<Sp
           ? `${verb} ${shared[0]} and ${shared[1]}!`
           : `We have ${shared.length} things in common!`;
   if (kind === "new-members") return inCommon ? `Hi, I just joined! ${inCommon.replace(/!$/, ".")}` : "Hi, I just joined!";
+  if (kind === "mentors") return inCommon ? `I'm happy to mentor! ${inCommon.replace(/!$/, ".")}` : "I'm happy to mentor!";
   return inCommon ?? "We like the same things!";
 }
 
@@ -378,12 +391,13 @@ export const RAIL_KINDS: SpotlightCardKind[] = CONTENT_KIND_ORDER;
 
 /**
  * Each rail's anchor on /whats-new?view=spotlight: #help, #unanswered,
- * #people, #new-members scroll to that rail.
+ * #people, #mentors, #new-members scroll to that rail.
  */
 export const RAIL_ANCHORS: Record<string, string> = {
   help: "help",
   unanswered: "unanswered",
   people: "people",
+  mentors: "mentors",
   "new-members": "new-members",
 };
 
@@ -514,15 +528,16 @@ export function whatsNewInitialPane(view: string | null | undefined, followsSome
   return panes.find((pane) => pane === view && pane !== "all") ?? "all";
 }
 
-/** The label on a people rail's hello button: Greet new members says "Welcome them". */
+/** The label on a people rail's hello button: Greet new members says "Welcome them", Mentors available "Ask about mentoring". */
 export function helloLabel(kind: SpotlightCardKind): string {
+  if (kind === "mentors") return "Ask about mentoring";
   return kind === "new-members" ? "Welcome them" : "Send a hello";
 }
 
 // --- New since last visit (1.15) --------------------------------------------
 
 /** The kinds counted for the "new" dot and the All feed's summary row, in rail order. */
-export type SpotlightRailKind = "help" | "unanswered" | "people" | "new-members";
+export type SpotlightRailKind = "help" | "unanswered" | "people" | "mentors" | "new-members";
 
 /** New items per rail kind, plus their total. */
 export type SpotlightNewCounts = Record<SpotlightRailKind, number> & { total: number };
@@ -559,7 +574,7 @@ export function spotlightNewItems(rails: SpotlightCard[], seen: ReadonlySet<stri
 }
 
 export function spotlightNewCounts(rails: SpotlightCard[], seen: ReadonlySet<string>): SpotlightNewCounts {
-  const counts: SpotlightNewCounts = { help: 0, unanswered: 0, people: 0, "new-members": 0, total: 0 };
+  const counts: SpotlightNewCounts = { help: 0, unanswered: 0, people: 0, mentors: 0, "new-members": 0, total: 0 };
   for (const ref of spotlightNewItems(rails, seen)) {
     counts[ref.kind] += 1;
     counts.total += 1;
@@ -637,8 +652,10 @@ export const SUMMARY_KEY_PREFIX = "spotlight-summary:";
 export const ADD_INTERESTS_HREF = "/profile#interest-areas";
 
 /**
- * The summary row's dismiss key, e.g. "spotlight-summary:3-2-4-2-k1x9q":
- * the new counts (help, unanswered, people, new-members) plus a short hash of
+ * The summary row's dismiss key, e.g. "spotlight-summary:3-2-4-2-k1x9q", or
+ * "spotlight-summary:3-2-4-2-m1-k1x9q" with new mentors: the new counts (help,
+ * unanswered, people, new-members, then mentors only when there are any, so
+ * keys from before the mentors rail still match) plus a short hash of
  * which items are new. Rails are capped, so a new item can replace an old one
  * without changing a count; the hash still changes, and the row comes back.
  */
@@ -650,7 +667,8 @@ export function summaryKey(counts: SpotlightNewCounts, newRefs: SpotlightSeenRef
       hash = Math.imul(hash, 16777619);
     }
   }
-  return `${SUMMARY_KEY_PREFIX}${counts.help}-${counts.unanswered}-${counts.people}-${counts["new-members"]}-${(hash >>> 0).toString(36)}`;
+  const mentors = counts.mentors > 0 ? `m${counts.mentors}-` : "";
+  return `${SUMMARY_KEY_PREFIX}${counts.help}-${counts.unanswered}-${counts.people}-${counts["new-members"]}-${mentors}${(hash >>> 0).toString(36)}`;
 }
 
 /**
@@ -686,7 +704,7 @@ export function summaryContent(
   newRefs: SpotlightSeenRef[],
 ): Pick<SpotlightSummary, "slides" | "totals" | "empty"> {
   const isNew = new Set(newRefs.map((ref) => seenItemKey(ref.kind, ref.id)));
-  const totals: Record<SpotlightRailKind, number> = { help: 0, unanswered: 0, people: 0, "new-members": 0 };
+  const totals: Record<SpotlightRailKind, number> = { help: 0, unanswered: 0, people: 0, mentors: 0, "new-members": 0 };
   const slides: SummarySlide[] = [];
 
   for (const kind of RAIL_KINDS as SpotlightRailKind[]) {
@@ -699,7 +717,7 @@ export function summaryContent(
           title: null,
           href: person.profileHref,
           isNew: isNew.has(seenItemKey(kind, person.id)),
-          line: personBubbleLine(kind as "people" | "new-members", person),
+          line: personBubbleLine(kind as "people" | "mentors" | "new-members", person),
         }))
       : card.items.map((item) => ({
           name: item.author?.name || "A member",
@@ -761,6 +779,7 @@ const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
   help: (count) => `${count} need help`,
   unanswered: (count) => `${count} waiting`,
   people: (count) => `${count} share your interests`,
+  mentors: (count) => `${count} ${count === 1 ? "mentor" : "mentors"}`,
   "new-members": (count) => `${count} new`,
 };
 

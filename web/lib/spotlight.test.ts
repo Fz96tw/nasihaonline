@@ -110,7 +110,7 @@ describe("the All feed's onboarding card (1.14)", () => {
     // Only discovery cards: no nudge.
     assert.equal(selectNudge(discovery, states(), NOW), null);
     assert.equal(selectNudge([], states(), NOW), null);
-    assert.deepEqual(CONTENT_KIND_ORDER, ["help", "unanswered", "people", "new-members"]);
+    assert.deepEqual(CONTENT_KIND_ORDER, ["help", "unanswered", "people", "mentors", "new-members"]);
   });
 
   test("[AC:abe24c0c:ac_2] [AC:abe24c0c:ac_3] it follows the same repeat schedule: after a showing it waits for the next one", () => {
@@ -260,16 +260,17 @@ describe("Spotlight tab (1.13)", () => {
     assert.deepEqual(whatsNewPaneIds(false), ["all", "spotlight"]);
   });
 
-  test("[AC:7689bd37:ac_2] one rail per discovery kind with items, in the order help, unanswered, people, new-members", () => {
+  test("[AC:7689bd37:ac_2] one rail per discovery kind with items, in the order help, unanswered, people, mentors, new-members", () => {
     const rails = spotlightRails([
       card("new-members", 2, true),
       card("onboarding", 0),
+      card("mentors", 2, true),
       card("people", 3, true),
       card("launch", 0),
       card("unanswered", 1),
       card("help", 4),
     ]);
-    assert.deepEqual(rails.map((rail) => rail.kind), ["help", "unanswered", "people", "new-members"]);
+    assert.deepEqual(rails.map((rail) => rail.kind), ["help", "unanswered", "people", "mentors", "new-members"]);
   });
 
   test("[AC:7689bd37:ac_2] kinds with no items are left out, and onboarding/launch cards never become rails", () => {
@@ -296,9 +297,10 @@ describe("Spotlight tab (1.13)", () => {
     assert.equal(railFromHash("#unanswered"), "unanswered");
     assert.equal(railFromHash("#people"), "people");
     assert.equal(railFromHash("#new-members"), "new-members");
+    assert.equal(railFromHash("#mentors"), "mentors");
     assert.equal(railFromHash("#onboarding"), null);
     assert.equal(railFromHash(""), null);
-    assert.deepEqual(Object.values(RAIL_ANCHORS), ["help", "unanswered", "people", "new-members"]);
+    assert.deepEqual(Object.values(RAIL_ANCHORS), ["help", "unanswered", "people", "mentors", "new-members"]);
   });
 
   test("[AC:7689bd37:ac_4] the Greet new members rail says Welcome them; Start a conversation says Send a hello", () => {
@@ -367,12 +369,13 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     help,
     unanswered,
     people,
+    mentors: 0,
     "new-members": newMembers,
     total: help + unanswered + people + newMembers,
   });
   const summary = (overrides: Partial<SpotlightSummary> = {}): SpotlightSummary => ({
     counts: counts(1, 0, 0, 0),
-    totals: { help: 1, unanswered: 0, people: 0, "new-members": 0 },
+    totals: { help: 1, unanswered: 0, people: 0, mentors: 0, "new-members": 0 },
     slides: [
       { kind: "help", eyebrow: "Can you help?", name: "Sara", avatarUrl: null, title: "Help me", href: "/forums/x/1", isNew: true, more: [] },
     ],
@@ -579,7 +582,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
 
   test("[AC:3c6da9e8:ac_15] with nothing in any category, the summary is empty and the row still shows (the add-interests slide)", () => {
     const content = summaryContent([], []);
-    assert.deepEqual(content, { slides: [], totals: { help: 0, unanswered: 0, people: 0, "new-members": 0 }, empty: true });
+    assert.deepEqual(content, { slides: [], totals: { help: 0, unanswered: 0, people: 0, mentors: 0, "new-members": 0 }, empty: true });
     assert.equal(showSpotlightSummary(summary({ counts: counts(0, 0, 0, 0), ...content })), true);
     assert.equal(ADD_INTERESTS_HREF, "/profile#interest-areas");
   });
@@ -724,8 +727,8 @@ describe("Waiting to hear from you: up to 2 other people (1.22)", () => {
     assert.equal(unansweredRailTitle(5, 2), "5 conversations are waiting for a reply, 2 in your field.");
     const chips = summaryChips({
       slides: [{ kind: "unanswered", eyebrow: "Waiting to hear from you", name: "A", avatarUrl: null, title: "Q", href: "#", isNew: true, more: [] }],
-      counts: { help: 0, unanswered: 3, people: 0, "new-members": 0, total: 3 },
-      totals: { help: 0, unanswered: 7, people: 0, "new-members": 0 },
+      counts: { help: 0, unanswered: 3, people: 0, mentors: 0, "new-members": 0, total: 3 },
+      totals: { help: 0, unanswered: 7, people: 0, mentors: 0, "new-members": 0 },
     });
     assert.equal(chips[0].label, "3 waiting");
   });
@@ -784,6 +787,7 @@ describe("Spotlight filter pills (1.19)", () => {
     help,
     unanswered,
     people,
+    mentors: 0,
     "new-members": newMembers,
     total: help + unanswered + people + newMembers,
   });
@@ -903,6 +907,45 @@ describe("Spotlight: addressed to the member reading it", () => {
     assert.deepEqual([0, 1].map((pass) => slidePick(slide, pass).line), ["We both like Law!", "We have 3 things in common!"]);
     const [help] = summaryContent([{ ...card("help", "help:x", 0), eyebrow: "Can you help?", items: [{ id: "h1", title: "Q", href: "/f/h1" }] }], []).slides;
     assert.equal(slidePick(help, 0).line, undefined);
+  });
+});
+
+describe("Spotlight: Mentors available", () => {
+  test("mentors say they're happy to mentor, then what they share", () => {
+    const p = (sharedInterests: string[], sharedExpertise: string[] = []) => ({ sharedInterests, sharedExpertise });
+    assert.equal(personBubbleLine("mentors", p([])), "I'm happy to mentor!");
+    assert.equal(personBubbleLine("mentors", p(["Healthcare"])), "I'm happy to mentor! We both like Healthcare.");
+    assert.equal(personBubbleLine("mentors", p(["Law", "Art", "Tech"])), "I'm happy to mentor! We have 3 things in common.");
+  });
+
+  test("the action is Ask about mentoring, and it sends the mentoring template", () => {
+    assert.equal(helloLabel("mentors"), "Ask about mentoring");
+    assert.equal(helloLabel("people"), "Send a hello");
+    assert.deepEqual(introductionMessage({ senderName: "Sara Ahmed", recipientName: "Omar Khan", shared: [], mentoring: true }), {
+      subject: "Mentoring",
+      body: "Hi Omar, I'm Sara Ahmed. I saw you're open to mentoring. Would you be up for a chat about it?",
+    });
+    assert.match(
+      introductionMessage({ senderName: "Sara", recipientName: "Omar", shared: ["Law", "Healthcare"], mentoring: true }).body,
+      /open to mentoring and that we share an interest in Law and Healthcare\./,
+    );
+  });
+
+  test("the feed row's chip counts mentors, and the dismiss key only changes shape when mentors are new", () => {
+    const chips = summaryChips({
+      slides: [{ kind: "mentors", eyebrow: "Mentors available", name: "A", avatarUrl: null, title: null, href: "#", isNew: false, more: [] }],
+      counts: { help: 0, unanswered: 0, people: 0, mentors: 0, "new-members": 0, total: 0 },
+      totals: { help: 0, unanswered: 0, people: 0, mentors: 1, "new-members": 0 },
+    });
+    assert.equal(chips[0].label, "1 mentor");
+    const zero = { help: 1, unanswered: 0, people: 0, mentors: 0, "new-members": 0, total: 1 };
+    assert.match(summaryKey(zero, []), /^spotlight-summary:1-0-0-0-[0-9a-z]+$/, "same shape as before the mentors rail");
+    assert.match(summaryKey({ ...zero, mentors: 2, total: 3 }, []), /^spotlight-summary:1-0-0-0-m2-[0-9a-z]+$/);
+  });
+
+  test("#mentors and ?rail=mentors open the pane at Mentors available", () => {
+    assert.equal(railFromHash("#mentors"), "mentors");
+    assert.equal(spotlightHref("mentors"), "/whats-new?view=spotlight&rail=mentors");
   });
 });
 
