@@ -29,14 +29,16 @@ export function WrapSlideView({
     case "cover":
       return (
         <div className="flex flex-col items-center gap-4 text-center">
-          <WrapLogo className="mb-4 h-12 w-12 p-2.5" />
           <Avatar
             name={slide.memberName}
             src={slide.memberAvatarUrl}
             size="xl"
             className="h-28 w-28 bg-white text-3xl text-indigo-900 shadow-xl ring-4 ring-white/80"
           />
-          <p className={EYEBROW}>{slide.title}</p>
+          <p className={`flex items-center gap-2 ${EYEBROW}`}>
+            <WrapLogo className="h-7 w-7 p-1.5" />
+            {slide.title}
+          </p>
           <h1 className="text-4xl font-extrabold leading-tight sm:text-5xl">Hi {slide.memberName.split(" ")[0]}</h1>
           <p className="text-lg text-white/85">Here&apos;s what your time on NASIHA added up to.</p>
         </div>

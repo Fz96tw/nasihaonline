@@ -230,6 +230,7 @@ describe("Nasiha Wrap: NASIHA branding", () => {
   test("[AC:b02769f7:ac_1] the cover and thank-you slides and the share image carry the NASIHA logo", () => {
     const slide = read(SLIDE);
     assert.match(slide, /case "cover":[\s\S]*?<WrapLogo[\s\S]*?case "sessions"/, "on the cover");
+    assert.match(slide, /case "cover":[\s\S]*?<Avatar[\s\S]*?<p className=\{`flex items-center gap-2 \$\{EYEBROW\}`\}>\s*<WrapLogo[^>]*\/>\s*\{slide\.title\}/, "beside the cover's title, under the photo");
     assert.match(slide, /case "thanks":[\s\S]*?<WrapLogo[\s\S]*?Thank you/, "on the thank-you slide");
     assert.equal(slide.match(/<WrapLogo/g)?.length, 2, "and on no other slide");
     const image = read(IMAGE);
