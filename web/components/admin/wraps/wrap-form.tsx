@@ -15,6 +15,7 @@ import {
   WRAP_TITLE_MAX,
 } from "@/lib/validation/wrap";
 import { personalizeCard, wrapCardText } from "@/lib/wrap";
+import { DEFAULT_CLOSING_MESSAGE } from "@/lib/wrap-slides";
 import { WrapCardView } from "@/components/wrap/wrap-card-view";
 import { wrapAdminRequest } from "./admin-fetch";
 
@@ -154,14 +155,14 @@ export function WrapForm({
         </div>
       </fieldset>
       <div className="flex flex-col gap-2">
-        <Label htmlFor="wrap-closing">Closing message (optional)</Label>
+        <Label htmlFor="wrap-closing">Closing message (optional: left empty, the thank-you slide shows the message below)</Label>
         <Textarea
           id="wrap-closing"
           value={values.closingMessage}
           onChange={set("closingMessage")}
           maxLength={WRAP_CLOSING_MAX}
-          rows={3}
-          placeholder="Thank you for being part of NASIHA this year."
+          rows={5}
+          placeholder={DEFAULT_CLOSING_MESSAGE}
         />
       </div>
       <p className="text-xs text-muted-foreground">Dates are in UTC and include both the first and the last day.</p>

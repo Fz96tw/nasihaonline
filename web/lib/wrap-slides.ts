@@ -19,7 +19,11 @@ export type WrapSlide =
   | { kind: "together"; stats: WrapStat[]; topTopic: string | null }
   | { kind: "thanks"; title: string; closingMessage: string };
 
-export const DEFAULT_CLOSING_MESSAGE = "Thank you for being part of NASIHA. We can't wait to see what you share next.";
+/** The thank-you slide's message when the admin leaves the closing message empty. */
+export const DEFAULT_CLOSING_MESSAGE =
+  "Thank you for being part of NASIHA. Every idea, article and comment you share helps someone else grow.\n\n" +
+  "No post is too small here. We strive to be an open, friendly and helpful community, so whatever you share will be welcomed.\n\n" +
+  "We can't wait to hear more from you.";
 
 /** Keeps only the non-zero stats. */
 const nonZero = (stats: WrapStat[]) => stats.filter((s) => s.value > 0);
