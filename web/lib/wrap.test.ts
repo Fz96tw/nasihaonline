@@ -6,6 +6,7 @@ import {
   canViewWrap,
   canViewWrapStats,
   findOverlappingWrap,
+  getCommunityWith,
   getWrapWith,
   pickPersona,
   planWrapAction,
@@ -264,5 +265,57 @@ describe("Nasiha Wrap: stats engine", () => {
     assert.equal(pickPersona({ ...ZERO, sessionsHosted: 2, sessionsAttended: 5 }), "host");
     assert.equal(pickPersona({ ...ZERO, forumReplies: 4 }), "conversationalist");
     assert.equal(pickPersona(ZERO), "explorer");
+  });
+});
+
+describe("Nasiha Wrap: community totals", () => {
+  const TOTALS = { version: 1 as const, sessionsHeld: 12, hoursExchanged: 40, libraryItems: 6, forumPosts: 80, newMembers: 9, topTopic: "Law" };
+  const PERIOD = { activityStart: new Date("2026-01-01Z"), activityEnd: new Date("2027-01-01Z") };
+  function communityDeps(compute: () => Promise<typeof TOTALS>) {
+    const row: { communityStats: unknown; communityComputedAt: Date | null } = { communityStats: null, communityComputedAt: null };
+    const calls = { compute: 0, write: 0 };
+    const deps = {
+      loadWrap: async (id: string) => (id === "w1" ? { id, ...PERIOD, ...row } : null),
+      writeCache: async (_id: string, stats: typeof TOTALS, at: Date) => {
+        calls.write++;
+        if (!row.communityComputedAt) Object.assign(row, { communityStats: stats, communityComputedAt: at });
+      },
+      compute: async () => {
+        calls.compute++;
+        return compute();
+      },
+      logError: () => {},
+    };
+    return { deps, row, calls };
+  }
+
+  test("[AC:d374f884:ac_4] computed once per wrap and then read from the cache", async () => {
+    const { deps, calls } = communityDeps(async () => TOTALS);
+    assert.deepEqual(await getCommunityWith(deps, "w1"), TOTALS);
+    assert.deepEqual(await getCommunityWith(deps, "w1"), TOTALS);
+    assert.equal(calls.compute, 1);
+    assert.equal(await getCommunityWith(deps, "missing"), null);
+  });
+
+  test("[AC:d374f884:ac_5] if computing fails the result is null (no slide), nothing is cached, and the next open tries again", async () => {
+    let fail = true;
+    const { deps, row, calls } = communityDeps(async () => {
+      if (fail) throw new Error("database timeout");
+      return TOTALS;
+    });
+    assert.equal(await getCommunityWith(deps, "w1"), null);
+    assert.equal(row.communityComputedAt, null);
+    assert.equal(calls.write, 0);
+    fail = false;
+    assert.deepEqual(await getCommunityWith(deps, "w1"), TOTALS);
+
+    const broken = { ...deps, loadWrap: async () => Promise.reject(new Error("down")) };
+    assert.equal(await getCommunityWith(broken, "w1"), null);
+    const unwritable = communityDeps(async () => TOTALS);
+    assert.deepEqual(
+      await getCommunityWith({ ...unwritable.deps, writeCache: async () => Promise.reject(new Error("read-only")) }, "w1"),
+      TOTALS,
+      "a cache write failure still shows the totals",
+    );
   });
 });

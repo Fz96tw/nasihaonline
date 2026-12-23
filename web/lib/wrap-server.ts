@@ -1,14 +1,15 @@
 import "server-only";
 import { db } from "@/lib/db";
-import type { Prisma } from "@/lib/generated/prisma/client";
+import { Prisma } from "@/lib/generated/prisma/client";
 import { recordAdminAction } from "@/lib/audit-server";
-import { computeWrapStats } from "@/lib/wrap-stats-server";
+import { computeCommunityStats, computeWrapStats } from "@/lib/wrap-stats-server";
 import { getProfileAvatarUrl } from "@/lib/storage";
 import {
   assertWrapFields,
   canViewWrap,
   canViewWrapStats,
   decideWrapView,
+  getCommunityWith,
   getWrapWith,
   planWrapAction,
   planWrapEdit,
@@ -20,6 +21,8 @@ import {
   personalizeCard,
   WrapError,
   type WrapAction,
+  type WrapCommunityDeps,
+  type WrapCommunityStats,
   type WrapPrompt,
   type WrapFields,
   type WrapResult,
@@ -49,6 +52,31 @@ export const wrapStatsDeps: WrapStatsDeps = {
   },
   compute: computeWrapStats,
 };
+
+/** The real database behind getCommunityWith (lib/wrap.ts): totals cached on the wrap row. */
+export const wrapCommunityDeps: WrapCommunityDeps = {
+  loadWrap: (wrapId) =>
+    db.wrap.findUnique({
+      where: { id: wrapId },
+      select: { id: true, activityStart: true, activityEnd: true, communityStats: true, communityComputedAt: true },
+    }),
+  async writeCache(wrapId, stats, computedAt) {
+    // Only fills an empty cache, so totals another request stored first stay.
+    await db.wrap.updateMany({
+      where: { id: wrapId, communityComputedAt: null },
+      data: { communityStats: stats as unknown as Prisma.InputJsonValue, communityComputedAt: computedAt },
+    });
+  },
+  compute: computeCommunityStats,
+};
+
+/** A wrap's community totals, computed once and cached; null if they can't be computed right now. */
+export function getWrapCommunity(wrapId: string, deps: WrapCommunityDeps = wrapCommunityDeps): Promise<WrapCommunityStats | null> {
+  return getCommunityWith(deps, wrapId);
+}
+
+/** What clearing a wrap's stats does to its own row: the community totals go too. */
+const CLEARED_COMMUNITY = { communityStats: Prisma.DbNull, communityComputedAt: null };
 
 /** A member's stats for a wrap, computed once and then cached. Callers check access first (canViewWrapStats / getWrapForViewer). */
 export function getWrap(userId: string, wrapId: string, deps: WrapStatsDeps = wrapStatsDeps): Promise<WrapResult> {
@@ -100,6 +128,8 @@ export type WrapView =
       /** Current photos of the stats' top people, by id: looked up on each open, never cached with the stats. */
       avatars: Record<string, string | null>;
       stats: WrapStats;
+      /** The wrap's community totals for the "Together, we…" slide; null if they couldn't be computed. */
+      community: WrapCommunityStats | null;
     };
 
 /**
@@ -114,6 +144,7 @@ export async function resolveWrapView(
   memberParam?: string | null,
   deps: WrapStatsDeps = wrapStatsDeps,
   now = new Date(),
+  communityDeps: WrapCommunityDeps = wrapCommunityDeps,
 ): Promise<WrapView> {
   if (!viewer) return { kind: "signin" };
   const wrap = await db.wrap.findUnique({ where: { id: wrapId } });
@@ -132,6 +163,7 @@ export async function resolveWrapView(
   if (result.status === "not_found") return { kind: "not_found" };
   if (result.status !== "ready") return { kind: "not_ready", wrap: { id: wrap.id, title: wrap.title } };
   const peopleIds = result.stats.topPeople.map((p) => p.id);
+  const community = await getCommunityWith(communityDeps, wrapId);
   const people = peopleIds.length
     ? await db.user.findMany({ where: { id: { in: peopleIds } }, select: { id: true, profile: { select: { avatarUrl: true } } } })
     : [];
@@ -141,6 +173,7 @@ export async function resolveWrapView(
     member: { id: member.id, name: member.name ?? "NASIHA member", avatarUrl: getProfileAvatarUrl(member.profile?.avatarUrl ?? null) },
     avatars: Object.fromEntries(people.map((p) => [p.id, getProfileAvatarUrl(p.profile?.avatarUrl ?? null)])),
     stats: result.stats,
+    community,
   };
 }
 
@@ -269,7 +302,7 @@ export async function updateWrap(adminId: string, wrapId: string, fields: WrapFi
           })
         : [];
     const { clearCache } = planWrapEdit(wrap, fields, { others });
-    const updated = await tx.wrap.update({ where: { id: wrapId }, data: fields });
+    const updated = await tx.wrap.update({ where: { id: wrapId }, data: { ...fields, ...(clearCache ? CLEARED_COMMUNITY : {}) } });
     if (clearCache) await tx.wrapMemberStats.deleteMany({ where: { wrapId } });
     await recordAdminAction(
       { actorId: adminId, action: "wrap.update", entityType: ENTITY, entityId: wrapId, metadata: { clearedStats: clearCache } },
@@ -322,6 +355,7 @@ export async function runWrapAction(
           ...(next.showStart ? { showStart: next.showStart } : {}),
           ...(next.showEnd ? { showEnd: next.showEnd } : {}),
           ...(next.launchedAt ? { launchedAt: next.launchedAt } : {}),
+          ...(next.clearCache ? CLEARED_COMMUNITY : {}),
         },
       });
       if (action === "pilot") {

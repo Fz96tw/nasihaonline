@@ -1,7 +1,7 @@
 import "server-only";
 import { db } from "@/lib/db";
 import { SYSTEM_CLERK_USER_ID_PREFIX } from "@/lib/system-user-id";
-import { pickPersona, topCounts, unionMinutes, type WrapPerson, type WrapStats } from "@/lib/wrap";
+import { pickPersona, topCounts, unionMinutes, type WrapCommunityStats, type WrapPerson, type WrapStats } from "@/lib/wrap";
 
 const TOP_TOPICS = 3;
 const TOP_PEOPLE = 3;
@@ -191,4 +191,68 @@ export async function computeWrapStats(userId: string, period: { start: Date; en
   };
 
   return { version: 1, ...counts, topTopics, topPeople, persona: pickPersona(counts) };
+}
+
+const NOT_SYSTEM = { NOT: { clerkUserId: { startsWith: SYSTEM_CLERK_USER_ID_PREFIX } } };
+
+/**
+ * The whole community's totals for [start, end), for the "Together, we…"
+ * slide (PRD §4.21): computed once per wrap and cached on it. Counts and one
+ * topic name only, never people or content. Sessions are distinct occurrences
+ * with attendance at events that weren't cancelled; hours are confirmed
+ * earned ledger rows; Library items are published ones; forum posts are
+ * non-removed posts outside group messages; new members are members who
+ * joined in the period. System accounts are left out throughout.
+ */
+export async function computeCommunityStats(period: { start: Date; end: Date }): Promise<WrapCommunityStats> {
+  const inPeriod = { gte: period.start, lt: period.end };
+  const publicThread = { removed: false, isGroupMessage: false };
+
+  const [sessions, hours, libraryItems, forumPosts, newMembers, items, threads] = await Promise.all([
+    db.attendance.groupBy({
+      by: ["eventId", "occurrenceDate"],
+      where: { occurrenceDate: inPeriod, event: { cancelledAt: null } },
+    }),
+    db.contributionLedger.aggregate({
+      where: { type: "earned", status: "confirmed", createdAt: inPeriod, user: NOT_SYSTEM },
+      _sum: { hours: true },
+    }),
+    db.knowledgeItem.count({ where: { status: "published", publishedAt: inPeriod } }),
+    db.forumPost.count({
+      where: { createdAt: inPeriod, removed: false, selfDeleted: false, thread: publicThread, author: NOT_SYSTEM },
+    }),
+    db.user.count({
+      where: { createdAt: inPeriod, suspended: false, role: { in: ["member", "moderator", "admin"] }, ...NOT_SYSTEM },
+    }),
+    db.knowledgeItem.findMany({ where: { status: "published", publishedAt: inPeriod }, select: CATEGORIES }),
+    db.forumThread.findMany({
+      // Discussion threads made automatically for an event, library item or web article would count their topic twice.
+      where: { createdAt: inPeriod, ...publicThread, eventId: null, knowledgeItemId: null, externalArticleId: null, author: NOT_SYSTEM },
+      select: CATEGORIES,
+    }),
+  ]);
+
+  const eventIds = Array.from(new Set(sessions.map((s) => s.eventId)));
+  const events = eventIds.length
+    ? await db.event.findMany({ where: { id: { in: eventIds } }, select: { id: true, ...CATEGORIES } })
+    : [];
+  const eventTopics = new Map(events.map((e) => [e.id, categoryNames(e)]));
+  const [topTopic] = topCounts(
+    [
+      ...sessions.flatMap((s) => eventTopics.get(s.eventId) ?? []),
+      ...items.flatMap(categoryNames),
+      ...threads.flatMap(categoryNames),
+    ],
+    1,
+  );
+
+  return {
+    version: 1,
+    sessionsHeld: sessions.length,
+    hoursExchanged: Math.round(Number(hours._sum.hours ?? 0) * 100) / 100,
+    libraryItems,
+    forumPosts,
+    newMembers,
+    topTopic: topTopic ?? null,
+  };
 }

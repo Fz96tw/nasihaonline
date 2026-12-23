@@ -408,6 +408,70 @@ export async function getWrapWith(deps: WrapStatsDeps, userId: string, wrapId: s
   return { status: "ready", stats, computedAt };
 }
 
+// --- Community totals ("Together, we…") -------------------------------------
+
+/**
+ * The whole community's totals for a wrap's activity period (PRD §4.21):
+ * counts and one topic name only, never people or content.
+ */
+export type WrapCommunityStats = {
+  version: 1;
+  sessionsHeld: number;
+  hoursExchanged: number;
+  libraryItems: number;
+  forumPosts: number;
+  newMembers: number;
+  topTopic: string | null;
+};
+
+export type WrapCommunityDeps = {
+  loadWrap(wrapId: string): Promise<{
+    id: string;
+    activityStart: Date;
+    activityEnd: Date;
+    communityStats: unknown;
+    communityComputedAt: Date | null;
+  } | null>;
+  /** Stores computed totals; keeps totals another request stored first. */
+  writeCache(wrapId: string, stats: WrapCommunityStats, computedAt: Date): Promise<void>;
+  compute(period: { start: Date; end: Date }): Promise<WrapCommunityStats>;
+  now?(): Date;
+  logError?(message: string, error: unknown): void;
+};
+
+/**
+ * A wrap's community totals: cached on the wrap after the first time,
+ * computed once for everyone (not per member). Any failure gives null and
+ * caches nothing, so the wrap shows without the community slide and the
+ * next open tries again.
+ */
+export async function getCommunityWith(deps: WrapCommunityDeps, wrapId: string): Promise<WrapCommunityStats | null> {
+  const log = deps.logError ?? ((message, error) => console.error(message, error));
+  let wrap;
+  try {
+    wrap = await deps.loadWrap(wrapId);
+  } catch (error) {
+    log("[wrap] failed to load wrap for community totals", error);
+    return null;
+  }
+  if (!wrap) return null;
+  if (wrap.communityComputedAt && wrap.communityStats) return wrap.communityStats as WrapCommunityStats;
+
+  let stats: WrapCommunityStats;
+  try {
+    stats = await deps.compute({ start: wrap.activityStart, end: wrap.activityEnd });
+  } catch (error) {
+    log("[wrap] failed to compute community totals", error);
+    return null;
+  }
+  try {
+    await deps.writeCache(wrapId, stats, deps.now ? deps.now() : new Date());
+  } catch (error) {
+    log("[wrap] failed to cache community totals", error);
+  }
+  return stats;
+}
+
 // --- Member view ------------------------------------------------------------
 
 export type WrapViewDecision = "signin" | "not_found" | "ok";

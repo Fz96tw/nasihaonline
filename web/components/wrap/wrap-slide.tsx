@@ -100,6 +100,30 @@ export function WrapSlideView({
           </div>
         </div>
       );
+    case "together":
+      return (
+        <div className="flex flex-col gap-6">
+          <div>
+            <p className={EYEBROW}>All of us</p>
+            <h2 className="mt-2 text-3xl font-bold">Together, we…</h2>
+          </div>
+          <dl className="grid grid-cols-2 gap-x-4 gap-y-5">
+            {slide.stats.map((s) => (
+              <div key={s.label}>
+                <dd className="text-4xl font-extrabold tabular-nums">
+                  <StatNumber value={s.value} />
+                </dd>
+                <dt className="text-sm text-white/80">{s.label}</dt>
+              </div>
+            ))}
+          </dl>
+          {slide.topTopic && (
+            <p className="text-lg text-white/90">
+              The topic we came back to most: <span className="font-bold">{slide.topTopic}</span>
+            </p>
+          )}
+        </div>
+      );
     case "thanks":
       return (
         <div className="flex flex-col items-center gap-6 text-center">

@@ -3502,28 +3502,32 @@ enum WrapStatus {
 }
 
 model Wrap {
-  id             String     @id @default(cuid())
-  title          String
-  activityStart  DateTime
-  activityEnd    DateTime
-  showStart      DateTime
-  showEnd        DateTime
-  closingMessage String?
+  id                  String     @id @default(cuid())
+  title               String
+  activityStart       DateTime
+  activityEnd         DateTime
+  showStart           DateTime
+  showEnd             DateTime
+  closingMessage      String?
   // The dashboard / What's New card's text (§4.21): a greeting, a body and an
   // optional sign-off; null greeting/body mean the defaults ("Hello {name}!",
   // "{title} is ready."). {name} and {title} are filled per member.
-  cardGreeting   String?
-  cardBody       String?
-  cardSignoff    String?
+  cardGreeting        String?
+  cardBody            String?
+  cardSignoff         String?
   // "Show the card again": member dismissals of this wrap's card made before
   // this time no longer hide it (later ones still do). Null: never reset.
-  cardResetAt    DateTime?
-  status         WrapStatus @default(draft)
-  createdById    String
-  createdBy      User       @relation("WrapCreatedBy", fields: [createdById], references: [id])
-  launchedAt     DateTime?
-  createdAt      DateTime   @default(now())
-  updatedAt      DateTime   @updatedAt
+  cardResetAt         DateTime?
+  // The "Together, we…" slide's community totals (§4.21), computed once per
+  // wrap and cached here; cleared (null) whenever member stats are cleared.
+  communityStats      Json?
+  communityComputedAt DateTime?
+  status              WrapStatus @default(draft)
+  createdById         String
+  createdBy           User       @relation("WrapCreatedBy", fields: [createdById], references: [id])
+  launchedAt          DateTime?
+  createdAt           DateTime   @default(now())
+  updatedAt           DateTime   @updatedAt
 
   pilotMembers WrapPilotMember[]
   memberStats  WrapMemberStats[]

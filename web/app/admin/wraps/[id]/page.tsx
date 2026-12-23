@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { requireAdminPage } from "@/lib/admin-page";
-import { getWrapForAdmin } from "@/lib/wrap-server";
+import { getWrapCommunity, getWrapForAdmin } from "@/lib/wrap-server";
 import { WRAP_PHASE_LABELS, isWrapEditable, wrapCardText, wrapPhase } from "@/lib/wrap";
 import { wrapDayInputs } from "@/lib/validation/wrap";
 import { Badge } from "@/components/ui/badge";
@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { WrapForm } from "@/components/admin/wraps/wrap-form";
 import { WrapLifecycle } from "@/components/admin/wraps/wrap-lifecycle";
 import { WrapStatsPreview } from "@/components/admin/wraps/wrap-stats-preview";
+import { WrapCommunityPreview } from "@/components/admin/wraps/wrap-community-preview";
 
 /** One wrap: edit (Draft, Pilot or Withdrawn), lifecycle actions, and a stats preview. */
 export default async function AdminWrapPage({ params }: { params: { id: string } }) {
@@ -19,6 +20,7 @@ export default async function AdminWrapPage({ params }: { params: { id: string }
   const phase = wrapPhase(wrap, new Date());
   const days = wrapDayInputs(wrap);
   const editable = isWrapEditable(wrap.status);
+  const community = await getWrapCommunity(wrap.id);
 
   return (
     <main className="mx-auto flex min-h-screen w-full max-w-4xl flex-col gap-6 p-8">
@@ -61,6 +63,16 @@ export default async function AdminWrapPage({ params }: { params: { id: string }
         </CardHeader>
         <CardContent>
           <WrapStatsPreview wrapId={wrap.id} adminId={admin.id} />
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>Together, we…</CardTitle>
+          <CardDescription>The community totals every member sees after their summary card, computed once and then cached.</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <WrapCommunityPreview community={community} />
         </CardContent>
       </Card>
 

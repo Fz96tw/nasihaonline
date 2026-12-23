@@ -51,6 +51,7 @@ export default async function WrapPage({
     memberName: view.member.name,
     memberAvatarUrl: view.member.avatarUrl,
     avatars: view.avatars,
+    community: view.community,
   });
   const imageHref = `/wrap/${view.wrap.id}/image${member ? `?member=${encodeURIComponent(member)}` : ""}`;
 

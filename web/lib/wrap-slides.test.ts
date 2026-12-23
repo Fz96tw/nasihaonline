@@ -4,6 +4,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  COMMUNITY_FIGURES,
+  communityFigures,
+  communitySlide,
   DEFAULT_CLOSING_MESSAGE,
   SLIDE_MS,
   autoAdvanceMs,
@@ -21,7 +24,7 @@ import {
   wrapHref,
   wrapImageModel,
 } from "./wrap-slides.ts";
-import { decideWrapView, type WrapStats, type WrapStatusValue } from "./wrap.ts";
+import { decideWrapView, type WrapCommunityStats, type WrapStats, type WrapStatusValue } from "./wrap.ts";
 
 const ZERO: WrapStats = {
   version: 1,
@@ -192,7 +195,7 @@ describe("Nasiha Wrap: deck navigation", () => {
   });
 
   test("[AC:b02769f7:ac_3] every slide has its own colour, and the transition knows which way it's going", () => {
-    const kinds = buildWrapSlides(FULL, WRAP).map((slide) => slide.kind);
+    const kinds = buildWrapSlides(FULL, { ...WRAP, community: BUSY }).map((slide) => slide.kind);
     assert.deepEqual(Object.keys(SLIDE_BACKGROUNDS).sort(), [...kinds].sort(), "a background for every kind of slide");
     for (let i = 1; i < kinds.length; i++) {
       assert.notEqual(SLIDE_BACKGROUNDS[kinds[i]], SLIDE_BACKGROUNDS[kinds[i - 1]], `${kinds[i - 1]} → ${kinds[i]} changes colour`);
@@ -248,6 +251,61 @@ describe("Nasiha Wrap: member view access", () => {
   test("[AC:b02769f7:ac_7] an admin can open any member's wrap as slides, in any state", () => {
     for (const status of ["draft", "pilot", "live", "withdrawn"] as const) {
       assert.equal(decideWrapView(admin, wrap(status), "m1", { isPilotMember: false }, NOW), "ok");
+    }
+  });
+});
+
+const BUSY: WrapCommunityStats = {
+  version: 1,
+  sessionsHeld: 42,
+  hoursExchanged: 310.5,
+  libraryItems: 18,
+  forumPosts: 960,
+  newMembers: 27,
+  topTopic: "Healthcare",
+};
+const QUIET: WrapCommunityStats = { version: 1, sessionsHeld: 3, hoursExchanged: 4, libraryItems: 1, forumPosts: 9, newMembers: 2, topTopic: "Law" };
+const SLIDE_WRAP = { title: "Your 2026 on NASIHA", closingMessage: null, memberName: "Amina Yusuf" };
+
+describe("Nasiha Wrap: the Together, we… slide", () => {
+  test("[AC:d374f884:ac_1] comes after the summary card and before the thank-you, with up to 4 figures and the top topic", () => {
+    const slides = buildWrapSlides(FULL, { ...SLIDE_WRAP, community: BUSY });
+    assert.deepEqual(slides.map((s) => s.kind).slice(-3), ["summary", "together", "thanks"]);
+    const together = slides.find((s) => s.kind === "together");
+    assert.deepEqual(together, {
+      kind: "together",
+      stats: [
+        { label: "Sessions held", value: 42 },
+        { label: "Knowledge Hours exchanged", value: 310.5 },
+        { label: "Library items shared", value: 18 },
+        { label: "Forum posts", value: 960 },
+      ],
+      topTopic: "Healthcare",
+    });
+    assert.equal(communitySlide({ ...BUSY, topTopic: null })?.topTopic, null, "no topic line when there's no topic");
+    assert.ok(SLIDE_BACKGROUNDS.together, "it has its own colour");
+    assert.notEqual(SLIDE_BACKGROUNDS.together, SLIDE_BACKGROUNDS.summary);
+    assert.notEqual(SLIDE_BACKGROUNDS.together, SLIDE_BACKGROUNDS.thanks);
+  });
+
+  test("[AC:d374f884:ac_3] figures below their minimum are left out, and the slide needs at least 2 that qualify", () => {
+    assert.deepEqual(communityFigures(QUIET), []);
+    assert.equal(communitySlide(QUIET), null, "thin data: no slide");
+    const one = { ...QUIET, sessionsHeld: 5 };
+    assert.deepEqual(communityFigures(one), [{ label: "Sessions held", value: 5 }]);
+    assert.equal(communitySlide(one), null, "one figure isn't enough");
+    const two = { ...one, newMembers: 5 };
+    assert.deepEqual(communitySlide(two)?.stats.map((s) => s.label), ["Sessions held", "New members"]);
+    for (const f of COMMUNITY_FIGURES) {
+      const atMin = communityFigures({ ...QUIET, [f.key]: f.min }).map((s) => s.label);
+      const below = communityFigures({ ...QUIET, [f.key]: f.min - 1 }).map((s) => s.label);
+      assert.ok(atMin.includes(f.label) && !below.includes(f.label), f.label);
+    }
+    // No totals (they couldn't be computed) or thin ones: the wrap goes straight from the summary to the thank-you.
+    for (const community of [null, undefined, QUIET]) {
+      const kinds = buildWrapSlides(FULL, { ...SLIDE_WRAP, community }).map((s) => s.kind);
+      assert.ok(!kinds.includes("together"));
+      assert.deepEqual(kinds.slice(-2), ["summary", "thanks"]);
     }
   });
 });

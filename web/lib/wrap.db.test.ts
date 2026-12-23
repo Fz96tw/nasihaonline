@@ -31,7 +31,8 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
   const outside = new Date("2025-06-01T10:00:00Z");
 
   const cleanup = async () => {
-    const mine = { clerkUserId: { startsWith: PREFIX } };
+    // Test users, and the test's own system account ("system:test_wrap_…").
+    const mine = { OR: [{ clerkUserId: { startsWith: PREFIX } }, { clerkUserId: { startsWith: `system:${PREFIX}` } }] };
     await db.adminActionLog.deleteMany({ where: { actor: mine } });
     await db.wrap.deleteMany({ where: { createdBy: mine } });
     await db.contributionLedger.deleteMany({ where: { user: mine } });
@@ -68,6 +69,7 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
 
     const community = await db.community.create({ data: { name: `${PREFIX}Community`, slug: `${PREFIX}community` } });
     const topic = await db.knowledgeCategory.create({ data: { name: `${PREFIX}Healthcare`, slug: `${PREFIX}healthcare`, communityId: community.id } });
+    ids.topic = topic.id;
     const secret = await db.knowledgeCategory.create({ data: { name: `${PREFIX}Secret`, slug: `${PREFIX}secret`, communityId: community.id } });
 
     const event = (title: string, hostKey: string, startsAt: Date, extra: Record<string, unknown> = {}) =>
@@ -515,5 +517,164 @@ describe("Nasiha Wrap (DB-backed)", { skip }, () => {
       assert.equal(await server.getWrapPrompt(v, at("2035-02-01")), null);
       assert.ok(!(await server.getActivityWraps(v, at("2035-04-01"))).some((w) => w.id === withdrawn.id));
     }
+  });
+  // --- Part 4: the "Together, we…" community totals (computeCommunityStats, getWrapCommunity) ---
+  // Their own activity period in 2031, so nothing else in the scratch database falls inside it.
+
+  const community = { start: new Date("2031-03-01T00:00:00Z"), end: new Date("2031-04-01T00:00:00Z") };
+  const in2031 = (day: number) => new Date(Date.UTC(2031, 2, day, 10));
+  let communityReady = false;
+  const seedCommunity = async () => {
+    if (communityReady) return;
+    communityReady = true;
+    const newUser = (key: string, extra: Record<string, unknown> = {}) =>
+      db.user.create({
+        data: { clerkUserId: `${PREFIX}${key}`, email: `${PREFIX}${key}@example.test`, name: `New ${key}`, role: "member", tier: "active", createdAt: in2031(2), ...extra },
+      });
+    for (const n of [1, 2, 3, 4, 5, 6]) await newUser(`new${n}`);
+    await newUser("new_suspended", { suspended: true });
+    await newUser("new_applicant", { role: "applicant" });
+    const system = await db.user.create({
+      data: { clerkUserId: `system:${PREFIX}sys`, email: `${PREFIX}sys@example.test`, name: "NASIHA Board", role: "admin", createdAt: in2031(2) },
+    });
+
+    const session = async (day: number, extra: Record<string, unknown> = {}) => {
+      const e = await db.event.create({
+        data: { title: `Community ${day}`, type: "webinar", hostId: ids.b, startsAt: in2031(day), publishedAt: in2031(1), categories: { create: { categoryId: ids.topic } }, ...extra },
+      });
+      await db.attendance.createMany({
+        data: [
+          { eventId: e.id, userId: ids.b, role: "host", occurrenceDate: e.startsAt },
+          { eventId: e.id, userId: ids.a, role: "attendee", occurrenceDate: e.startsAt },
+        ],
+      });
+      return e;
+    };
+    for (const day of [3, 4, 5, 6]) await session(day);
+    // A recurring event: two occurrences are two sessions.
+    const weekly = await session(10);
+    await db.attendance.create({ data: { eventId: weekly.id, userId: ids.a, role: "attendee", occurrenceDate: in2031(17) } });
+    await session(20, { cancelledAt: in2031(19) });
+
+    await db.contributionLedger.createMany({
+      data: [
+        { userId: ids.a, type: "earned", status: "confirmed", hours: 8, createdAt: in2031(5) },
+        { userId: ids.b, type: "earned", status: "confirmed", hours: 4.5, createdAt: in2031(6) },
+        { userId: ids.b, type: "earned", status: "pending", hours: 20, createdAt: in2031(6) },
+        { userId: ids.a, type: "spent", status: "confirmed", hours: -2, createdAt: in2031(6) },
+        { userId: system.id, type: "earned", status: "confirmed", hours: 100, createdAt: in2031(6) },
+      ],
+    });
+
+    for (const [status, title] of [["published", "Community article 1"], ["published", "Community article 2"], ["draft", "Community draft"]] as const) {
+      await db.knowledgeItem.create({
+        data: { title, contentType: "article", status, publishedAt: status === "published" ? in2031(7) : null, contributorId: ids.a, categories: { create: { categoryId: ids.topic } } },
+      });
+    }
+
+    const forum = await db.forum.findFirstOrThrow({ where: { slug: `${PREFIX}forum` } });
+    const t = await db.forumThread.create({ data: { forumId: forum.id, authorId: ids.a, title: "Community question", createdAt: in2031(8) } });
+    const group = await db.forumThread.create({ data: { forumId: forum.id, authorId: ids.a, title: "Community group", isGroupMessage: true, visibility: "invited", createdAt: in2031(8) } });
+    const sysThread = await db.forumThread.create({ data: { forumId: forum.id, authorId: system.id, title: "Weekly Reflection", createdAt: in2031(8) } });
+    await db.forumPost.createMany({
+      data: [
+        { threadId: t.id, authorId: ids.a, body: "opening", createdAt: in2031(8) },
+        { threadId: t.id, authorId: ids.b, body: "reply", createdAt: in2031(9) },
+        { threadId: t.id, authorId: ids.c, body: "reply", createdAt: in2031(9) },
+        { threadId: t.id, authorId: ids.c, body: "gone", removed: true, createdAt: in2031(9) },
+        { threadId: group.id, authorId: ids.a, body: "private", createdAt: in2031(9) },
+        { threadId: sysThread.id, authorId: system.id, body: "prompt", createdAt: in2031(8) },
+      ],
+    });
+  };
+
+  const communityWrap = async (title: string) => {
+    await seedCommunity();
+    return server.createWrap(ids.admin, {
+      title,
+      activityStart: community.start,
+      activityEnd: community.end,
+      showStart: new Date("2041-01-01Z"),
+      showEnd: new Date("2041-02-01Z"),
+      closingMessage: null,
+    });
+  };
+
+  it("[AC:d374f884:ac_2] counts only community totals for the period: distinct sessions at non-cancelled events, confirmed earned hours, published Library items, non-removed forum posts outside group messages and new non-system members", async () => {
+    await seedCommunity();
+    const totals = await stats.computeCommunityStats(community);
+    assert.deepEqual(totals, {
+      version: 1,
+      sessionsHeld: 6,
+      hoursExchanged: 12.5,
+      libraryItems: 2,
+      forumPosts: 3,
+      newMembers: 6,
+      topTopic: `${PREFIX}Healthcare`,
+    });
+    const text = JSON.stringify(totals);
+    for (const named of ["Community", "Wrap ", "New new", "NASIHA Board", "Weekly Reflection"]) {
+      assert.ok(!text.includes(named), `the totals name no people or content (${named})`);
+    }
+  });
+
+  it("[AC:d374f884:ac_4] community totals are computed once per wrap and cached; editing the activity period or launching clears them", async () => {
+    const wrap = await communityWrap("Community cache");
+    const first = await server.getWrapCommunity(wrap.id);
+    assert.equal(first?.libraryItems, 2);
+    const cached = await db.wrap.findUniqueOrThrow({ where: { id: wrap.id } });
+    assert.ok(cached.communityComputedAt, "cached on the wrap");
+
+    // New activity after the first computation doesn't change the cached totals.
+    const later = await db.knowledgeItem.create({
+      data: { title: "Community later", contentType: "article", status: "published", publishedAt: in2031(25), contributorId: ids.a },
+    });
+    assert.deepEqual(await server.getWrapCommunity(wrap.id), first);
+
+    // Editing the activity period clears them with the member stats.
+    await server.updateWrap(ids.admin, wrap.id, {
+      title: wrap.title,
+      activityStart: community.start,
+      activityEnd: new Date("2031-03-31T00:00:00Z"),
+      showStart: wrap.showStart,
+      showEnd: wrap.showEnd,
+      closingMessage: null,
+    });
+    const edited = await db.wrap.findUniqueOrThrow({ where: { id: wrap.id } });
+    assert.equal(edited.communityComputedAt, null);
+    assert.equal(edited.communityStats, null);
+    assert.equal((await server.getWrapCommunity(wrap.id))?.libraryItems, 3, "recomputed with the new activity");
+
+    // Launching clears them too.
+    await server.runWrapAction(ids.admin, wrap.id, "pilot", { memberIds: [ids.a] });
+    assert.ok((await db.wrap.findUniqueOrThrow({ where: { id: wrap.id } })).communityComputedAt, "a pilot keeps them");
+    await server.runWrapAction(ids.admin, wrap.id, "launch", { now: new Date("2041-01-02Z") });
+    const launched = await db.wrap.findUniqueOrThrow({ where: { id: wrap.id } });
+    assert.equal(launched.status, "live");
+    assert.equal(launched.communityComputedAt, null);
+    await db.wrap.delete({ where: { id: wrap.id } });
+    await db.knowledgeItem.delete({ where: { id: later.id } });
+  });
+
+  it("[AC:d374f884:ac_1] a member's view carries the wrap's community totals for the Together slide", async () => {
+    const wrap = await communityWrap("Community view");
+    const view = await server.resolveWrapView(viewer("admin", "admin"), wrap.id, ids.a);
+    assert.equal(view.kind, "ready");
+    if (view.kind !== "ready") return;
+    assert.equal(view.community?.sessionsHeld, 6);
+    const { buildWrapSlides } = await import("@/lib/wrap-slides");
+    const kinds = buildWrapSlides(view.stats, { title: wrap.title, closingMessage: null, memberName: "A", community: view.community }).map((s) => s.kind);
+    assert.deepEqual(kinds.slice(-3), ["summary", "together", "thanks"]);
+    await db.wrap.delete({ where: { id: wrap.id } });
+  });
+
+  it("[AC:d374f884:ac_5] when the community totals can't be computed the member still gets their wrap, without them, and nothing is cached", async () => {
+    const wrap = await communityWrap("Community failure");
+    const failing = { ...server.wrapCommunityDeps, compute: async () => Promise.reject(new Error("timeout")), logError: () => {} };
+    const view = await server.resolveWrapView(viewer("admin", "admin"), wrap.id, ids.a, undefined, undefined, failing);
+    assert.equal(view.kind, "ready");
+    if (view.kind === "ready") assert.equal(view.community, null);
+    assert.equal((await db.wrap.findUniqueOrThrow({ where: { id: wrap.id } })).communityComputedAt, null);
+    await db.wrap.delete({ where: { id: wrap.id } });
   });
 });

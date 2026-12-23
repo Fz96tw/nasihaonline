@@ -202,3 +202,25 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(read("lib/analytics.ts"), /umami\?\.track\?\.\(`wrap-\$\{event\}`, \{ surface: data\.surface, phase: data\.phase \}\)/);
   });
 });
+
+describe("Nasiha Wrap: the Together, we… slide on screen", () => {
+  test("[AC:d374f884:ac_1] the page passes the wrap's community totals to the slides, and the slide shows its figures and top topic", () => {
+    assert.match(read(PAGE), /community: view\.community,/);
+    const slide = read(SLIDE);
+    assert.match(slide, /case "together":[\s\S]*?Together, we…[\s\S]*?slide\.stats\.map[\s\S]*?slide\.topTopic &&/);
+    assert.match(read("lib/wrap-server.ts"), /const community = await getCommunityWith\(communityDeps, wrapId\);/);
+  });
+
+  test("[AC:d374f884:ac_6] the admin wrap page shows every community figure, its minimum, whether it shows and whether the slide appears", () => {
+    const page = read("app/admin/wraps/[id]/page.tsx");
+    assert.match(page, /const community = await getWrapCommunity\(wrap\.id\);/);
+    assert.match(page, /<WrapCommunityPreview community=\{community\} \/>/);
+    const preview = read("components/admin/wraps/wrap-community-preview.tsx");
+    assert.match(preview, /const slide = communitySlide\(community\);/);
+    assert.match(preview, /COMMUNITY_FIGURES\.map\(\(f\) =>/);
+    assert.match(preview, /\{f\.min\}/);
+    assert.match(preview, /shown\.has\(f\.label\) \? "Yes" : "No"/);
+    assert.match(preview, /won't appear/);
+    assert.match(preview, /community\.topTopic/);
+  });
+});

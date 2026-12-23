@@ -2,7 +2,7 @@
 // card's numbers, what the shareable image may show, and the deck's
 // navigation rules. Pure, with only a relative import, so unit tests load it
 // with node --experimental-strip-types.
-import { WRAP_PERSONA_LABELS, type WrapPerson, type WrapStats } from "./wrap.ts";
+import { WRAP_PERSONA_LABELS, type WrapCommunityStats, type WrapPerson, type WrapStats } from "./wrap.ts";
 
 export type WrapStat = { label: string; value: number; unit?: string };
 
@@ -16,12 +16,46 @@ export type WrapSlide =
   | { kind: "shared"; stats: WrapStat[] }
   | { kind: "people"; people: WrapSlidePerson[] }
   | { kind: "summary"; title: string; persona: string; reason: string; numbers: WrapStat[] }
+  | { kind: "together"; stats: WrapStat[]; topTopic: string | null }
   | { kind: "thanks"; title: string; closingMessage: string };
 
 export const DEFAULT_CLOSING_MESSAGE = "Thank you for being part of NASIHA. We can't wait to see what you share next.";
 
 /** Keeps only the non-zero stats. */
 const nonZero = (stats: WrapStat[]) => stats.filter((s) => s.value > 0);
+
+type CommunityKey = Exclude<keyof WrapCommunityStats, "version" | "topTopic">;
+
+/**
+ * The "Together, we…" slide's figures, in order, each with the smallest value
+ * worth showing: a figure below its minimum is left out, so thin data (a
+ * pilot, a quiet period) never shows "3 sessions".
+ */
+export const COMMUNITY_FIGURES: { key: CommunityKey; label: string; min: number }[] = [
+  { key: "sessionsHeld", label: "Sessions held", min: 5 },
+  { key: "hoursExchanged", label: "Knowledge Hours exchanged", min: 10 },
+  { key: "libraryItems", label: "Library items shared", min: 5 },
+  { key: "forumPosts", label: "Forum posts", min: 10 },
+  { key: "newMembers", label: "New members", min: 5 },
+];
+/** The slide needs at least this many figures at or above their minimums. */
+export const COMMUNITY_MIN_FIGURES = 2;
+export const COMMUNITY_MAX_FIGURES = 4;
+
+/** The community figures that meet their minimums, in order, at most 4. */
+export function communityFigures(community: WrapCommunityStats): WrapStat[] {
+  return COMMUNITY_FIGURES.filter((f) => community[f.key] >= f.min)
+    .slice(0, COMMUNITY_MAX_FIGURES)
+    .map((f) => ({ label: f.label, value: community[f.key] }));
+}
+
+/** The "Together, we…" slide, or null when there are no totals or fewer than 2 figures qualify. */
+export function communitySlide(community: WrapCommunityStats | null | undefined): Extract<WrapSlide, { kind: "together" }> | null {
+  if (!community) return null;
+  const stats = communityFigures(community);
+  if (stats.length < COMMUNITY_MIN_FIGURES) return null;
+  return { kind: "together", stats, topTopic: community.topTopic };
+}
 
 /**
  * The headline numbers on the summary card and the shareable image: the
@@ -56,6 +90,8 @@ export function buildWrapSlides(
     memberAvatarUrl?: string | null;
     /** Current photos of the people on the people slide, by member id (looked up when the wrap opens, not cached). */
     avatars?: Record<string, string | null>;
+    /** The wrap's community totals (null when they couldn't be computed): the "Together, we…" slide, if they qualify. */
+    community?: WrapCommunityStats | null;
   },
 ): WrapSlide[] {
   const slides: WrapSlide[] = [
@@ -102,6 +138,8 @@ export function buildWrapSlides(
     reason: personaReason(stats),
     numbers: summaryNumbers(stats),
   });
+  const together = communitySlide(wrap.community);
+  if (together) slides.push(together);
   slides.push({ kind: "thanks", title: wrap.title, closingMessage: wrap.closingMessage?.trim() || DEFAULT_CLOSING_MESSAGE });
   return slides;
 }
@@ -197,6 +235,7 @@ export const SLIDE_BACKGROUNDS: Record<WrapSlide["kind"], string> = {
   shared: "from-sky-950 via-blue-800 to-indigo-700",
   people: "from-rose-950 via-pink-800 to-orange-700",
   summary: "from-indigo-950 via-violet-900 to-fuchsia-800",
+  together: "from-yellow-950 via-amber-800 to-orange-600",
   thanks: "from-emerald-950 via-teal-800 to-sky-800",
 };
 
