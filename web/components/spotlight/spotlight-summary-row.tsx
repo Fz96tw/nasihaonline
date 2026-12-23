@@ -21,6 +21,7 @@ import {
   slideStartOffsets,
   spotlightHref,
   summaryChips,
+  summaryOpenKind,
 } from "@/lib/spotlight";
 import { cn } from "@/lib/utils";
 
@@ -257,15 +258,15 @@ export function SpotlightSummaryRow() {
             </div>
           );
         })}
-        {/* The whole slide opens the pane at the top, under All. */}
+        {/* The whole slide opens the pane at the top, under All; the mentors slide opens Mentors available (summaryOpenKind). */}
         <a
           data-spotlight-summary-open
-          href={spotlightHref()}
+          href={spotlightHref(summaryOpenKind(slide.kind))}
           aria-label={slideLabel}
           onClick={(event) => {
             event.preventDefault();
             trackSpotlight("summary-opened", { cardType: slide.kind });
-            context.openSpotlight();
+            context.openSpotlight(summaryOpenKind(slide.kind));
           }}
           className="absolute inset-0 z-[1] rounded-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-ring"
         />
@@ -285,7 +286,7 @@ export function SpotlightSummaryRow() {
               onClick={(event) => {
                 event.preventDefault();
                 trackSpotlight("summary-chip", { cardType: chip.kind });
-                context.openSpotlight();
+                context.openSpotlight(summaryOpenKind(chip.kind));
               }}
               className={cn(countChipClassName, active ? countChipActive : countChipIdle)}
             >

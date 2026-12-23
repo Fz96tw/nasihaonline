@@ -545,10 +545,10 @@ describe("Spotlight summary row (1.16)", () => {
     assert.match(row, /\{showNew && chip\.hasNew && \([\s\S]*data-spotlight-summary-new[\s\S]*bg-orange-500/);
   });
 
-  test("the slide and each chip open the Spotlight pane at the top under All; no Open Spotlight button", () => {
-    assert.match(row, /href=\{spotlightHref\(\)\}[\s\S]*context\.openSpotlight\(\);/);
-    assert.equal((row.match(/context\.openSpotlight\(\);/g) ?? []).length, 2, "slide and chips");
-    assert.doesNotMatch(row, /openSpotlight\([a-z]/);
+  test("the slide and each chip open the Spotlight pane where summaryOpenKind says (the top under All, Mentors on its section); no Open Spotlight button", () => {
+    assert.match(row, /href=\{spotlightHref\(summaryOpenKind\(slide\.kind\)\)\}[\s\S]*context\.openSpotlight\(summaryOpenKind\(slide\.kind\)\);/);
+    assert.match(row, /context\.openSpotlight\(summaryOpenKind\(chip\.kind\)\);/);
+    assert.equal((row.match(/context\.openSpotlight\(/g) ?? []).length, 2, "slide and chips");
     assert.doesNotMatch(row, /Open Spotlight</);
     assert.match(panes, /if \(kind\) url\.searchParams\.set\(RAIL_PARAM, RAIL_ANCHORS\[kind\]\);\s*else url\.searchParams\.delete\(RAIL_PARAM\);/);
     assert.match(panes, /switchTo\("spotlight"\);\s*setRailRequest\(\(count\) => count \+ 1\);\s*window\.scrollTo\(\{ top: 0 \}\);/);

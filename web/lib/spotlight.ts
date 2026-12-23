@@ -786,15 +786,24 @@ const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {
 export type SummaryChip = { kind: SpotlightRailKind; label: string; href: string; hasNew: boolean };
 
 /**
+ * Where a summary row slide or chip opens the pane: at the top, under All
+ * (since 2026-12-16), except Mentors available, which opens on its own
+ * section (2026-12-23), since a member tapping a mentor wants the mentors.
+ */
+export function summaryOpenKind(kind: SpotlightRailKind): SpotlightRailKind | undefined {
+  return kind === "mentors" ? "mentors" : undefined;
+}
+
+/**
  * One chip per slide, in slide order, so the highlighted chip walks along
  * with the carousel. A kind with something new counts its new items and
  * carries the new dot; otherwise it counts everything in its rail. Each
- * opens the Spotlight pane at the top, unfiltered (All), like the slide.
+ * opens the Spotlight pane where its slide does (summaryOpenKind).
  */
 export function summaryChips(summary: Pick<SpotlightSummary, "slides" | "counts" | "totals">): SummaryChip[] {
   return summary.slides.map(({ kind }) => {
     const hasNew = summary.counts[kind] > 0;
-    return { kind, label: CHIP_LABELS[kind](hasNew ? summary.counts[kind] : summary.totals[kind]), href: spotlightHref(), hasNew };
+    return { kind, label: CHIP_LABELS[kind](hasNew ? summary.counts[kind] : summary.totals[kind]), href: spotlightHref(summaryOpenKind(kind)), hasNew };
   });
 }
 

@@ -48,6 +48,7 @@ import {
   spotlightNewItems,
   showSpotlightSummary,
   summaryChips,
+  summaryOpenKind,
   summaryContent,
   summaryDismissed,
   summaryKey,
@@ -558,6 +559,17 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     const chips = summaryChips({ ...summaryContent(allRails(), []), counts: counts(0, 0, 0, 0) });
     assert.equal(chips.length, 4);
     assert.ok(chips.every((chip) => chip.href === "/whats-new?view=spotlight"));
+  });
+
+  test("except Mentors available: its slide and chip open the pane on the Mentors section", () => {
+    assert.equal(summaryOpenKind("mentors"), "mentors");
+    for (const kind of ["help", "unanswered", "people", "new-members"] as const) assert.equal(summaryOpenKind(kind), undefined);
+    const [chip] = summaryChips({
+      slides: [{ kind: "mentors", eyebrow: "Mentors available", name: "A", avatarUrl: null, title: null, href: "#", isNew: false, more: [] }],
+      counts: { help: 0, unanswered: 0, people: 0, mentors: 0, "new-members": 0, total: 0 },
+      totals: { help: 0, unanswered: 0, people: 0, mentors: 3, "new-members": 0 },
+    });
+    assert.equal(chip.href, "/whats-new?view=spotlight&rail=mentors");
   });
 
   test("[AC:3c6da9e8:ac_14] the × hides the row for 3 days, or until something new arrives", () => {
