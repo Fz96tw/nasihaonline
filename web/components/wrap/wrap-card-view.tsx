@@ -50,10 +50,10 @@ export function WrapCardView({
         {card.signoff && <p className="break-words text-sm text-white/70">{card.signoff}</p>}
         <div className="mt-2">
           {preview || !href ? (
-            <span className={BUTTON}>See your wrap</span>
+            <span className={BUTTON}>See your wrap-up</span>
           ) : (
             <Link href={href} onClick={onOpen} className={BUTTON}>
-              See your wrap
+              See your wrap-up
             </Link>
           )}
         </div>

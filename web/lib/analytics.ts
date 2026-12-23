@@ -96,7 +96,7 @@ export type WrapSurface = "dashboard" | "feed";
 /** Every wrap card event, as Umami names it (wrap-…): listed on /admin/wraps. */
 export const WRAP_EVENTS: { event: WrapEvent; meaning: string }[] = [
   { event: "card-viewed", meaning: "The wrap card came into view (by surface: dashboard or feed, and phase: pilot or live)" },
-  { event: "card-opened", meaning: "See your wrap was tapped (by surface and phase)" },
+  { event: "card-opened", meaning: "See your wrap-up was tapped (by surface and phase)" },
   { event: "card-dismissed", meaning: "× on the wrap card: hidden on every device for that wrap (by surface and phase)" },
 ];
 
