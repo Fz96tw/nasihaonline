@@ -5,6 +5,7 @@ import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
 import { Download, RotateCcw, Share2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
+import { WrapLogo } from "@/components/wrap/wrap-logo";
 import { useCountUp } from "@/lib/count-up";
 import { TOPIC_CYCLE_MS, type WrapSlide, type WrapStat } from "@/lib/wrap-slides";
 
@@ -28,6 +29,7 @@ export function WrapSlideView({
     case "cover":
       return (
         <div className="flex flex-col items-center gap-4 text-center">
+          <WrapLogo className="mb-4 h-12 w-12 p-2.5" />
           <Avatar
             name={slide.memberName}
             src={slide.memberAvatarUrl}
@@ -127,8 +129,9 @@ export function WrapSlideView({
     case "thanks":
       return (
         <div className="flex flex-col items-center gap-6 text-center">
+          <WrapLogo className="h-14 w-14 p-3" />
           <p className={EYEBROW}>{slide.title}</p>
-          <h2 className="text-3xl font-bold">Thank you</h2>
+          <h2 className="-mt-3 text-3xl font-bold">Thank you</h2>
           <p className="whitespace-pre-line text-lg text-white/90">{slide.closingMessage}</p>
           <ShareButtons imageHref={imageHref} />
           <button type="button" onClick={onRestart} className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 active:text-white">

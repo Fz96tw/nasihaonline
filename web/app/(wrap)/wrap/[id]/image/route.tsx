@@ -1,3 +1,5 @@
+import { readFile } from "node:fs/promises";
+import path from "node:path";
 import { ImageResponse } from "next/og";
 import { NextResponse } from "next/server";
 import { getSessionUser } from "@/lib/auth";
@@ -7,6 +9,15 @@ import { resolveWrapView } from "@/lib/wrap-server";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
+
+/** The NASIHA logo as a data URL for the image (next/og needs the bytes, not a site path); read once. */
+let logoDataUrl: Promise<string> | null = null;
+function nasihaLogo(): Promise<string> {
+  logoDataUrl ??= readFile(path.join(process.cwd(), "public", "images", "nasihalogo-cropped.png")).then(
+    (bytes) => `data:image/png;base64,${bytes.toString("base64")}`,
+  );
+  return logoDataUrl;
+}
 
 /**
  * GET /wrap/[id]/image: the signed-in member's own summary card as a PNG,
@@ -28,6 +39,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
   if (view.kind === "not_ready") return new NextResponse("Not ready", { status: 503, headers: { "Retry-After": "60" } });
 
   const card = wrapImageModel(view.stats, view.wrap.title);
+  const logo = await nasihaLogo();
   const image = new ImageResponse(
     (
       <div
@@ -44,8 +56,26 @@ export async function GET(request: Request, { params }: { params: { id: string }
         }}
       >
         <div style={{ display: "flex", flexDirection: "column" }}>
-          <div style={{ fontSize: 36, opacity: 0.8 }}>{card.title}</div>
-          <div style={{ fontSize: 88, fontWeight: 800, marginTop: 16 }}>{card.persona}</div>
+          <div style={{ display: "flex", alignItems: "center" }}>
+            {/* The NASIHA logo in a white circle, as on the wrap card and slides. */}
+            <div
+              style={{
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                width: 112,
+                height: 112,
+                borderRadius: 56,
+                background: "white",
+                marginRight: 28,
+              }}
+            >
+              {/* eslint-disable-next-line @next/next/no-img-element -- next/og renders plain img elements */}
+              <img src={logo} alt="NASIHA" width={64} height={72} />
+            </div>
+            <div style={{ fontSize: 36, opacity: 0.85 }}>{card.title}</div>
+          </div>
+          <div style={{ fontSize: 88, fontWeight: 800, marginTop: 40 }}>{card.persona}</div>
         </div>
         <div style={{ display: "flex", flexWrap: "wrap" }}>
           {card.numbers.map((n) => (
@@ -55,7 +85,7 @@ export async function GET(request: Request, { params }: { params: { id: string }
             </div>
           ))}
         </div>
-        <div style={{ fontSize: 30, opacity: 0.8 }}>NASIHA · nasihaforyou.org</div>
+        <div style={{ fontSize: 30, opacity: 0.8 }}>nasihaforyou.org</div>
       </div>
     ),
     { width: 1080, height: 1350 },

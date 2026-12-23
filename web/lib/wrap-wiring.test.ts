@@ -150,7 +150,8 @@ describe("Nasiha Wrap card wiring (dashboard, What's New, All My Activity)", () 
     assert.match(loader, /await loadWrapPromptOrNone\(\(\) => getWrapPrompt\(user\)\)/);
     assert.match(prompt, /href=\{wrapHref\(prompt\.wrapId, surface\)\}/);
     const view = read("components/wrap/wrap-card-view.tsx");
-    assert.match(view, /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/, "the card carries the NASIHA logo");
+    assert.match(view, /<WrapLogo \/>/, "the card carries the NASIHA logo");
+    assert.match(read("components/wrap/wrap-logo.tsx"), /<Image src="\/images\/nasihalogo-cropped\.png" alt="NASIHA"/);
     assert.match(prompt, /<WrapCardView\s+card=\{prompt\.card\}/, "the real card and the admin preview share one look");
     assert.match(read("components/admin/wraps/wrap-form.tsx"), /<WrapCardView\s+preview/);
     assert.match(view, /text-lg font-bold leading-snug sm:text-xl">\s*\{card\.greeting\}/, "the greeting is large and bold");
@@ -222,5 +223,17 @@ describe("Nasiha Wrap: the Together, we… slide on screen", () => {
     assert.match(preview, /shown\.has\(f\.label\) \? "Yes" : "No"/);
     assert.match(preview, /won't appear/);
     assert.match(preview, /community\.topTopic/);
+  });
+});
+
+describe("Nasiha Wrap: NASIHA branding", () => {
+  test("[AC:b02769f7:ac_1] the cover and thank-you slides and the share image carry the NASIHA logo", () => {
+    const slide = read(SLIDE);
+    assert.match(slide, /case "cover":[\s\S]*?<WrapLogo[\s\S]*?case "sessions"/, "on the cover");
+    assert.match(slide, /case "thanks":[\s\S]*?<WrapLogo[\s\S]*?Thank you/, "on the thank-you slide");
+    assert.equal(slide.match(/<WrapLogo/g)?.length, 2, "and on no other slide");
+    const image = read(IMAGE);
+    assert.match(image, /path\.join\(process\.cwd\(\), "public", "images", "nasihalogo-cropped\.png"\)/);
+    assert.match(image, /<img src=\{logo\} alt="NASIHA"/);
   });
 });

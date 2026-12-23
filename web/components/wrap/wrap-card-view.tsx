@@ -1,7 +1,7 @@
 "use client";
 
 import { useId } from "react";
-import Image from "next/image";
+import { WrapLogo } from "@/components/wrap/wrap-logo";
 import Link from "next/link";
 import { X } from "lucide-react";
 import type { WrapCardText } from "@/lib/wrap";
@@ -39,9 +39,7 @@ export function WrapCardView({
       className="relative flex items-start gap-3 overflow-hidden rounded-[10px] bg-gradient-to-br from-blue-900 via-indigo-800 to-violet-700 p-4 pr-11 text-white shadow-sm sm:gap-4 sm:p-5 sm:pr-12"
     >
       {/* The NASIHA logo in a white circle, since it's navy on white and the card is a dark gradient. */}
-      <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-white p-2 shadow-sm">
-        <Image src="/images/nasihalogo-cropped.png" alt="NASIHA" width={296} height={334} className="h-full w-auto" />
-      </span>
+      <WrapLogo />
       <div className="flex min-w-0 flex-1 flex-col gap-1">
         <h2 id={titleId} className="flex min-h-10 items-center break-words text-lg font-bold leading-snug sm:text-xl">
           {card.greeting}
