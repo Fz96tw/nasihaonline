@@ -14,6 +14,7 @@ import {
   SUMMARY_SLIDE_MS,
   carouselRotates,
   nextSlideIndex,
+  personalHeading,
   showSpotlightSummary,
   slidePass,
   slidePick,
@@ -57,6 +58,7 @@ function usePrefersReducedMotion(): boolean {
 export function SpotlightSummaryRow() {
   const context = useSpotlightSummary();
   const summary = context?.summary ?? null;
+  const firstName = summary?.firstName ?? null;
   const visible = !!context && showSpotlightSummary(summary);
   const tracked = useRef(false);
   const rowRef = useRef<HTMLLIElement>(null);
@@ -194,17 +196,36 @@ export function SpotlightSummaryRow() {
         if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setFocused(false);
       }}
     >
-      <div className="flex items-center gap-3">
-        <Sparkles className={cn("h-5 w-5 flex-shrink-0", tone.label)} aria-hidden="true" />
-        <h2 id="spotlight-summary-title" className="flex min-w-0 flex-1 items-center gap-2 text-lg font-bold">
-          Spotlight
-          <span
-            data-spotlight-summary-eyebrow
-            className={cn("min-w-0 truncate rounded-full bg-white/80 px-2.5 py-0.5 text-xs font-semibold", tone.label)}
-          >
-            {slide.eyebrow}
-          </span>
-        </h2>
+      {/* "Spotlight" as a small label, then the category on screen as the heading, in the category's colour:
+          the category is what tells the member what they're looking at. */}
+      <div className="flex items-start gap-3">
+        <div className="min-w-0 flex-1">
+          <p aria-hidden="true" className={cn("flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider", tone.label)}>
+            <Sparkles className="h-4 w-4 flex-shrink-0" />
+            Spotlight
+          </p>
+          <h2 id="spotlight-summary-title" className="mt-1 text-lg font-bold leading-snug sm:text-xl">
+            <span className="sr-only">Spotlight: {personalHeading(slide.kind, slide.eyebrow, firstName)}</span>
+            {/* Every category's heading stacked in one grid cell and crossfaded with its slide, so the row is
+                as tall as the longest heading and never jumps as the slides change. */}
+            <span aria-hidden="true" className="grid">
+              {slides.map((item, slideIndex) => (
+                <span
+                  key={item.kind}
+                  data-spotlight-summary-eyebrow
+                  data-active={slideIndex === current ? "true" : undefined}
+                  className={cn(
+                    "transition-opacity duration-500 ease-in-out [grid-area:1/1] motion-reduce:transition-none",
+                    sectionTone(item.kind).label,
+                    slideIndex === current ? "opacity-100" : "opacity-0",
+                  )}
+                >
+                  {personalHeading(item.kind, item.eyebrow, firstName)}
+                </span>
+              ))}
+            </span>
+          </h2>
+        </div>
         {dismiss}
       </div>
 
@@ -229,7 +250,7 @@ export function SpotlightSummaryRow() {
                 <span className="truncate text-sm font-semibold">{shown.name}</span>
                 {/* White on the row's category colour, so the question stands out from the band behind it. */}
                 <SpeechBubble kind={item.kind} white>
-                  <p className="text-sm font-medium text-muted-foreground">{BUBBLE_LINE[item.kind]}</p>
+                  <p className="text-sm font-medium text-muted-foreground">{shown.line ?? BUBBLE_LINE[item.kind]}</p>
                   {shown.title && <p className="line-clamp-2 text-base font-bold leading-snug">{shown.title}</p>}
                 </SpeechBubble>
               </div>

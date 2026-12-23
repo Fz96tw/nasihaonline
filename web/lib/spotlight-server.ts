@@ -43,6 +43,7 @@ import {
   type SpotlightRailsData,
   type SpotlightSeenRef,
   type SpotlightSummary,
+  firstNameOf,
 } from "@/lib/spotlight";
 
 // Spotlight (PRD §4.19, docs/community-engagement-revamp.md §3), the server
@@ -692,7 +693,7 @@ export async function getSpotlightRails(user: UserModel): Promise<SpotlightRails
   const profile = await getOrCreateProfile(user.id);
   // The unanswered rail sends more than it shows, for "Show N more questions" (1.21).
   const cards = await discoveryCards(user, profile, { items: RAIL_MAX_ITEMS, people: RAIL_MAX_ITEMS, unanswered: RAIL_UNANSWERED_MAX_ITEMS });
-  return { rails: spotlightRails(cards), careerStage: profile.careerStage };
+  return { rails: spotlightRails(cards), careerStage: profile.careerStage, firstName: firstNameOf(user.name) };
 }
 
 /**
@@ -736,6 +737,7 @@ export async function getSpotlightSummary(user: UserModel): Promise<SpotlightSum
     ...summaryContent(rails, newRefs),
     key,
     dismissed: summaryDismissed(key, counts.total, dismissals),
+    firstName: firstNameOf(user.name),
   };
 }
 

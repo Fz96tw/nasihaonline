@@ -325,7 +325,53 @@ export const MAX_INTRODUCTIONS_PER_HOUR = 10;
 // --- Spotlight tab (1.13) ---------------------------------------------------
 
 /** The Spotlight tab's rails, plus the viewer's career stage (for analytics only). */
-export type SpotlightRailsData = { rails: SpotlightCard[]; careerStage: string | null };
+export type SpotlightRailsData = {
+  rails: SpotlightCard[];
+  careerStage: string | null;
+  /** The reading member's first name, for headings addressed to them; null when they have no name. */
+  firstName: string | null;
+};
+
+/** A member's first name, or null when they have none. */
+export function firstNameOf(name: string | null | undefined): string | null {
+  return name?.trim().split(/\s+/)[0] || null;
+}
+
+/**
+ * A rail's heading addressed to the member reading it: "Start a conversation,
+ * Sara". Help reads "Sara, these members could use your help" instead of
+ * "Can you help, Sara?", which would echo the "Can you help?" in every
+ * bubble under it. The plain heading when we don't know their name.
+ */
+export function personalHeading(kind: SpotlightCardKind, eyebrow: string, firstName: string | null): string {
+  if (!firstName) return eyebrow;
+  if (kind === "help") return `${firstName}, these members could use your help`;
+  const [, text, end] = eyebrow.match(/^(.*?)([?!.]?)$/)!;
+  return `${text}, ${firstName}${end}`;
+}
+
+/**
+ * What a member on a people rail says in their speech bubble: what they
+ * actually share with the reader. One or two things are named (shared
+ * interests first, then expertise, as the pills under it are ordered; "like"
+ * only when they're all interests, since "we both like Surgery" reads oddly);
+ * three or more are counted, since the pills already list them. New members
+ * say they just joined first. Nothing shared: the section's plain line.
+ */
+export function personBubbleLine(kind: "people" | "new-members", person: Pick<SpotlightPerson, "sharedInterests" | "sharedExpertise">): string {
+  const shared = [...person.sharedInterests, ...person.sharedExpertise];
+  const verb = person.sharedExpertise.length === 0 ? "We both like" : "We're both into";
+  const inCommon =
+    shared.length === 0
+      ? null
+      : shared.length === 1
+        ? `${verb} ${shared[0]}!`
+        : shared.length === 2
+          ? `${verb} ${shared[0]} and ${shared[1]}!`
+          : `We have ${shared.length} things in common!`;
+  if (kind === "new-members") return inCommon ? `Hi, I just joined! ${inCommon.replace(/!$/, ".")}` : "Hi, I just joined!";
+  return inCommon ?? "We like the same things!";
+}
 
 /** The kinds that get a rail on the Spotlight tab, in rail order. */
 export const RAIL_KINDS: SpotlightCardKind[] = CONTENT_KIND_ORDER;
@@ -542,6 +588,8 @@ export type SummaryPick = {
   href: string;
   /** Whether this item is new to the member (not yet on screen in the pane). */
   isNew: boolean;
+  /** People kinds: what they say in their speech bubble (personBubbleLine). Thread kinds: unset, the section's line. */
+  line?: string;
 };
 
 /**
@@ -573,6 +621,8 @@ export type SpotlightSummary = {
   key: string;
   /** The member dismissed the row in the last SUMMARY_DISMISS_DAYS days and nothing new has arrived since (on any device). */
   dismissed: boolean;
+  /** The reading member's first name, for the category label addressed to them (personalHeading); null when they have no name. */
+  firstName: string | null;
 };
 
 /** The row goes after about this many All feed items (or after the last, if there are fewer). */
@@ -649,6 +699,7 @@ export function summaryContent(
           title: null,
           href: person.profileHref,
           isNew: isNew.has(seenItemKey(kind, person.id)),
+          line: personBubbleLine(kind as "people" | "new-members", person),
         }))
       : card.items.map((item) => ({
           name: item.author?.name || "A member",
@@ -696,7 +747,14 @@ export function slideStartOffsets(slides: SummarySlide[], random: () => number =
 export function slidePick(slide: SummarySlide, pass: number): SummaryPick {
   const picks: SummaryPick[] = [slide, ...slide.more];
   const pick = picks[pass % picks.length];
-  return { name: pick.name, avatarUrl: pick.avatarUrl, title: pick.title, href: pick.href, isNew: pick.isNew };
+  return {
+    name: pick.name,
+    avatarUrl: pick.avatarUrl,
+    title: pick.title,
+    href: pick.href,
+    isNew: pick.isNew,
+    ...(pick.line !== undefined ? { line: pick.line } : {}),
+  };
 }
 
 const CHIP_LABELS: Record<SpotlightRailKind, (count: number) => string> = {

@@ -22,6 +22,8 @@ import {
   railFilterPills,
   railFromLocation,
   railFooter,
+  personBubbleLine,
+  personalHeading,
   railItemRefs,
   railOnScreen,
   visibleRails,
@@ -273,7 +275,7 @@ function PersonRow({
           {/* Their line, then their interests and expertise as outline pills, all inside the bubble. */}
           <SpeechBubble kind={kind}>
             <p aria-hidden="true" className="text-base font-semibold">
-              {BUBBLE_LINE[kind]}
+              {kind === "people" || kind === "new-members" ? personBubbleLine(kind, person) : BUBBLE_LINE[kind]}
             </p>
             <div className="mt-2 empty:hidden">
               <MemberPills person={person} />
@@ -322,6 +324,7 @@ function PersonRow({
  */
 function Rail({
   card: fullCard,
+  firstName,
   expanded,
   onExpand,
   intros,
@@ -330,6 +333,8 @@ function Rail({
   onFollow,
 }: {
   card: SpotlightCard;
+  /** The reading member's first name, for the heading addressed to them. */
+  firstName: string | null;
   /** The member chose "Show N more questions" (1.21). */
   expanded: boolean;
   onExpand: (card: SpotlightCard) => void;
@@ -353,7 +358,7 @@ function Rail({
       <div data-spotlight-rail-heading className="sticky top-[calc(var(--header-height)+var(--search-row-height)+var(--live-strip-height))] z-10 border-b bg-background">
         <div className={cn("border-l-4 px-4 py-3", sectionTone(card.kind).heading)}>
           <h2 id={headingId} className="text-xl font-bold leading-tight">
-            {card.eyebrow}
+            {personalHeading(card.kind, card.eyebrow, firstName)}
           </h2>
           <p className="mt-0.5 text-sm text-muted-foreground">{card.title}</p>
         </div>
@@ -692,7 +697,7 @@ export function SpotlightPane({
       {/* One bordered list like the What's New feed; each kind's section is split from the next by the feed's thick divider. */}
       <div data-spotlight-rails className="flex flex-col divide-y-8 divide-muted overflow-hidden rounded-[10px] border supports-[overflow:clip]:overflow-clip">
         {visibleRails(rails, railFilter).map((card) => (
-          <Rail key={card.key} card={card} expanded={expanded.has(card.kind)} onExpand={onExpand} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
+          <Rail key={card.key} card={card} firstName={data?.firstName ?? null} expanded={expanded.has(card.kind)} onExpand={onExpand} intros={intros} onIntroduce={onIntroduce} onEngage={onEngage} onFollow={onFollow} />
         ))}
       </div>
     </div>

@@ -449,8 +449,8 @@ describe("Spotlight summary row (1.16)", () => {
   test("[AC:3c6da9e8:ac_12] each slide shows one person the way the pane does: avatar, name, the category's bubble line and the question title", () => {
     assert.match(row, /import \{ BUBBLE_LINE, SpeechBubble, sectionTone \} from "@\/components\/spotlight\/spotlight-rails";/);
     assert.match(row, /slides\.map\(\(item, slideIndex\) =>/);
-    assert.match(row, /<Avatar name=\{item\.name\} src=\{item\.avatarUrl\}/);
-    assert.match(row, /<SpeechBubble kind=\{item\.kind\} white>[\s\S]*\{BUBBLE_LINE\[item\.kind\]\}[\s\S]*\{item\.title && /);
+    assert.match(row, /<Avatar name=\{shown\.name\} src=\{shown\.avatarUrl\}/);
+    assert.match(row, /<SpeechBubble kind=\{item\.kind\} white>[\s\S]*\{shown\.line \?\? BUBBLE_LINE\[item\.kind\]\}[\s\S]*\{shown\.title && /);
     assert.match(rails, /export const BUBBLE_LINE/);
     assert.match(rails, /export function SpeechBubble/);
     // Same request as the pill's dot: one fetch, shared through context.
@@ -484,8 +484,11 @@ describe("Spotlight summary row (1.16)", () => {
   });
 
   test("[AC:3c6da9e8:ac_2] the heading names the category on screen", () => {
-    // "Spotlight", then the category on screen as a label in its colour.
-    assert.match(row, /Spotlight\s*<span\s*data-spotlight-summary-eyebrow[\s\S]*?>\s*\{slide\.eyebrow\}\s*<\/span>/);
+    // "Spotlight" as a small label, then the category on screen as the heading, in its colour (2026-12-23).
+    assert.match(row, /<Sparkles className="h-4 w-4 flex-shrink-0" \/>\s*Spotlight\s*<\/p>/);
+    assert.match(row, /<h2 id="spotlight-summary-title" className="mt-1 text-lg font-bold/);
+    assert.match(row, /<span className="sr-only">Spotlight: \{personalHeading\(slide\.kind, slide\.eyebrow, firstName\)\}<\/span>/);
+    assert.match(row, /data-spotlight-summary-eyebrow[\s\S]*?sectionTone\(item\.kind\)\.label[\s\S]*?\{personalHeading\(item\.kind, item\.eyebrow, firstName\)\}/);
     assert.match(row, /const slide = slides\[current\] \?\? null;/);
   });
 

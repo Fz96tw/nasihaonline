@@ -5,6 +5,9 @@
 import assert from "node:assert/strict";
 import { describe, test } from "node:test";
 import {
+  personBubbleLine,
+  personalHeading,
+  firstNameOf,
   CONTENT_KIND_ORDER,
   DISCOVERY_MIN_ITEMS,
   fieldFirst,
@@ -376,6 +379,7 @@ describe("Spotlight summary row (1.16, carousel since 1.20)", () => {
     empty: false,
     key: "spotlight-summary:1-0-0-0-x",
     dismissed: false,
+    firstName: null,
     ...overrides,
   });
   function railWithAuthors(kind: "help" | "unanswered", ids: string[], eyebrow: string = kind): SpotlightCard {
@@ -860,3 +864,45 @@ describe("Spotlight filter pills (1.19)", () => {
     assert.equal(activeRailFilter(null, allFour), null);
   });
 });
+
+describe("Spotlight: addressed to the member reading it", () => {
+  test("section headings carry the reader's first name; help is reworded so it doesn't echo its bubbles", () => {
+    assert.equal(personalHeading("help", "Can you help?", "Sara"), "Sara, these members could use your help", "not an echo of the bubbles' \"Can you help?\"");
+    assert.equal(personalHeading("unanswered", "Waiting to hear from you", "Sara"), "Waiting to hear from you, Sara");
+    assert.equal(personalHeading("people", "Start a conversation", "Sara"), "Start a conversation, Sara");
+    assert.equal(personalHeading("new-members", "Greet new members", "Sara"), "Greet new members, Sara");
+    assert.equal(personalHeading("people", "Anyone here?", "Sara"), "Anyone here, Sara?", "a heading's own question mark stays at the end");
+    assert.equal(personalHeading("help", "Can you help?", null), "Can you help?", "no name: the plain heading");
+    assert.equal(firstNameOf("  Sara Ahmed "), "Sara");
+    assert.equal(firstNameOf("   "), null);
+    assert.equal(firstNameOf(null), null);
+  });
+
+  test("a people bubble names one or two shared things, counts three or more, and says 'like' only for interests", () => {
+    const p = (sharedInterests: string[], sharedExpertise: string[] = []) => ({ sharedInterests, sharedExpertise });
+    assert.equal(personBubbleLine("people", p(["Healthcare"])), "We both like Healthcare!");
+    assert.equal(personBubbleLine("people", p(["Healthcare", "Law"])), "We both like Healthcare and Law!");
+    assert.equal(personBubbleLine("people", p([], ["Surgery"])), "We're both into Surgery!");
+    assert.equal(personBubbleLine("people", p(["Healthcare"], ["Surgery"])), "We're both into Healthcare and Surgery!", "interests first, as the pills are ordered");
+    assert.equal(personBubbleLine("people", p(["Healthcare", "Law"], ["Surgery", "Research"])), "We have 4 things in common!");
+    assert.equal(personBubbleLine("people", p([])), "We like the same things!", "nothing shared: the plain line");
+    assert.equal(personBubbleLine("new-members", p(["Healthcare"])), "Hi, I just joined! We both like Healthcare.");
+    assert.equal(personBubbleLine("new-members", p([])), "Hi, I just joined!");
+  });
+
+  test("the feed row's people slides carry each person's own line; question slides keep the section's", () => {
+    const rail: SpotlightCard = {
+      ...card("people", "people:x", 0),
+      eyebrow: "Start a conversation",
+      people: [
+        { id: "p1", name: "One", avatarUrl: null, location: null, sharedInterests: ["Law"], sharedExpertise: [], openTo: [], profileHref: "/members/p1" },
+        { id: "p2", name: "Two", avatarUrl: null, location: null, sharedInterests: ["Law", "Art", "Tech"], sharedExpertise: [], openTo: [], profileHref: "/members/p2" },
+      ],
+    };
+    const [slide] = summaryContent([rail], []).slides;
+    assert.deepEqual([0, 1].map((pass) => slidePick(slide, pass).line), ["We both like Law!", "We have 3 things in common!"]);
+    const [help] = summaryContent([{ ...card("help", "help:x", 0), eyebrow: "Can you help?", items: [{ id: "h1", title: "Q", href: "/f/h1" }] }], []).slides;
+    assert.equal(slidePick(help, 0).line, undefined);
+  });
+});
+
