@@ -3,7 +3,7 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion } from "framer-motion";
-import { Download, RotateCcw, Share2 } from "lucide-react";
+import { BookOpen, Download, PenLine, RotateCcw, Share2 } from "lucide-react";
 import { Avatar } from "@/components/ui/avatar";
 import { WrapLogo } from "@/components/wrap/wrap-logo";
 import { useCountUp } from "@/lib/count-up";
@@ -94,7 +94,18 @@ export function WrapSlideView({
                 ))}
               </dl>
             ) : (
-              <p className="mt-4 text-slate-600">Every journey starts somewhere. We&apos;re glad you&apos;re here.</p>
+              !slide.getStarted && <p className="mt-4 text-slate-600">Every journey starts somewhere. We&apos;re glad you&apos;re here.</p>
+            )}
+            {slide.getStarted && (
+              // Just Getting Started: somewhere to make that first contribution, right from the card.
+              <div className="mt-6 flex flex-col gap-2">
+                <Link href="/post/new" className={`${BUTTON} justify-center bg-indigo-600 text-white`}>
+                  <PenLine className="h-4 w-4" /> Start a post
+                </Link>
+                <Link href="/library/new" className={`${BUTTON} justify-center border border-indigo-200 text-indigo-700`}>
+                  <BookOpen className="h-4 w-4" /> Share in the Library
+                </Link>
+              </div>
             )}
           </div>
           <div className="mt-6 flex justify-center">

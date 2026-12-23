@@ -138,6 +138,18 @@ describe("Nasiha Wrap: slides", () => {
   });
 });
 
+describe("Nasiha Wrap: Just Getting Started", () => {
+  test("a member with no scored activity is Just Getting Started, and the card invites a first contribution", () => {
+    const summary = buildWrapSlides(ZERO, WRAP).find((s) => s.kind === "summary");
+    assert.ok(summary && summary.kind === "summary");
+    assert.equal(summary.persona, "Just Getting Started");
+    assert.equal(summary.getStarted, true);
+    assert.match(summary.reason, /first contribution/);
+    const active = buildWrapSlides(FULL, WRAP).find((s) => s.kind === "summary");
+    assert.ok(active && active.kind === "summary" && active.getStarted === false, "active members get no nudge");
+  });
+});
+
 describe("Nasiha Wrap: persona reason", () => {
   test("[AC:b02769f7:ac_1] the summary card explains the persona from the numbers that picked it", () => {
     const summary = buildWrapSlides(FULL, WRAP).find((s) => s.kind === "summary");
@@ -154,7 +166,7 @@ describe("Nasiha Wrap: persona reason", () => {
       [{ persona: "learner", sessionsAttended: 1 }, "You attended 1 session, your biggest activity this period."],
     ];
     for (const [stats, reason] of cases) assert.equal(personaReason({ ...ZERO, ...stats }), reason);
-    assert.match(personaReason(ZERO), /^Your persona comes from what you do most/);
+    assert.match(personaReason(ZERO), /^Your NASIHA story starts with your first contribution\./);
     assert.ok(!personaReason(FULL).includes("Amina"), "counts only, never names");
   });
 });

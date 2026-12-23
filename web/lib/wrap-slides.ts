@@ -15,7 +15,15 @@ export type WrapSlide =
   | { kind: "topics"; topics: string[] }
   | { kind: "shared"; stats: WrapStat[] }
   | { kind: "people"; people: WrapSlidePerson[] }
-  | { kind: "summary"; title: string; persona: string; reason: string; numbers: WrapStat[] }
+  | {
+      kind: "summary";
+      title: string;
+      persona: string;
+      reason: string;
+      numbers: WrapStat[];
+      /** Just Getting Started (no scored activity): the card invites a first contribution, with links to make one. */
+      getStarted: boolean;
+    }
   | { kind: "together"; stats: WrapStat[]; topTopic: string | null }
   | { kind: "thanks"; title: string; closingMessage: string };
 
@@ -141,6 +149,7 @@ export function buildWrapSlides(
     persona: WRAP_PERSONA_LABELS[stats.persona],
     reason: personaReason(stats),
     numbers: summaryNumbers(stats),
+    getStarted: stats.persona === "explorer",
   });
   const together = communitySlide(wrap.community);
   if (together) slides.push(together);
@@ -179,7 +188,7 @@ export function personaReason(stats: WrapStats): string {
     case "learner":
       return top(`You attended ${plural(stats.sessionsAttended, "session", "sessions")}`);
     case "explorer":
-      return "Your persona comes from what you do most on NASIHA. Join a session or start a conversation, and your next wrap will tell your story.";
+      return "Your NASIHA story starts with your first contribution. Every question, answer and article helps someone grow, so share something and your next wrap will tell your story.";
   }
 }
 

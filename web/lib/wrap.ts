@@ -298,13 +298,15 @@ export const WRAP_PERSONA_LABELS: Record<WrapPersona, string> = {
   connector: "The Connector",
   helper: "The Helper",
   learner: "The Learner",
-  explorer: "The Explorer",
+  // The key stays "explorer" (it's stored in cached stats); members with no scored activity see this label.
+  explorer: "Just Getting Started",
 };
 
 /**
  * A simple persona from the member's dominant activity. Each activity has a
  * weight (hosting or sharing a library item counts for more than attending);
- * ties go to the earlier persona in the list. No activity: The Explorer.
+ * ties go to the earlier persona in the list. No activity: "explorer", shown
+ * as Just Getting Started, with a nudge to make a first contribution.
  */
 export function pickPersona(stats: Omit<WrapStats, "persona" | "version" | "topTopics" | "topPeople">): WrapPersona {
   const scores: [WrapPersona, number][] = [
