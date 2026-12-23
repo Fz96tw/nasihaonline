@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from "react";
 import Link from "next/link";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
+import { useHasMounted } from "@/lib/use-has-mounted";
 import { ChevronLeft, ChevronRight, Pause, Play, X } from "lucide-react";
 import {
   SLIDE_MS,
@@ -32,7 +33,14 @@ import { WrapSlideView } from "./wrap-slide";
  * anywhere in the deck (they stall swipes in mobile Safari).
  */
 export function WrapDeck({ slides, imageHref, closeHref }: { slides: WrapSlide[]; imageHref: string; closeHref: string }) {
-  const reduced = useReducedMotion() ?? false;
+  // The server can't know the member's motion preference and renders as if
+  // motion is on; useReducedMotion() already knows it on the client's first
+  // render, so reading it straight away made the first client render differ
+  // from the server's HTML (a hydration error under reduced motion). Match
+  // the server until mounted, then switch.
+  const prefersReduced = useReducedMotion() ?? false;
+  const mounted = useHasMounted();
+  const reduced = mounted && prefersReduced;
   const count = slides.length;
   const [state, dispatch] = useReducer(
     (s: DeckState, a: DeckAction) => deckReducer(s, a, count),
