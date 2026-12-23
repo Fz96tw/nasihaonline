@@ -108,11 +108,14 @@ export function WrapSlideView({
               </div>
             )}
           </div>
-          <div className="mt-6 flex justify-center">
-            <a href={imageHref} download="nasiha-wrap.png" className={`${BUTTON} bg-white text-indigo-900`}>
-              <Download className="h-4 w-4" /> Download image
-            </a>
-          </div>
+          {/* Just Getting Started: no image to download, there's nothing on it to share yet. */}
+          {!slide.getStarted && (
+            <div className="mt-6 flex justify-center">
+              <a href={imageHref} download="nasiha-wrap.png" className={`${BUTTON} bg-white text-indigo-900`}>
+                <Download className="h-4 w-4" /> Download image
+              </a>
+            </div>
+          )}
         </div>
       );
     case "together":
@@ -146,7 +149,7 @@ export function WrapSlideView({
           <p className={EYEBROW}>{slide.title}</p>
           <h2 className="-mt-3 text-3xl font-bold">Thank you</h2>
           <p className="whitespace-pre-line text-lg text-white/90">{slide.closingMessage}</p>
-          <ShareButtons imageHref={imageHref} />
+          {slide.shareable && <ShareButtons imageHref={imageHref} />}
           <button type="button" onClick={onRestart} className="inline-flex items-center gap-1.5 text-sm font-medium text-white/80 active:text-white">
             <RotateCcw className="h-4 w-4" /> Back to start
           </button>

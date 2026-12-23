@@ -226,6 +226,14 @@ describe("Nasiha Wrap: the Together, we… slide on screen", () => {
   });
 });
 
+describe("Nasiha Wrap: Just Getting Started", () => {
+  test("no Download image on the summary, and no Share or Download image on the thank-you slide", () => {
+    const slide = read(SLIDE);
+    assert.match(slide, /\{!slide\.getStarted && \([\s\S]*?download="nasiha-wrap\.png"/, "the summary's Download image is hidden for them");
+    assert.match(slide, /\{slide\.shareable && <ShareButtons imageHref=\{imageHref\} \/>\}/, "and the thank-you slide's Share and Download image");
+  });
+});
+
 describe("Nasiha Wrap: NASIHA branding", () => {
   test("[AC:b02769f7:ac_1] the cover and thank-you slides and the share image carry the NASIHA logo", () => {
     const slide = read(SLIDE);

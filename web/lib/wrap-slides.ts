@@ -25,7 +25,13 @@ export type WrapSlide =
       getStarted: boolean;
     }
   | { kind: "together"; stats: WrapStat[]; topTopic: string | null }
-  | { kind: "thanks"; title: string; closingMessage: string };
+  | {
+      kind: "thanks";
+      title: string;
+      closingMessage: string;
+      /** Share and download the summary image; not for Just Getting Started, whose image would have nothing on it. */
+      shareable: boolean;
+    };
 
 /** The thank-you slide's message when the admin leaves the closing message empty. */
 export const DEFAULT_CLOSING_MESSAGE =
@@ -153,7 +159,12 @@ export function buildWrapSlides(
   });
   const together = communitySlide(wrap.community);
   if (together) slides.push(together);
-  slides.push({ kind: "thanks", title: wrap.title, closingMessage: wrap.closingMessage?.trim() || DEFAULT_CLOSING_MESSAGE });
+  slides.push({
+    kind: "thanks",
+    title: wrap.title,
+    closingMessage: wrap.closingMessage?.trim() || DEFAULT_CLOSING_MESSAGE,
+    shareable: stats.persona !== "explorer",
+  });
   return slides;
 }
 

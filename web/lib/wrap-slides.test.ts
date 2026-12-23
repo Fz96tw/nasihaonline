@@ -148,6 +148,14 @@ describe("Nasiha Wrap: Just Getting Started", () => {
     const active = buildWrapSlides(FULL, WRAP).find((s) => s.kind === "summary");
     assert.ok(active && active.kind === "summary" && active.getStarted === false, "active members get no nudge");
   });
+
+  test("Just Getting Started has no image to share or download; active members keep both", () => {
+    const thanksOf = (stats: WrapStats) => buildWrapSlides(stats, WRAP).find((s) => s.kind === "thanks");
+    const quiet = thanksOf(ZERO);
+    assert.ok(quiet && quiet.kind === "thanks" && quiet.shareable === false);
+    const active = thanksOf(FULL);
+    assert.ok(active && active.kind === "thanks" && active.shareable === true);
+  });
 });
 
 describe("Nasiha Wrap: persona reason", () => {
