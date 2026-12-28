@@ -5,6 +5,7 @@ import { sendApplicationConfirmationEmail } from "@/lib/email";
 import { clientIp, rateLimit } from "@/lib/rate-limit";
 import { findDuplicateApplicant } from "@/lib/applications";
 import { resolveGuestReferral } from "@/lib/guest-membership";
+import { normalizeProfileLink } from "@/lib/profile-link";
 
 const DUPLICATE_EMAIL_MESSAGES = {
   existing_member: "This email is already associated with a member account.",
@@ -50,7 +51,7 @@ export async function POST(request: Request) {
       ...applicationFields,
       ...referral,
       professionalTitle: applicationFields.professionalTitle || null,
-      linkedinUrl: applicationFields.linkedinUrl || null,
+      linkedinUrl: normalizeProfileLink(applicationFields.linkedinUrl) || null,
       howHeardMemberName: howHeardMemberName || null,
       howHeardOtherDetail: howHeardOtherDetail || null,
       requestedTier: requestedTier || null,

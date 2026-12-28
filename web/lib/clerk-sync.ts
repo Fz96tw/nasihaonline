@@ -1,5 +1,6 @@
 import { createClerkClient } from "@clerk/nextjs/server";
 import { db } from "@/lib/db";
+import { normalizeProfileLink } from "@/lib/profile-link";
 import { ApplicationStatus, Role, Tier } from "@/lib/generated/prisma/enums";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { enqueueProfileIndexSync } from "@/lib/queues/search-index-queue";
@@ -69,7 +70,7 @@ export async function upsertUserFromClerkData(
             followsAllCommunities: true,
             countryRegion: approvedApplication?.countryRegion || undefined,
             titleSpecialty: approvedApplication?.professionalTitle || undefined,
-            linkedinUrl: approvedApplication?.linkedinUrl || undefined,
+            linkedinUrl: normalizeProfileLink(approvedApplication?.linkedinUrl ?? "") || undefined,
           },
         },
       },

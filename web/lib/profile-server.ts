@@ -1,5 +1,6 @@
 import "server-only";
 import { db } from "@/lib/db";
+import { normalizeProfileLink } from "@/lib/profile-link";
 import { getProfileAvatarUrl } from "@/lib/storage";
 import { getCityById } from "@/lib/cities-server";
 import { resolveCountry } from "@/lib/country-centroids";
@@ -109,7 +110,7 @@ export async function updateMemberProfile(userId: string, data: ProfilePatchValu
         cityGeonameId: city?.id ?? null,
         titleSpecialty: data.titleSpecialty,
         careerStage: data.careerStage,
-        linkedinUrl: data.linkedinUrl || null,
+        linkedinUrl: normalizeProfileLink(data.linkedinUrl) || null,
         expertiseAreas: data.expertiseAreas,
         learningTopics: data.learningTopics,
         interestAreas: data.interestAreas,

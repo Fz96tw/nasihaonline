@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { InterestArea, ApplicationAvailability, OpenToTag } from "@/lib/generated/prisma/enums";
+import { normalizeProfileLink } from "@/lib/profile-link";
 
 function isHttpUrl(value: string): boolean {
   try {
@@ -15,8 +16,9 @@ const linkedinUrlSchema = z
   .string()
   .trim()
   .max(300)
-  .refine((value) => value === "" || isHttpUrl(value), {
-    message: "Enter a valid URL (starting with http:// or https://)",
+  // "www.linkedin.com/in/…" is fine: https:// is added on save (lib/profile-link.ts).
+  .refine((value) => value === "" || isHttpUrl(normalizeProfileLink(value)), {
+    message: "Enter a valid web address, e.g. linkedin.com/in/your-name",
   });
 
 /**

@@ -3,6 +3,7 @@ import { z } from "zod";
 import { db } from "@/lib/db";
 import { ApplicationAvailability, InterestArea, OpenToTag, Tier } from "@/lib/generated/prisma/enums";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
+import { normalizeProfileLink } from "@/lib/profile-link";
 import type { DirectoryMember } from "@/lib/members";
 import {
   getDirectoryMemberById,
@@ -57,7 +58,7 @@ function toCard(member: DirectoryMember, siteUrl: string): MemberCard {
     availability: member.availability,
     openTo: member.openTo,
     bio: member.bio,
-    linkedinUrl: member.linkedinUrl,
+    linkedinUrl: member.linkedinUrl ? normalizeProfileLink(member.linkedinUrl) || null : null,
     url: `${siteUrl}/members/${member.id}`,
   };
 }

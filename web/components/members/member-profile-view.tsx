@@ -9,7 +9,7 @@ import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT, type DirectoryMember } from 
 import { OPEN_TO_LABELS } from "@/lib/open-to";
 import { MemberCardActions } from "@/components/members/member-card-actions";
 import { AVAILABILITY_LABELS } from "@/lib/validation/application";
-import { getProfileLinkLabel } from "@/lib/profile-link";
+import { getProfileLinkLabel, normalizeProfileLink } from "@/lib/profile-link";
 
 /**
  * /members/[memberId] (§4.5) — the full profile section of the page, same
@@ -24,6 +24,7 @@ export function MemberProfileView({
   currentUserId: string;
 }) {
   const name = member.name ?? "NASIHA Member";
+  const profileLink = normalizeProfileLink(member.linkedinUrl ?? "");
 
   return (
     <Card className="flex flex-col gap-4 p-6">
@@ -38,14 +39,14 @@ export function MemberProfileView({
             {memberLocation(member) && (
               <div className="text-xs text-muted-foreground">{memberLocation(member)}</div>
             )}
-            {member.linkedinUrl && (
+            {profileLink && (
               <a
-                href={member.linkedinUrl}
+                href={profileLink}
                 target="_blank"
                 rel="noopener noreferrer"
                 className="mt-1 inline-flex items-center gap-1 text-xs font-medium text-primary hover:underline"
               >
-                {getProfileLinkLabel(member.linkedinUrl)} <ExternalLink className="size-3" />
+                {getProfileLinkLabel(profileLink)} <ExternalLink className="size-3" />
               </a>
             )}
           </div>

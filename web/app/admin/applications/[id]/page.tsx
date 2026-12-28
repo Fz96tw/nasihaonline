@@ -10,7 +10,7 @@ import {
 } from "@/lib/applications";
 import { TIER_LABELS } from "@/lib/validation/application-review";
 import { HOW_HEARD_LABELS } from "@/lib/validation/application";
-import { getProfileLinkLabel } from "@/lib/profile-link";
+import { getProfileLinkLabel, normalizeProfileLink } from "@/lib/profile-link";
 import { LocalDateTime } from "@/components/local-date-time";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -41,6 +41,7 @@ export default async function AdminApplicationDetailPage({
     include: { referredBy: { select: { name: true } }, referredViaEvent: { select: { title: true } } },
   });
   if (!application) notFound();
+  const applicationLink = normalizeProfileLink(application.linkedinUrl ?? "");
   const accountActivity =
     application.status === "approved"
       ? (await getApplicantAccountActivity([application.email])).get(application.email.toLowerCase())
@@ -78,11 +79,11 @@ export default async function AdminApplicationDetailPage({
             <Field label="Email" value={application.email} />
             <Field label="Professional title / Occupation" value={application.professionalTitle} />
             <Field
-              label={application.linkedinUrl ? getProfileLinkLabel(application.linkedinUrl) : "LinkedIn / Website"}
+              label={applicationLink ? getProfileLinkLabel(applicationLink) : "LinkedIn / Website"}
               value={
-                application.linkedinUrl ? (
+                applicationLink ? (
                   <a
-                    href={application.linkedinUrl}
+                    href={applicationLink}
                     target="_blank"
                     rel="noreferrer"
                     className="text-primary hover:underline"
