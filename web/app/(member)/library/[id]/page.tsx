@@ -19,7 +19,7 @@ import { mentionCandidatesUsedIn } from "@/lib/mentions";
 import { CONTENT_TYPE_LABELS, LEVEL_LABELS, postedAt } from "@/lib/library";
 import { FEED_TYPE_LABELS } from "@/lib/feed";
 import { youtubeEmbedUrl, youtubeThumbnailUrl } from "@/lib/youtube";
-import { KnowledgeContentType, KnowledgeStatus, KnowledgeVisibility, Role } from "@/lib/generated/prisma/enums";
+import { KnowledgeContentType, KnowledgeStatus, KnowledgeVisibility, Role, Tier } from "@/lib/generated/prisma/enums";
 import { Avatar } from "@/components/ui/avatar";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
@@ -292,7 +292,9 @@ export default async function LibraryItemDetailPage({
           )}
           {authorProfile && user && item.contributor.id !== user.id && (
             <>
-              <MessageMemberButton memberId={authorProfile.id} memberName={item.contributor.name ?? "this member"} />
+              {authorProfile.tier !== Tier.friend && (
+                <MessageMemberButton memberId={authorProfile.id} memberName={item.contributor.name ?? "this member"} />
+              )}
               <FollowMemberButton memberId={authorProfile.id} memberName={item.contributor.name ?? "this member"} />
             </>
           )}

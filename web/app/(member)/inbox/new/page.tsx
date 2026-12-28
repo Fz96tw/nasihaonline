@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { redirect } from "next/navigation";
 import { getSessionUser } from "@/lib/auth";
 import { getDirectoryMemberById } from "@/lib/members-server";
+import { INBOX_TIERS } from "@/lib/members";
 import { BackLink } from "@/components/back-link";
 import { NewConversationComposer } from "@/components/inbox/new-conversation-composer";
 
@@ -23,7 +24,9 @@ export default async function NewConversationPage({
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
-  const member = searchParams.to && searchParams.to !== user.id ? await getDirectoryMemberById(searchParams.to) : null;
+  const listed = searchParams.to && searchParams.to !== user.id ? await getDirectoryMemberById(searchParams.to) : null;
+  // Friend-tier members are listed in the Directory but have no Inbox (§2.2).
+  const member = listed?.tier && INBOX_TIERS.includes(listed.tier) ? listed : null;
 
   return (
     <main className="mx-auto flex max-w-2xl flex-col gap-6 px-3 py-4 sm:px-8 sm:py-8">

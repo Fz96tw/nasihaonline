@@ -5,6 +5,7 @@ import { getProfileAvatarUrl } from "@/lib/storage";
 import { searchProfileDocuments } from "@/lib/meilisearch";
 import { INTEREST_AREA_LABELS } from "@/lib/interest-areas";
 import {
+  DIRECTORY_LISTED_TIERS,
   DIRECTORY_TIERS,
   NEW_MEMBER_WINDOW_DAYS,
   type DirectoryMember,
@@ -65,7 +66,7 @@ export async function getDirectoryMembers(): Promise<DirectoryMember[]> {
   const profiles = await db.profile.findMany({
     where: {
       listInDirectory: true,
-      user: { tier: { in: DIRECTORY_TIERS }, suspended: false },
+      user: { tier: { in: DIRECTORY_LISTED_TIERS }, suspended: false },
     },
     include: PROFILE_INCLUDE,
   });
@@ -98,7 +99,7 @@ export async function getDirectoryMembersByIds(userIds: string[]): Promise<Map<s
     where: {
       userId: { in: userIds },
       listInDirectory: true,
-      user: { tier: { in: DIRECTORY_TIERS }, suspended: false },
+      user: { tier: { in: DIRECTORY_LISTED_TIERS }, suspended: false },
     },
     include: PROFILE_INCLUDE,
   });
@@ -118,7 +119,7 @@ export async function getDirectoryMemberById(userId: string): Promise<DirectoryM
     where: {
       userId,
       listInDirectory: true,
-      user: { tier: { in: DIRECTORY_TIERS }, suspended: false },
+      user: { tier: { in: DIRECTORY_LISTED_TIERS }, suspended: false },
     },
     include: PROFILE_INCLUDE,
   });
@@ -160,7 +161,7 @@ export async function searchDirectoryMembers(query: string): Promise<DirectoryMe
     where: {
       userId: { in: hits.map((hit) => hit.id) },
       listInDirectory: true,
-      user: { tier: { in: DIRECTORY_TIERS }, suspended: false },
+      user: { tier: { in: DIRECTORY_LISTED_TIERS }, suspended: false },
     },
     include: PROFILE_INCLUDE,
   });
@@ -196,7 +197,7 @@ export async function getDirectoryRecommendations(viewerId: string): Promise<Dir
     listInDirectory: true,
     userId: { not: viewerId },
   } as const;
-  const visibleUser = { tier: { in: DIRECTORY_TIERS }, suspended: false } as const;
+  const visibleUser = { tier: { in: DIRECTORY_LISTED_TIERS }, suspended: false } as const;
 
   const viewerCommunities = viewer && !viewer.followsAllCommunities ? viewer.communities.map((c) => c.community) : [];
   const communityIds = viewerCommunities.map((community) => community.id);
@@ -293,7 +294,7 @@ export async function getSharedContext(viewerId: string, recipientId: string): P
   const [viewer, recipient] = await Promise.all([
     db.profile.findUnique({ where: { userId: viewerId }, select }),
     db.profile.findFirst({
-      where: { userId: recipientId, listInDirectory: true, user: { tier: { in: DIRECTORY_TIERS }, suspended: false } },
+      where: { userId: recipientId, listInDirectory: true, user: { tier: { in: DIRECTORY_LISTED_TIERS }, suspended: false } },
       select,
     }),
   ]);

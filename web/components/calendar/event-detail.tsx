@@ -38,7 +38,7 @@ import { formatDurationMinutes, formatTimestamp } from "@/lib/format-date";
 import { MessageMemberButton } from "@/components/members/message-member-button";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
 import { FEED_TYPE_LABELS } from "@/lib/feed";
-import { EventVisibility } from "@/lib/generated/prisma/enums";
+import { EventVisibility, Tier } from "@/lib/generated/prisma/enums";
 import type { EventNotificationBroadcastItem, EventAttendeeMessageItem } from "@/lib/events";
 
 function formatEventDateRange(startsAt: string, endsAt: string | null) {
@@ -232,7 +232,9 @@ export function EventDetail({
           )}
           {hostProfile && !isHost && (
             <>
-              <MessageMemberButton memberId={hostProfile.id} memberName={hostName} />
+              {hostProfile.tier !== Tier.friend && (
+                <MessageMemberButton memberId={hostProfile.id} memberName={hostName} />
+              )}
               <FollowMemberButton memberId={hostProfile.id} memberName={hostName} />
             </>
           )}

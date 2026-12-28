@@ -17,7 +17,7 @@ import {
   upsertSurveyDocument,
   upsertReviewItemDocument,
 } from "@/lib/meilisearch";
-import { DIRECTORY_TIERS } from "@/lib/members";
+import { DIRECTORY_LISTED_TIERS } from "@/lib/members";
 import { KnowledgeStatus, SurveyStatus } from "@/lib/generated/prisma/enums";
 
 /**
@@ -39,7 +39,7 @@ export async function syncProfileToIndex(userId: string): Promise<void> {
   const eligible =
     profile?.listInDirectory &&
     profile.user.tier !== null &&
-    DIRECTORY_TIERS.includes(profile.user.tier) &&
+    DIRECTORY_LISTED_TIERS.includes(profile.user.tier) &&
     !profile.user.suspended;
 
   if (!eligible) {

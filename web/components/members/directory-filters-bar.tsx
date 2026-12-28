@@ -9,7 +9,7 @@ import {
   SelectTrigger,
   SelectValue,
 } from "@/components/ui/select";
-import { DIRECTORY_TIERS, DIRECTORY_TIER_LABELS } from "@/lib/members";
+import { DIRECTORY_LISTED_TIERS, DIRECTORY_TIER_LABELS } from "@/lib/members";
 import { useDirectoryFilters, type DirectoryTierFilter } from "@/lib/stores/directory-filters";
 import { InterestAreaFilter } from "@/components/members/interest-area-filter";
 import { OpenToFilter } from "@/components/members/open-to-filter";
@@ -43,7 +43,7 @@ export function DirectoryFiltersBar({ availableSkills }: { availableSkills: { id
         </SelectTrigger>
         <SelectContent>
           <SelectItem value="all">All tiers</SelectItem>
-          {DIRECTORY_TIERS.map((value) => (
+          {DIRECTORY_LISTED_TIERS.map((value) => (
             <SelectItem key={value} value={value}>
               {DIRECTORY_TIER_LABELS[value]}
             </SelectItem>

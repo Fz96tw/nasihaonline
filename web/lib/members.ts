@@ -5,10 +5,17 @@ import { ApplicationAvailability, InterestArea, OpenToTag, Tier } from "@/lib/ge
 import type { City } from "@/lib/cities";
 import { TIER_LABELS } from "@/lib/validation/application-review";
 
-// Friend tier is excluded from the Directory entirely (§2.2/§4.5) — not
-// listed, searched, or filterable — in addition to having no Inbox access
-// (§4.7).
+// Tiers whose members can be picked, invited, mentioned or introduced: the
+// people pickers, invite lists, @mentions and Spotlight people cards (§4.5,
+// §4.19). Friend tier is left out because every one of those leads to the
+// Inbox, or to features Friends aren't offered (§2.2/§4.7).
 export const DIRECTORY_TIERS: Tier[] = [Tier.active, Tier.associate, Tier.student];
+
+// Tiers shown in the Member Directory itself: the listing, search, tier
+// filter and /members/[id] profile pages (§4.5). Friends have been listed
+// since 2026-12-28, with no Message or Request a 1:1 buttons, because they
+// still have no Inbox (§2.2).
+export const DIRECTORY_LISTED_TIERS: Tier[] = [Tier.active, Tier.associate, Tier.student, Tier.friend];
 
 // The subset of tiers that can send/receive Inbox messages and meeting
 // requests (§4.7) — Friend tier is excluded.

@@ -23,8 +23,9 @@ export async function generateMetadata({ params }: { params: { memberId: string 
  * from the old in-grid dialog to a real, deep-linkable page so there's room
  * below the profile fields for this member's contributions across every
  * content domain (§4.8/§4.9/§4.6/§4.13). Same visibility gate as the rest
- * of the Directory (getDirectoryMemberById 404s a non-listed or Friend-tier
- * id) so this can't be used to route around it.
+ * of the Directory (getDirectoryMemberById 404s an unlisted id) so this
+ * can't be used to route around it. Friend-tier profiles show here, without
+ * Message or Request a 1:1 (§2.2).
  */
 export default async function MemberProfilePage({ params }: { params: { memberId: string } }) {
   const user = await getSessionUser();

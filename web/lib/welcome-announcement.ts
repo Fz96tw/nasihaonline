@@ -4,7 +4,7 @@ import { Role } from "@/lib/generated/prisma/enums";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { createAndSendAnnouncement } from "@/lib/announcements-server";
 import { getWelcomeAnnouncementSettings } from "@/lib/settings";
-import { DIRECTORY_TIERS } from "@/lib/members";
+import { DIRECTORY_LISTED_TIERS } from "@/lib/members";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
@@ -34,14 +34,14 @@ export async function sendWelcomeAnnouncement(newUser: UserModel): Promise<void>
   const displayName = rawName || "a new member";
 
   // Only link to the Directory if the new member is actually visible there
-  // (Friend tier isn't Directory-eligible at all, and listInDirectory is a
-  // member-controlled opt-out) — otherwise the profile page would 404.
+  // (a tier with no Directory listing, or the member-controlled listInDirectory
+  // opt-out) — otherwise the profile page would 404.
   const profile = await db.profile.findUnique({
     where: { userId: newUser.id },
     select: { listInDirectory: true },
   });
   const isDirectoryVisible =
-    !!newUser.tier && DIRECTORY_TIERS.includes(newUser.tier) && profile?.listInDirectory !== false;
+    !!newUser.tier && DIRECTORY_LISTED_TIERS.includes(newUser.tier) && profile?.listInDirectory !== false;
 
   const directoryLink =
     isDirectoryVisible && APP_URL

@@ -46,7 +46,9 @@ export async function resolveRecipient(viewerId: string, recipient: string): Pro
   if (!query) throw new McpToolError("Say who the message is for (a member's name or id).");
 
   const [directory, prior] = await Promise.all([getDirectoryMembers(), priorContactIds(viewerId)]);
-  const directoryById = new Map(directory.map((member) => [member.id, member]));
+  // The Directory lists Friend-tier members too, but they have no Inbox (§2.2).
+  const reachable = directory.filter((member) => member.tier && INBOX_TIERS.includes(member.tier));
+  const directoryById = new Map(reachable.map((member) => [member.id, member]));
 
   // Everyone this member may contact: Directory-listed members + prior conversation partners.
   const priorUsers = await db.user.findMany({
@@ -54,7 +56,7 @@ export async function resolveRecipient(viewerId: string, recipient: string): Pro
     select: { id: true, name: true },
   });
   const pool = [
-    ...directory.map((member) => ({ id: member.id, name: member.name ?? "", titleSpecialty: member.titleSpecialty })),
+    ...reachable.map((member) => ({ id: member.id, name: member.name ?? "", titleSpecialty: member.titleSpecialty })),
     ...priorUsers.map((user) => ({ id: user.id, name: user.name ?? "", titleSpecialty: null })),
   ].filter((candidate) => candidate.id !== viewerId);
 

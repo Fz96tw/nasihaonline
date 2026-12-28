@@ -47,7 +47,7 @@ function matchesSearch(member: DirectoryMember, query: string) {
 }
 
 async function fetchDirectoryMembers(query: string): Promise<DirectoryMember[]> {
-  const response = await fetch(`/api/members${query ? `?q=${encodeURIComponent(query)}` : ""}`);
+  const response = await fetch(`/api/members?scope=directory${query ? `&q=${encodeURIComponent(query)}` : ""}`);
   if (!response.ok) throw new Error("Failed to load the member directory");
   const data = (await response.json()) as { members: DirectoryMember[] };
   return data.members;
