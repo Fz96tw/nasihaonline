@@ -12,7 +12,8 @@ import { FollowMemberButton } from "@/components/members/follow-member-button";
  * "Send Message" and "Request Meeting" both open into the Inbox domain
  * (§4.7) — no live chat entry point from the Directory. Neither is shown on
  * a Friend-tier member's card: Friend tier has no Inbox access at all
- * (§2.2), so there's nothing for either action to reach. Report is hidden
+ * (§2.2), so there's nothing for either action to reach. The full profile
+ * (`showHelper`) says so, rather than leaving the buttons silently missing. Report is hidden
  * on the compact Directory card (`showReport={false}`) but stays available
  * from the full profile view.
  */
@@ -87,6 +88,12 @@ export function MemberCardActions({
           <p className="max-w-xs text-right text-xs text-muted-foreground">
             <span className="font-semibold">Message</span> to say hello or ask a question.{" "}
             <span className="font-semibold">Request a 1:1</span> to schedule a call.
+          </p>
+        )}
+        {showHelper && isFriendTier && !isSelf && (
+          <p className="max-w-xs text-right text-xs text-muted-foreground">
+            {memberName} is a Friend of NASIHA. The Friend tier doesn&apos;t include Messages, so you can&apos;t
+            message them or request a 1:1. <span className="font-semibold">Follow</span> them to see what they share.
           </p>
         )}
       </div>

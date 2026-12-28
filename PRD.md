@@ -219,7 +219,7 @@ Routes: `POST /api/contributions/earn`, `POST /api/contributions/spend`, `GET /a
 
 ### 4.5 Member Directory
 
-- Grid of member cards: avatar thumbnail next to the member's name — the member's uploaded profile photo if set, otherwise the initials + brand-color fallback (§4.3) — title, country, tier badge, expertise tags, and two actions — **"Send Message"** and **"Request Meeting"** (both open into the Inbox domain, §4.7; there is no live chat entry point, from the Directory or from the Inbox page's own picker shortcuts, §4.7). **Friend-tier members are listed too (since 2026-12-28)**, with a Friend badge, but their cards and profiles have no Send Message/Request Meeting actions because Friend tier has no Inbox (§2.2/§4.7). A Friend's own `listInDirectory` opt-out still applies.
+- Grid of member cards: avatar thumbnail next to the member's name — the member's uploaded profile photo if set, otherwise the initials + brand-color fallback (§4.3) — title, country, tier badge, expertise tags, and two actions — **"Send Message"** and **"Request Meeting"** (both open into the Inbox domain, §4.7; there is no live chat entry point, from the Directory or from the Inbox page's own picker shortcuts, §4.7). **Friend-tier members are listed too (since 2026-12-28)**, with a Friend badge, but their cards and profiles have no Send Message/Request Meeting actions because Friend tier has no Inbox (§2.2/§4.7); a Friend's profile page says so in a one-line note under its actions, pointing to Follow instead. A Friend's own `listInDirectory` opt-out still applies.
 - Search: free-text across name, title, country, expertise.
 - Filter: by tier (All / Active / Associate / Student-Trainee / Friend).
 - Must respect per-user directory visibility preference (§4.3).
