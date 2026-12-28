@@ -185,7 +185,7 @@ After that, `test:all` keeps its schema up to date.
 
 ## Reference API routes
 
-- `GET /api/health` — public, uncached. Checks Postgres and Redis (2s timeout each) and returns 200 `{"ok":true,"db":"ok","redis":"ok"}`, or 503 with the failing one marked `"down"`. Used by the external uptime monitor, `scripts/deploy-vps.sh` and the VPS app healthcheck; see [`docs/Nasiha_Uptime_Monitoring_Runbook.md`](../docs/Nasiha_Uptime_Monitoring_Runbook.md)
+- `GET /api/health` — public, uncached. Checks Postgres and Redis (2s timeout each) and returns 200 `{"ok":true,"db":"ok","redis":"ok","commit":"<sha>"}`, or 503 with the failing one marked `"down"`. `commit` is the full commit the image was built from (`GIT_COMMIT`), or `null` when it wasn't set. Used by the external uptime monitor, the release deploy (`scripts/README.md`), `scripts/deploy-vps.sh` and the VPS app healthcheck; see [`docs/Nasiha_Uptime_Monitoring_Runbook.md`](../docs/Nasiha_Uptime_Monitoring_Runbook.md)
 - `GET|POST /api/example` — reference Redis-backed rate limiter (5 requests/minute per identifier)
 - `GET /api/protected/me` — reference protected route; 401 without a valid Clerk session, else the caller's local user record
 - `GET /api/admin/ping` — reference admin-only route; 401 unauthenticated, 403 non-admin, 200 for admins

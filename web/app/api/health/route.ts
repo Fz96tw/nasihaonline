@@ -4,7 +4,9 @@ import { redis } from "@/lib/redis";
 import { runHealthChecks } from "@/lib/health";
 
 // Public and unauthenticated on purpose: polled by the external uptime
-// monitor and by scripts/deploy-vps.sh. It is not under any protected prefix
+// monitor, by the release deploy (vps/deploy/nasiha-deploy.sh and
+// .github/workflows/deploy-prod.yml, which also read its `commit`) and by
+// scripts/deploy-vps.sh. It is not under any protected prefix
 // in middleware.ts, and GET skips the CSRF check.
 export const dynamic = "force-dynamic";
 

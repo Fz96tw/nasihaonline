@@ -12,7 +12,20 @@ export type HealthBody = {
   ok: boolean;
   db: DependencyStatus;
   redis: DependencyStatus;
+  // The full commit this image was built from (GIT_COMMIT, baked in by the
+  // build workflow and scripts/deploy-vps.sh), or null when it is missing or
+  // isn't a full SHA, e.g. a homelab build. The release deploy compares it with
+  // the commit it shipped, so it must never be a guess or a short SHA.
+  commit: string | null;
 };
+
+const FULL_COMMIT = /^[0-9a-f]{40}$/;
+
+/** The baked-in build commit, only if it is a full 40-character SHA. */
+export function buildCommit(value: string | undefined = process.env.GIT_COMMIT): string | null {
+  const commit = value?.trim().toLowerCase() ?? "";
+  return FULL_COMMIT.test(commit) ? commit : null;
+}
 
 export type HealthProbes = {
   db: () => Promise<unknown>;
@@ -45,8 +58,9 @@ async function probe(run: () => Promise<unknown>, timeoutMs: number): Promise<De
 export async function runHealthChecks(
   probes: HealthProbes,
   timeoutMs: number = HEALTH_TIMEOUT_MS,
+  commit: string | null = buildCommit(),
 ): Promise<{ status: 200 | 503; body: HealthBody }> {
   const [db, redis] = await Promise.all([probe(probes.db, timeoutMs), probe(probes.redis, timeoutMs)]);
   const ok = db === "ok" && redis === "ok";
-  return { status: ok ? 200 : 503, body: { ok, db, redis } };
+  return { status: ok ? 200 : 503, body: { ok, db, redis, commit } };
 }

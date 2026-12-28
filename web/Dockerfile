@@ -51,6 +51,15 @@ ENV NODE_OPTIONS=--max-old-space-size=4096
 # .next/cache/images at runtime for image optimization (container runs as root).
 RUN npm run build && rm -rf .next/cache
 
+# The full commit this image was built from, read by /api/health
+# (lib/health.ts). Declared after `next build` so a new commit only adds these
+# small layers and the cached build layers above are reused. The build workflow
+# (.github/workflows/build.yml) and scripts/deploy-vps.sh pass it; a homelab
+# build doesn't, and /api/health then reports commit: null.
+ARG GIT_COMMIT=""
+ENV GIT_COMMIT=$GIT_COMMIT
+LABEL org.opencontainers.image.revision=$GIT_COMMIT
+
 EXPOSE 3000
 
 CMD ["sh", "-c", "npx prisma migrate deploy && npx tsx prisma/seed.ts && npm run start"]

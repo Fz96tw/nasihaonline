@@ -46,9 +46,13 @@ Code: `web/app/api/health/route.ts` and `web/lib/health.ts`.
   dependency failed. Error details are never included.
 - It's public (no Clerk session needed), sends `Cache-Control: no-store`, and
   isn't rate-limited.
-- Also used by `scripts/deploy-vps.sh` step 8 (the deploy fails if it isn't
-  200) and by the `app` service healthcheck in `vps/docker-compose.yml`, so
-  `docker ps` shows `(unhealthy)` when it fails.
+- Both bodies also carry `"commit"`: the full commit the image was built
+  from, or `null` for an image built without one (homelab).
+- Also used by the release deploy (`vps/deploy/nasiha-deploy.sh` and
+  `.github/workflows/deploy-prod.yml`, which wait for a 200 that reports the
+  deployed commit), by `scripts/deploy-vps.sh`, and by the `app` service
+  healthcheck in `vps/docker-compose.yml`, so `docker ps` shows `(unhealthy)`
+  when it fails.
 
 ### Setting it up again
 
@@ -93,7 +97,8 @@ actually the problem.
    compose restart app` (or the failing service). Note that a redeploy with
    an unchanged image does **not** restart running containers, because
    `docker compose up -d` leaves them alone, so it's not a restart button.
-   Use `scripts/deploy-vps.sh` only to ship new code.
+   Ship new code with a release from Planwright (or `scripts/deploy-vps.sh`
+   by hand, see `scripts/README.md`).
 6. **Afterwards:** note what happened and the time window (UTC). If it's
    recurring, add it to the Production Resilience initiative.
 
@@ -102,6 +107,5 @@ actually the problem.
 `Clerk: unable to resolve handshake: JWT is expired …` and `Clock skew
 detected` in the app logs mean a browser came back with a Clerk session
 cookie that had expired days earlier. Clerk treats it as signed out. The
-VPS clock is NTP-synced. `deploy-vps.sh` greps recent app logs for "rror",
-so these lines often show up in deploy output. They don't mean the deploy
-failed.
+VPS clock is NTP-synced. They often show up in the app logs around a
+deploy. They don't mean the deploy failed.

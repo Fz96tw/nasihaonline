@@ -1,0 +1,279 @@
+# Production deploys of nasihaforyou.org, started by Planwright (Deploy on Release) or by hand from the
+# Actions tab. Planwright marks work Released only if a release run succeeds.
+#
+#   mode: check             -> check                 reports the live commit, changes nothing
+#   mode: release, rollback -> guard -> deploy       guard changes nothing; deploy does
+#
+# Follows "Workflow contract: what a deploy script must do" in docs/release-triggered-deploy-plan.md
+# (toddamerrill/Planwright), from its template docs/examples/deploy-workflows/deploy-prod.yml.
+# PLANWRIGHT marks what Planwright depends on: keep it exactly as written.
+#
+# The VPS is reached over SSH with a key that can run only vps/deploy/nasiha-deploy.sh, installed on the
+# VPS as /usr/local/bin/nasiha-deploy. It accepts `check` and `deploy <sha>` and nothing else: no shell and
+# no file copying. The images come from .github/workflows/build.yml; this file never builds. One-time setup,
+# rollback and deploying by hand are in scripts/README.md.
+
+name: Deploy to Production
+
+# PLANWRIGHT: the run name must contain deployment_id, in every mode. It is how Planwright finds its run.
+run-name: ${{ inputs.mode == 'check' && 'Check' || inputs.mode == 'rollback' && 'Rollback' || 'Deploy' }} ${{ inputs.deployment_id || 'by hand' }}
+
+on:
+  # Planwright starts the copy of this file on main, so "Use workflow from" is main. That says nothing about
+  # what is deployed. Only `sha` does.
+  workflow_dispatch:
+    inputs:
+      # PLANWRIGHT: not required, because a check doesn't send it. The guard refuses a deploy without it.
+      sha:
+        description: "Full 40-character commit to deploy. Leave empty for a check."
+        type: string
+      # Empty for a run started by hand. Planwright then treats it as a deploy made outside Planwright.
+      deployment_id:
+        description: "Planwright's ID for this run. Leave empty when running by hand."
+        type: string
+      # PLANWRIGHT: must be a `choice` that lists `check`.
+      mode:
+        type: choice
+        options: [release, rollback, check]
+        default: release
+      # PLANWRIGHT: always sent for a release. Optional, so runs by hand still work.
+      expected_live_sha:
+        description: "The commit believed to be in production. The deploy stops if it is wrong."
+        type: string
+
+permissions:
+  contents: read
+
+# One deploy at a time, and never cancel one halfway. A check gets a group of its own: a new run in a group
+# cancels the one already waiting there, so a check could otherwise cancel a deploy. The script on the VPS
+# also holds a lock, so a deploy by hand can't overlap one from here.
+concurrency:
+  group: ${{ inputs.mode == 'check' && format('check-prod-{0}', github.run_id) || 'deploy-prod' }}
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash # Also turns on pipefail.
+
+env:
+  PRODUCTION_BRANCH: main
+  IMAGE_APP: fz96tw/nasihaonline-app
+  IMAGE_WORKER: fz96tw/nasihaonline-worker
+  VPS_HOST: 50.6.224.185
+  VPS_USER: ubuntu
+  PROD_URL: https://nasihaforyou.org
+
+# Inputs reach the scripts through `env`, never as ${{ }} inside `run`, where a crafted value would run
+# as code.
+
+jobs:
+  # Answers "which commit is in production?" Planwright asks when an admin sets up releases, after any
+  # deploy it didn't start, and once a day.
+  check:
+    if: inputs.mode == 'check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Set up the deploy key
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Report the live commit
+        run: |
+          # The same lookup the guard uses: the running container's image tag, confirmed by /api/health.
+          if ! out=$(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" check); then
+            echo "::error::Couldn't read the live commit from the VPS, so it is unknown."
+            exit 1
+          fi
+          live=$(sed -n 's/^live=\([0-9a-f]\{40\}\) .*/\1/p' <<< "$out")
+          # Fail rather than guess.
+          if ! [[ "$live" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::The VPS answered '$out', which has no full commit, so the live commit is unknown."
+            exit 1
+          fi
+          # PLANWRIGHT: this title and this message, on a job that succeeds. Nothing else is read.
+          echo "::notice title=planwright-live-commit::actual=$live"
+
+  # Every reason to refuse a deploy, before anything changes. It only reads from the VPS.
+  guard:
+    if: inputs.mode != 'check'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      live: ${{ steps.live.outputs.live }}
+    env:
+      SHA: ${{ inputs.sha }}
+      MODE: ${{ inputs.mode }}
+      EXPECTED: ${{ inputs.expected_live_sha }}
+    steps:
+      - name: Refuse bad inputs
+        run: |
+          case "$MODE" in
+            release | rollback) ;;
+            *) echo "::error::Unknown mode '$MODE'."; exit 1 ;;
+          esac
+          if ! [[ "$SHA" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::sha must be a full 40-character commit."
+            exit 1
+          fi
+          if [ -n "$EXPECTED" ] && ! [[ "$EXPECTED" =~ ^[0-9a-f]{40}$ ]]; then
+            echo "::error::expected_live_sha must be a full 40-character commit."
+            exit 1
+          fi
+
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0 # The whole history, to compare commits.
+
+      # The branch is written in this file, not passed in, so a wrong setting in Planwright can't deploy
+      # a commit that was never merged.
+      - name: Refuse a commit that isn't on the production branch
+        run: |
+          if ! git merge-base --is-ancestor "$SHA" "origin/$PRODUCTION_BRANCH"; then
+            echo "::error::$SHA is not on $PRODUCTION_BRANCH."
+            exit 1
+          fi
+
+      # build.yml publishes one image per push to main. Deploying never builds, so what ships is what was
+      # built. A push with several commits has an image for its last commit only.
+      - name: Refuse a commit with no published image
+        run: |
+          for image in "$IMAGE_APP" "$IMAGE_WORKER"; do
+            if ! docker buildx imagetools inspect "$image:$SHA" > /dev/null; then
+              echo "::error::No image $image:$SHA on Docker Hub. Only the last commit of each push to main has one."
+              exit 1
+            fi
+          done
+
+      - name: Set up the deploy key
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      - name: Read what is live, and what was last attempted
+        id: live
+        run: |
+          if ! out=$(ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 "$VPS_USER@$VPS_HOST" check); then
+            echo "::error::Couldn't read the live commit from the VPS. Nothing was changed."
+            exit 1
+          fi
+          if ! [[ "$out" =~ ^live=([0-9a-f]{40})\ attempted=([0-9a-f]{40}|none)$ ]]; then
+            echo "::error::The VPS answered '$out', not a live and attempted commit. Nothing was changed."
+            exit 1
+          fi
+          echo "LIVE=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          echo "ATTEMPTED=${BASH_REMATCH[2]}" >> "$GITHUB_ENV"
+          echo "live=${BASH_REMATCH[1]}" >> "$GITHUB_OUTPUT"
+
+      # The approvals Planwright checked cover the commits after the one it believes is live. If that is
+      # wrong, unapproved work could ship unseen. Production already being on `sha` is fine: that is a
+      # retry of a deploy that failed after its rollout.
+      - name: Stop if production isn't where Planwright believes
+        run: |
+          if [ -z "$EXPECTED" ]; then
+            echo "expected_live_sha wasn't given, so this check is skipped."
+          elif [ "$LIVE" != "$EXPECTED" ] && [ "$LIVE" != "$SHA" ]; then
+            # PLANWRIGHT: this title and this message, on a job that fails. Planwright reads the real
+            # commit from it, corrects its record and shows the release again.
+            echo "::error title=planwright-live-mismatch::expected=$EXPECTED actual=$LIVE"
+            exit 1
+          fi
+
+      # Older code must not follow newer migrations, even from a deploy that failed. Going back on purpose
+      # is what rollback is for.
+      - name: Refuse to release an older commit
+        if: inputs.mode == 'release'
+        run: |
+          for newer in "$LIVE" "$ATTEMPTED"; do
+            [ "$newer" = "none" ] && continue
+            if ! git merge-base --is-ancestor "$newer" "$SHA"; then
+              echo "::error::$SHA doesn't contain $newer, which is live or was last attempted. Use rollback to go back."
+              exit 1
+            fi
+          done
+
+  # PLANWRIGHT: the run must succeed only if the new version is live and working. Never use
+  # continue-on-error here, and end as failed after an automatic rollback.
+  deploy:
+    needs: guard # Skipped with it when the mode is check.
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      SHA: ${{ inputs.sha }}
+      PREVIOUS: ${{ needs.guard.outputs.live }}
+    steps:
+      - name: Set up the deploy key
+        env:
+          DEPLOY_KEY: ${{ secrets.VPS_DEPLOY_SSH_KEY }}
+          KNOWN_HOSTS: ${{ secrets.VPS_SSH_KNOWN_HOSTS }}
+        run: |
+          install -d -m 700 ~/.ssh
+          printf '%s\n' "$DEPLOY_KEY" > ~/.ssh/deploy_key
+          chmod 600 ~/.ssh/deploy_key
+          printf '%s\n' "$KNOWN_HOSTS" > ~/.ssh/known_hosts
+
+      # On the VPS: checks the commit is on main, pulls its images, syncs and validates its compose file,
+      # syncs the backup scripts, pins the tag, recreates only app and worker and waits until the app
+      # reports this commit. If it doesn't, the script puts the previous version back and fails.
+      - name: Deploy on the VPS
+        run: |
+          ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 "$VPS_USER@$VPS_HOST" "deploy $SHA"
+
+      # The VPS can only check itself on its own port. This proves the public site serves the new commit.
+      - name: Confirm nasihaforyou.org serves this commit
+        id: public
+        run: |
+          for i in $(seq 1 12); do
+            body=$(curl -s --max-time 10 -w '\n%{http_code}' "$PROD_URL/api/health" || true)
+            code=$(tail -n 1 <<< "$body")
+            commit=$(head -n -1 <<< "$body" | { grep -oE '"commit":"[0-9a-f]{40}"' || true; } | head -n 1 | cut -d'"' -f4)
+            if [ "$code" = "200" ] && [ "$commit" = "$SHA" ]; then
+              echo "$PROD_URL is healthy and serving $SHA."
+              exit 0
+            fi
+            echo "...attempt $i: HTTP $code, commit '$commit'"
+            sleep 5
+          done
+          echo "::error::$PROD_URL didn't report $SHA as healthy."
+          exit 1
+
+      - name: Put the previous version back
+        if: failure() && steps.public.outcome == 'failure'
+        run: |
+          if [ "$PREVIOUS" = "$SHA" ]; then
+            echo "::error::Production was already on $SHA before this run, so there is no earlier version to restore."
+          elif ssh -i ~/.ssh/deploy_key -o BatchMode=yes -o IdentitiesOnly=yes -o StrictHostKeyChecking=yes \
+            -o ConnectTimeout=20 -o ServerAliveInterval=30 "$VPS_USER@$VPS_HOST" "deploy $PREVIOUS"; then
+            echo "::error::Rolled back to $PREVIOUS. This run still fails: $SHA is not live."
+          else
+            echo "::error::Rolling back to $PREVIOUS failed too. Check the VPS now."
+          fi
+          exit 1
+
+      # The homepage is prerendered during the image build with no database, so its communities list is
+      # empty until it is rebuilt on a request. Ask for it now so the first visitor gets the real one.
+      # A warning only, as before: the new version is already live and healthy.
+      - name: Warm the homepage
+        run: |
+          for _ in $(seq 1 10); do
+            if curl -s --max-time 15 "$PROD_URL/" | grep -q 'community-desc-'; then
+              echo "Homepage is serving the live communities list."
+              exit 0
+            fi
+            sleep 3
+          done
+          echo "::warning::The homepage still has no communities after ~30s. Check that the database has communities and the app logs."

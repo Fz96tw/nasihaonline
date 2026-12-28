@@ -147,7 +147,11 @@ services:
     # Come back on their own after a host reboot (2026-11-20 outage: these
     # six had no policy and stayed down while the proxy/LiveKit restarted).
     restart: unless-stopped
-    image: fz96tw/nasihaonline-app:latest
+    # Pinned to one commit: NASIHA_IMAGE_TAG is the full 40-character SHA in
+    # this directory's .env, written by vps/deploy/nasiha-deploy.sh on every
+    # deploy, so a manual `docker compose up -d` keeps the deployed version.
+    # Compose refuses to start without it rather than fall back to :latest.
+    image: fz96tw/nasihaonline-app:${NASIHA_IMAGE_TAG:?NASIHA_IMAGE_TAG must be set in .env, see scripts/README.md}
     ports:
       - "3010:3000"
     environment:
@@ -240,7 +244,8 @@ services:
     # Come back on their own after a host reboot (2026-11-20 outage: these
     # six had no policy and stayed down while the proxy/LiveKit restarted).
     restart: unless-stopped
-    image: fz96tw/nasihaonline-worker:latest
+    # Same pinned commit as app (see app above).
+    image: fz96tw/nasihaonline-worker:${NASIHA_IMAGE_TAG:?NASIHA_IMAGE_TAG must be set in .env, see scripts/README.md}
     command: ["npm", "run", "worker"]
     environment:
       DATABASE_URL: postgresql://nasiha:nasiha@postgres:5432/nasiha?schema=public

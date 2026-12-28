@@ -1,25 +1,165 @@
 # Deploying to production
 
+Production (`nasihaforyou.org`, the Bluehost VPS) is deployed by a **release
+in Planwright**. Homelab (`test.nasihaforyou.org`) is unchanged: it rebuilds
+from its own checkout (`cd homelab && docker compose up -d --build app
+worker`) and stays the place to try a change before releasing it.
+
+## How a release works
+
+1. **Every push to `main` builds once.** `.github/workflows/build.yml` builds
+   `web/` and pushes `fz96tw/nasihaonline-app:<sha>` and
+   `fz96tw/nasihaonline-worker:<sha>` (the same image under both names),
+   tagged with the full 40-character commit, with that commit baked in as
+   `GIT_COMMIT`. It runs no tests (owner's decision, 2026-12-28; tests run
+   locally), but `next build` type-checks, so code that doesn't compile has no
+   image. A newer push never cancels a running build. Pull requests never run
+   it, so they never see the Docker Hub token. Only the last commit of each
+   push gets an image.
+2. **Planwright offers a commit for release** once that run has succeeded and
+   its objectives are approved.
+3. **Release starts `.github/workflows/deploy-prod.yml`** with the commit
+   (`sha`), Planwright's `deployment_id` and the commit it believes is live
+   (`expected_live_sha`). The workflow follows Planwright's contract
+   ("Workflow contract" in `docs/release-triggered-deploy-plan.md`,
+   toddamerrill/Planwright):
+   - **guard** changes nothing. It refuses a malformed `sha`, one that isn't
+     on `main`, or one with no published image, before connecting to the VPS.
+     It then asks the VPS what is live (`check`), and stops with
+     `::error title=planwright-live-mismatch::expected=… actual=…` if
+     production is on neither `expected_live_sha` nor `sha`. A release also
+     refuses a commit older than the live one or the last one attempted.
+   - **deploy** runs `deploy <sha>` on the VPS (below), then checks that
+     `https://nasihaforyou.org/api/health` is healthy and reports `<sha>`. If
+     it doesn't, it deploys the previous commit again and the run fails.
+     Finally it warms the homepage (a warning only, as before).
+   - Only one deploy runs at a time and none is ever cancelled. A check runs in
+     a group of its own, so it can't cancel a waiting deploy.
+4. **Planwright marks the work Released only if the run succeeds.** A run that
+   rolled back still fails.
+
+`mode: check` (Planwright's Detect, and its daily check) reports
+`::notice title=planwright-live-commit::actual=<sha>` and changes nothing. If
+the live commit can't be read, the check fails and reports no commit.
+
+### On the VPS: `nasiha-deploy`
+
+The workflow reaches the VPS with a deploy-only SSH key whose
+`authorized_keys` line forces `/usr/local/bin/nasiha-deploy` (from
+`vps/deploy/nasiha-deploy.sh`). The key gets no shell, no pty, no forwarding
+and no `scp`/`sftp`: whatever the client asks to run, sshd runs this script,
+which accepts exactly `check` or `deploy <full commit>`.
+
+- `check` prints `live=<sha> attempted=<sha|none>`. The live commit is the
+  running app container's image tag, and it counts only if `/api/health` on
+  the VPS's own port (127.0.0.1:3010) reports the same full commit.
+- `deploy <sha>` takes a lock (one deploy at a time, including by hand),
+  checks with GitHub that the commit is on `main`, pulls its two images,
+  downloads that commit's `vps/docker-compose.yml`, `scripts/backup.sh` and
+  `scripts/restore.sh` from GitHub, and validates the compose file with
+  `docker compose config`. Only then does it change anything: it saves the
+  current compose file and `.env`, records the commit as attempted, writes
+  `NASIHA_IMAGE_TAG=<sha>` into `.env`, installs the compose file and backup
+  scripts, recreates **only `app` and `worker`**, and waits up to ~3 minutes
+  for `/api/health` to answer 200 with this commit. If it doesn't, it puts the
+  saved compose file and `.env` back, recreates app and worker on the previous
+  version, and fails.
+- If other services changed in the compose file, it says so: they aren't
+  recreated. Apply them by hand (`cd /home/ubuntu/nasiha && docker compose up
+  -d <service>`).
+
+`vps/docker-compose.yml` runs app and worker at
+`${NASIHA_IMAGE_TAG:?…}`, never `:latest`. The tag lives in
+`/home/ubuntu/nasiha/.env`, so a manual `docker compose up -d` keeps the
+deployed version, and compose refuses to run at all if the tag is missing
+(that includes the nightly backup's `docker compose exec`, so don't remove
+the line).
+
+## One-time setup (the owner, by hand)
+
+1. **Merge to `main`** (this branch), which also runs the first build.
+2. **Repository settings on GitHub** (Settings → Secrets and variables →
+   Actions):
+   - Variable `NEXT_PUBLIC_CLERK_PUBLISHABLE_KEY`: the value in
+     `homelab/.env` (public by design; the build refuses to run without it).
+   - Secret `DOCKERHUB_USERNAME` (`fz96tw`) and `DOCKERHUB_TOKEN`: a Docker
+     Hub access token with Read & Write on the two repositories.
+   - Secret `VPS_DEPLOY_SSH_KEY`: the private half of the new deploy key.
+   - Secret `VPS_SSH_KNOWN_HOSTS`: the VPS host key line, from
+     `ssh-keyscan -t ed25519 50.6.224.185` (compare its fingerprint with
+     `ssh 50.6.224.185 'ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub'`).
+3. **A new key only for deploys** (don't reuse your own):
+   `ssh-keygen -t ed25519 -N '' -C nasiha-release-deploy -f nasiha-release-deploy`.
+4. **Install the script and the key on the VPS** (with your own access):
+
+   ```bash
+   scp vps/deploy/nasiha-deploy.sh 50.6.224.185:/tmp/nasiha-deploy
+   ssh 50.6.224.185 'sudo install -o root -g root -m 755 /tmp/nasiha-deploy /usr/local/bin/nasiha-deploy'
+   # One line, appended to ~ubuntu/.ssh/authorized_keys:
+   restrict,command="/usr/local/bin/nasiha-deploy" ssh-ed25519 AAAA… nasiha-release-deploy
+   ```
+
+   The script is not updated by deploys, on purpose: it is the security
+   boundary. Reinstall it the same way after changing it.
+5. **Pin the first version by hand**: once the first build has published an
+   image for `main`'s tip, check out that commit and run
+   `./scripts/deploy-vps.sh` (below). It writes `NASIHA_IMAGE_TAG` and
+   installs the pinned compose file. Until then production keeps running
+   `:latest`, and `check` fails because the live commit is unknown.
+6. **In Planwright**: approve Actions: write for the Planwright GitHub App,
+   click Detect (it should report the commit from step 5), and set the
+   project's deploy setting to **Deploy on Release**.
+
+Check the key's limits once from your machine:
+`ssh -i nasiha-release-deploy ubuntu@50.6.224.185 check` prints the live
+commit; `… ubuntu@50.6.224.185 ls`, `… -t …` (a shell) and
+`scp -i nasiha-release-deploy somefile ubuntu@50.6.224.185:` are all refused.
+
+## Rolling back
+
+Run **Deploy to Production** from the Actions tab with `mode: rollback` and
+`sha` set to the earlier commit (it must be on `main` and have an image; every
+`main` push since the cutover has one). A rollback skips only the "not older
+than live" check, and goes through the same health wait and automatic undo.
+Afterwards click Detect in Planwright, so it records the commit that is live.
+
+**What a rollback does not undo:**
+- **Database migrations and seeding.** They run when the app container starts
+  (`prisma migrate deploy && prisma/seed.ts`), and nothing reverses them. Code
+  older than a migration it doesn't know about usually keeps working (extra
+  columns and tables are ignored), but a migration that dropped or renamed
+  something the old code needs will break it: restore the database from a
+  backup in that case (`docs/Nasiha_Backup_and_Restore_Runbook.md`).
+- **Changes to services other than app and worker**, if you applied them by
+  hand.
+- **Data written meanwhile**, emails sent and other side effects.
+- A release refuses anything older than the commit last *attempted*, even
+  one that failed and rolled back, because it may already have migrated the
+  database. To go back past it, use `rollback`.
+
+## Deploying by hand (GitHub or Planwright unavailable)
+
 ```bash
 ./scripts/deploy-vps.sh
 ```
 
-Builds the app/worker image from the current git `HEAD`, pushes it to Docker
-Hub (`fz96tw/nasihaonline-app`/`-worker`, tagged both `latest` and the short
-git SHA), then pulls and recreates `app`/`worker` on the VPS
-(`nasihaforyou.org`). Refuses to run with uncommitted changes, so the
-deployed image always traces back to a real commit. Ends with a health check
-against the live site.
+Builds the image for the current `HEAD` on this machine, pushes it to Docker
+Hub tagged with the full commit, copies this checkout's compose file and
+backup scripts to the VPS and runs `nasiha-deploy deploy <sha> --from-dir
+…` there with your own SSH access, so it gets the same lock, pin, health wait
+and automatic rollback without asking GitHub. It then checks the public site
+serves the commit and warms the homepage. Requires `docker login`, your VPS
+SSH alias and a clean working tree.
 
-There's no equivalent script for `test.nasihaforyou.org` (homelab) — that
-deployment rebuilds from its own local checkout, so `cd homelab && docker
-compose up -d --build app worker` (after `git pull` if needed) already *is*
-its whole deploy step. Verify a change there first, then run the script
-above to promote it to the VPS.
-
-This is a manual, deliberate promotion step, not a CI/CD pipeline — nothing
-runs on push. Requires `docker login` (Docker Hub) and the VPS SSH alias
-already configured.
+- Deploy a commit that is on `main`. Planwright checks that what it releases
+  contains the live commit, so a live commit from another branch stops every
+  release until `main` is live again.
+- Planwright doesn't see a deploy by hand until its next check; click Detect
+  afterwards.
+- If even the VPS script can't be used, the last resort is editing
+  `NASIHA_IMAGE_TAG` in `/home/ubuntu/nasiha/.env` to a published commit and
+  running `docker compose pull app worker && docker compose up -d app worker`
+  there.
 
 # Backup / restore scripts
 
