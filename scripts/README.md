@@ -102,10 +102,20 @@ the line).
    The script is not updated by deploys, on purpose: it is the security
    boundary. Reinstall it the same way after changing it.
 5. **Pin the first version by hand**: once the first build has published an
-   image for `main`'s tip, check out that commit and run
-   `./scripts/deploy-vps.sh` (below). It writes `NASIHA_IMAGE_TAG` and
-   installs the pinned compose file. Until then production keeps running
-   `:latest`, and `check` fails because the live commit is unknown.
+   image for `main`'s tip, run the VPS script once with the deploy key:
+
+   ```bash
+   ssh -i nasiha-release-deploy ubuntu@50.6.224.185 "deploy <full commit of main's tip>"
+   ```
+
+   It does what a release does on the VPS (writes `NASIHA_IMAGE_TAG`,
+   installs the pinned compose file, recreates app and worker, waits for
+   health, rolls back on failure) and uses the image GitHub built, unlike
+   `./scripts/deploy-vps.sh`, which would rebuild it on your machine. Warm
+   the homepage afterwards by loading it once. Until this is done production
+   runs `:latest`, and `check` fails because the live commit is unknown, so
+   the workflow can't do this first deploy itself. (Done 2026-12-28 with
+   `5b0ce053`.)
 6. **In Planwright**: approve Actions: write for the Planwright GitHub App,
    click Detect (it should report the commit from step 5), and set the
    project's deploy setting to **Deploy on Release**.
