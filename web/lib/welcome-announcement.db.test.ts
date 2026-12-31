@@ -1,5 +1,6 @@
-// DB-backed test: the welcome-new-member Announcement is hidden from the
-// member it welcomes (feed, bell, email) but still reaches everyone else.
+// DB-backed test: the welcome-new-member Announcement skips the member it
+// welcomes for bell + email, shows in their own feed with copy addressed to
+// them (welcomeSelfView), and reaches everyone else unchanged.
 // Same safety rules as the other .db.test.ts files: runs only against a
 // scratch/test database, e.g.
 //   REFLECTION_TEST_DATABASE_URL=postgresql://…/some_scratch_db npm run test:db
@@ -32,11 +33,6 @@ describe("Welcome announcement is hidden from its own subject (DB-backed)", { sk
   let regularAnnouncementId: string;
   const emailedTo: string[] = [];
   const originalWarn = console.warn;
-
-  const feedAnnouncementIds = async (viewerId: string) => {
-    const page = await getFeedPage({ cursor: null, pageSize: 50, types: ["announcement"], viewerId });
-    return page.items.map((item) => item.id);
-  };
 
   before(async () => {
     ({ db } = await import("@/lib/db"));
@@ -97,15 +93,21 @@ describe("Welcome announcement is hidden from its own subject (DB-backed)", { sk
     assert.equal(regular.welcomeSubjectId, null);
   });
 
-  it("[AC:a28bcc71:ac_1] hides the welcome post from the new member's own feed", async () => {
-    const ids = await feedAnnouncementIds(newMemberId);
-    assert.ok(!ids.includes(announcementId), "new member should not see their own welcome");
-    assert.ok(ids.includes(regularAnnouncementId), "new member should still see other announcements");
+  // Supersedes a28bcc71 ac_1 (welcome post hidden from the new member's own
+  // feed): it's now shown to them, addressed to them.
+  it("shows the welcome post in the new member's own feed, addressed to them", async () => {
+    const page = await getFeedPage({ cursor: null, pageSize: 50, types: ["announcement"], viewerId: newMemberId });
+    const own = page.items.find((item) => item.id === announcementId);
+    assert.ok(own, "new member should see their own welcome");
+    assert.equal(own.title, "Welcome to the Nasiha community!");
+    assert.ok(page.items.some((item) => item.id === regularAnnouncementId), "new member should still see other announcements");
   });
 
-  it("[AC:a28bcc71:ac_2] still shows the welcome post to other members", async () => {
-    const ids = await feedAnnouncementIds(otherMemberId);
-    assert.ok(ids.includes(announcementId));
+  it("[AC:a28bcc71:ac_2] still shows the welcome post to other members, with the community copy", async () => {
+    const page = await getFeedPage({ cursor: null, pageSize: 50, types: ["announcement"], viewerId: otherMemberId });
+    const item = page.items.find((i) => i.id === announcementId);
+    assert.ok(item);
+    assert.equal(item.title, "Welcome, Test new!");
   });
 
   it("[AC:a28bcc71:ac_3] skips the new member's bell notification and email but not other members'", async () => {

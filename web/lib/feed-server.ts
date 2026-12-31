@@ -56,6 +56,7 @@ import { ORGANIZATION_AVATAR_URL } from "@/lib/system-user-id";
 import { reflectionImageUrl } from "@/lib/reflection-images";
 import { CURATED_ARTICLE_PLACEHOLDER_IMAGE, curatedArticleOpenHref, getCuratedArticleImageUrl } from "@/lib/curated-articles";
 import { FROM_THE_WEB_FORUM_SLUG } from "@/lib/forums";
+import { welcomeSelfView } from "@/lib/welcome-self-view";
 
 const DEFAULT_PAGE_SIZE = 20;
 /** Articles in the What's New "From the Web" carousel row (§4.18). */
@@ -646,10 +647,8 @@ export async function getFeedPage(params: {
     sentAt: { not: null },
     retractedAt: null,
     showInFeed: true,
-    // A welcome-new-member post is addressed to everyone else, so it's left
-    // out of the welcomed member's own feed. The explicit `null` branch keeps
-    // every other Announcement (a bare `not` would drop NULL rows in SQL).
-    ...(viewerId ? { OR: [{ welcomeSubjectId: null }, { welcomeSubjectId: { not: viewerId } }] } : {}),
+    // A welcome-new-member post is shown to the welcomed member too, but with
+    // copy addressed to them (welcomeSelfView, applied in the mapping below).
     ...(before ? { sentAt: beforeRange } : {}),
     ...(announcementHitIds ? { id: { in: announcementHitIds } } : {}),
   };
@@ -909,7 +908,7 @@ export async function getFeedPage(params: {
         }),
     !wants("announcement") || announcementHitIds?.length === 0 ? Promise.resolve([]) : db.announcement.findMany({
       where: announcementWhere,
-      select: { id: true, title: true, body: true, heroImageUrl: true, sentAt: true, welcomeTier: true, digestPeriodEnd: true, digestContent: true },
+      select: { id: true, title: true, body: true, heroImageUrl: true, sentAt: true, welcomeTier: true, welcomeSubjectId: true, digestPeriodEnd: true, digestContent: true },
       orderBy: { sentAt: "desc" },
       take: fetchSize,
     }),
@@ -1647,16 +1646,20 @@ export async function getFeedPage(params: {
       // No hero image → a linked image in the body stands in, shown at its
       // natural size like a Library body image rather than cropped as a banner.
       const bodyImageUrl = heroImageUrl ? undefined : allForumPostImageUrls(announcement.body, 1)[0];
+      // The welcomed member sees their own welcome post addressed to them.
+      const selfView =
+        viewerId && announcement.welcomeSubjectId === viewerId ? welcomeSelfView(announcement.welcomeTier) : null;
+      const body = selfView?.body ?? announcement.body;
       return {
       type: "announcement",
       id: announcement.id,
-      title: announcement.title,
+      title: selfView?.title ?? announcement.title,
       ...(announcement.digestPeriodEnd ? { isDigest: true } : {}),
       // `[label](url)` links collapse to their label so the feed excerpt never shows raw markdown.
       excerpt:
         digestSummary && !query
           ? digestSummary
-          : excerptOf(stripPastedImageTokens(announcement.body).replace(/\[([^\]]+)\]\(https?:\/\/[^\s()]+\)/g, "$1")),
+          : excerptOf(stripPastedImageTokens(body).replace(/\[([^\]]+)\]\(https?:\/\/[^\s()]+\)/g, "$1")),
       href: query
         ? `/whats-new/announcements/${announcement.id}?q=${encodeURIComponent(query)}`
         : `/whats-new/announcements/${announcement.id}`,
@@ -1839,17 +1842,19 @@ export type AnnouncementDetail = {
  * (previously only ever rendered as an inbox Notification), so this is a
  * new read path introduced for the feed's click-through.
  */
-export async function getSentAnnouncement(id: string): Promise<AnnouncementDetail | null> {
+export async function getSentAnnouncement(id: string, viewerId?: string | null): Promise<AnnouncementDetail | null> {
   const announcement = await db.announcement.findUnique({
     where: { id },
-    select: { id: true, title: true, body: true, heroImageUrl: true, sentAt: true, retractedAt: true, welcomeTier: true, digestContent: true },
+    select: { id: true, title: true, body: true, heroImageUrl: true, sentAt: true, retractedAt: true, welcomeTier: true, welcomeSubjectId: true, digestContent: true },
   });
   if (!announcement || !announcement.sentAt || announcement.retractedAt) return null;
+  const selfView =
+    viewerId && announcement.welcomeSubjectId === viewerId ? welcomeSelfView(announcement.welcomeTier) : null;
 
   return {
     id: announcement.id,
-    title: announcement.title,
-    body: announcement.body,
+    title: selfView?.title ?? announcement.title,
+    body: selfView?.body ?? announcement.body,
     sentAt: announcement.sentAt.toISOString(),
     author: BOARD_SENDER,
     imageUrl: getAnnouncementHeroImageUrl(announcement.heroImageUrl),

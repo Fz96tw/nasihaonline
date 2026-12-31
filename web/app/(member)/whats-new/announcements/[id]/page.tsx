@@ -13,7 +13,8 @@ import { HighlightText } from "@/components/highlight-text";
 import { FEED_TYPE_LABELS } from "@/lib/feed";
 
 export async function generateMetadata({ params }: { params: { id: string } }): Promise<Metadata> {
-  const announcement = await getSentAnnouncement(params.id);
+  const user = await getSessionUser();
+  const announcement = await getSentAnnouncement(params.id, user?.id);
   return { title: announcement ? announcement.title : "Announcement not found" };
 }
 
@@ -28,7 +29,7 @@ export default async function AnnouncementDetailPage({
   const user = await getSessionUser();
   if (!user) redirect("/sign-in");
 
-  const announcement = await getSentAnnouncement(params.id);
+  const announcement = await getSentAnnouncement(params.id, user.id);
   if (!announcement) notFound();
   const q = searchParams.q?.trim() || undefined;
 

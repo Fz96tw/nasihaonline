@@ -1,0 +1,22 @@
+import type { Tier } from "@/lib/generated/prisma/enums";
+import { INBOX_TIERS } from "@/lib/members";
+
+const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
+
+/**
+ * The welcome-new-member Announcement's stored title/body speak to the rest
+ * of the community ("please join us in welcoming…"). When the welcomed member
+ * themselves views it (welcomeSubjectId === viewer), the feed and detail page
+ * swap in this copy addressed to them instead. Render-time only — the stored
+ * row, search index and everyone else's view are unchanged.
+ */
+export function welcomeSelfView(tier: Tier | null): { title: string; body: string } {
+  const canBeMessaged = !!tier && INBOX_TIERS.includes(tier);
+  const profileLink = APP_URL ? `\n\n[Complete your profile](${APP_URL}/profile)` : "";
+  return {
+    title: "Welcome to the Nasiha community!",
+    body: canBeMessaged
+      ? `We've let the community know you've joined — members may stop by your Inbox to say hello. Take a moment to fill out your profile so they can get to know you.${profileLink}`
+      : `We've let the community know you've joined as a Friend of Nasiha. Take a moment to fill out your profile so members can get to know you.${profileLink}`,
+  };
+}
