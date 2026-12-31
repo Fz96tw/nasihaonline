@@ -17,6 +17,6 @@ export function welcomeSelfView(tier: Tier | null): { title: string; body: strin
     title: "Welcome to the Nasiha community!",
     body: canBeMessaged
       ? `We've let the community know you've joined — members may stop by your Inbox to say hello. Take a moment to fill out your profile so they can get to know you.${profileLink}`
-      : `We've let the community know you've joined as a Friend of Nasiha. Take a moment to fill out your profile so members can get to know you.${profileLink}`,
+      : `We've let the community know you've joined as a Friend of Nasiha. As a Friend you can follow members, join forum discussions, explore the Library, and attend events. Friends don't have an Inbox, so following and the forums are the best ways to connect. Take a moment to fill out your profile so members can get to know you.${profileLink}`,
   };
 }
