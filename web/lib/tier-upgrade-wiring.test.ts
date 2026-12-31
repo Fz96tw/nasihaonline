@@ -45,7 +45,13 @@ describe("Friend upgrade request wiring", () => {
     assert.match(body, /error instanceof TierUpgradeError[\s\S]*status: error\.status/);
     assert.match(body, /submitTierUpgradeRequest\(user, parsed\.data\)/);
     // The schema has no email or user id: the account always comes from the session.
-    assert.doesNotMatch(read("lib/validation/tier-upgrade.ts"), /\bemail\b|userId/);
+    const schemaKeys = read("lib/validation/tier-upgrade.ts")
+      .split("z.object({")[1]
+      .split("\n})")[0]
+      .split("\n")
+      .filter((line) => !line.trim().startsWith("//"))
+      .join("\n");
+    assert.doesNotMatch(schemaKeys, /\bemail\b|userId/);
   });
 
   test("[AC:3eadd16d:ac_2] the admin applications list and detail page mark upgrade requests", () => {

@@ -88,6 +88,9 @@ export async function submitTierUpgradeRequest(
       requestedTier: input.requestedTier,
       expertiseToShare: input.expertiseToShare || null,
       whyJoin: input.whyJoin,
+      // No DB default on these list columns — /join blanks them the same way.
+      availability: [],
+      interestAreas: [],
       // They accepted the Code of Conduct when they joined as a Friend; the
       // column is required, so record the request time as the re-affirmation.
       codeOfConductAcceptedAt: new Date(),
