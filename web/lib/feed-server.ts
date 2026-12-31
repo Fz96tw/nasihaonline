@@ -539,9 +539,11 @@ export async function getFeedPage(params: {
     // Inbox group messages (§4.7) only ever surface in the Inbox — the
     // feed's search mode already finds them through getInboxList.
     isGroupMessage: false,
-    // externalArticleId: null — same for a curated article's discussion,
-    // which surfaces on the article's own row instead.
-    ...(query ? {} : { eventId: null, knowledgeItemId: null, externalArticleId: null }),
+    // A curated From the Web article's discussion thread IS listed here:
+    // its replies are member posts, so they surface as Forum reply rows
+    // (never a "New thread" row — the opening post is the automatic
+    // "share your thoughts below", see the forumThreads.flatMap branch).
+    ...(query ? {} : { eventId: null, knowledgeItemId: null }),
     // lastActivityAt (bumped by every new reply, see createForumPost) is
     // the sort/cursor field here rather than createdAt, so a thread with
     // fresh activity resurfaces near the top instead of only ever
@@ -556,9 +558,31 @@ export async function getFeedPage(params: {
     // Help wanted: any thread flagged as a help request, in whichever forum it was posted
     // (active: a switched-off forum's threads stay out of it).
     ...(params.helpOnly ? { isHelpRequest: true, forum: { active: true } } : {}),
-    ...(authorIds
-      ? { AND: [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] }
-      : {}),
+    AND: [
+      ...(authorIds ? [{ OR: [{ authorId: { in: authorIds } }, { posts: { some: { authorId: { in: authorIds } } } }] }] : []),
+      // An article discussion only while its article is published, and —
+      // under "only my communities" — only for an untagged article or one
+      // tagged with the viewer's communities (same rule as the article rows).
+      {
+        OR: [
+          { externalArticleId: null },
+          {
+            externalArticle: {
+              status: ExternalArticleStatus.approved,
+              approvedAt: { not: null },
+              ...(params.communityIds?.length
+                ? {
+                    OR: [
+                      { communities: { none: {} } },
+                      { communities: { some: { communityId: { in: params.communityIds } } } },
+                    ],
+                  }
+                : {}),
+            },
+          },
+        ],
+      },
+    ],
     // Same suspended-author exclusion as eventWhere above — the thread's
     // own starter, not whoever posted the latest reply (a suspended
     // member's individual replies within an otherwise-live thread are a
@@ -801,6 +825,9 @@ export async function getFeedPage(params: {
         createdAt: true,
         lastActivityAt: true,
         isHelpRequest: true,
+        externalArticleId: true,
+        // A From the Web discussion's reply row carries its article's community tags.
+        externalArticle: { select: { communities: { select: { community: { select: { name: true } } } } } },
         author: { select: AUTHOR_SELECT },
         forum: { select: { name: true, slug: true, category: { select: { communityId: true, community: { select: { name: true } } } } } },
         // Latest post's author + body — a bump from a reply should credit
@@ -871,8 +898,10 @@ export async function getFeedPage(params: {
       // thread must still surface at the top). Merged by id; the
       // forumThreads.flatMap branch below only emits whichever row's own
       // timestamp falls inside the page's cursor window.
+      // Article discussions are left out of the createdAt query: they never
+      // get a "New thread" row, so they'd only take slots from real threads.
       : Promise.all([
-          fetchForumThreads(forumWhere, { createdAt: "desc" }),
+          fetchForumThreads({ ...forumWhere, AND: [...forumWhere.AND, { OR: [{ externalArticleId: null }] }] }, { createdAt: "desc" }),
           fetchForumThreads(forumReplyWhere, { lastActivityAt: "desc" }),
         ]).then(([byCreated, byActivity]) => {
           const seen = new Set(byCreated.map((thread) => thread.id));
@@ -970,9 +999,10 @@ export async function getFeedPage(params: {
 
   // Curated "From the Web" articles — admin-approved links only. Not in
   // Meilisearch (they're short, admin-written teasers), so search mode is a
-  // plain case-insensitive match on the headline, blurb and publisher. Same
-  // two-query shape as libraryItems: by approvedAt for each article's own
-  // row, by lastActivityAt for the discussion-reply row of an older one.
+  // plain case-insensitive match on the headline, blurb and publisher. Only
+  // the articles' own rows (and the carousel) come from here: replies in an
+  // article's discussion are member posts, listed as Forum reply rows by the
+  // forumThreads query.
   // Untagged articles are for everyone; the "only my communities" filter
   // keeps them alongside the viewer's own communities' articles.
   const articleWhere = {
@@ -991,20 +1021,7 @@ export async function getFeedPage(params: {
       : {}),
   };
   const articleOwnWhere = { ...articleWhere, approvedAt: before ? { not: null, ...beforeRange } : { not: null } };
-  // Only articles with a started discussion: a fresh release's
-  // lastActivityAt is its approval time, so without this a burst of new,
-  // undiscussed articles fills the whole lastActivityAt window and pushes an
-  // older article's discussion-reply row out of the feed.
-  const articleReplyWhere = {
-    ...articleWhere,
-    forumThread: { isNot: null },
-    ...(before ? { lastActivityAt: beforeRange } : {}),
-  };
-  const fetchArticles = (
-    where: typeof articleOwnWhere | typeof articleReplyWhere,
-    orderBy: { approvedAt: "desc" } | { lastActivityAt: "desc" },
-    take = fetchSize,
-  ) =>
+  const fetchArticles = (where: typeof articleOwnWhere, take = fetchSize) =>
     db.externalArticle.findMany({
       where,
       select: {
@@ -1016,12 +1033,11 @@ export async function getFeedPage(params: {
         sourceName: true,
         imageKey: true,
         approvedAt: true,
-        lastActivityAt: true,
         forumThread: { select: DISCUSSION_THREAD_FEED_SELECT },
         _count: { select: { views: true } },
         communities: { select: { community: { select: { name: true } } } },
       },
-      orderBy,
+      orderBy: { approvedAt: "desc" },
       take,
     });
   // The mixed browse feed shows every article in ONE carousel row (§4.18) so
@@ -1029,28 +1045,14 @@ export async function getFeedPage(params: {
   // newest article's, so each new release lifts the row back to the top and
   // member activity pushes it down again. The "From the Web" pill and search
   // keep one row per article — the pill view is the archive the carousel's
-  // "See all" slide links to. Discussion-reply rows stay separate either way:
-  // they're member posts.
+  // "See all" slide links to. Replies in an article's discussion are Forum
+  // rows (see forumWhere), not part of either.
   const bundleArticles = !query && wants("article") && !(params.types?.length === 1);
   const articlesPromise = !wants("article")
     ? Promise.resolve([])
     : bundleArticles
-      ? Promise.all([
-          fetchArticles({ ...articleWhere, approvedAt: { not: null } }, { approvedAt: "desc" }, ARTICLE_BUNDLE_SIZE),
-          fetchArticles(articleReplyWhere, { lastActivityAt: "desc" }),
-        ]).then(([newest, byActivity]) => {
-          const seen = new Set(newest.map((article) => article.id));
-          return [...newest, ...byActivity.filter((article) => !seen.has(article.id))];
-        })
-    : query
-      ? fetchArticles(articleOwnWhere, { approvedAt: "desc" })
-      : Promise.all([
-          fetchArticles(articleOwnWhere, { approvedAt: "desc" }),
-          fetchArticles(articleReplyWhere, { lastActivityAt: "desc" }),
-        ]).then(([byApproved, byActivity]) => {
-          const seen = new Set(byApproved.map((article) => article.id));
-          return [...byApproved, ...byActivity.filter((article) => !seen.has(article.id))];
-        });
+      ? fetchArticles({ ...articleWhere, approvedAt: { not: null } }, ARTICLE_BUNDLE_SIZE)
+      : fetchArticles(articleOwnWhere);
   const articleCountPromise = query ? db.externalArticle.count({ where: articleOwnWhere }) : Promise.resolve(0);
   const helpCountPromise =
     query && forumHitIds?.length !== 0
@@ -1113,9 +1115,15 @@ export async function getFeedPage(params: {
   // page's threads, then one user lookup. Suspended members are left out,
   // same as the feed's own author filter. Ordered for the viewer: members
   // they follow first, then most recently active.
+  // A From the Web discussion's automatic opening post doesn't count: its
+  // starter shows only once they've really replied (same as the carousel).
   const participantsByThread = await loadThreadParticipants(
     forumThreads.map((thread) => thread.id),
     viewerId,
+    forumThreads.flatMap((thread) => {
+      const openingId = thread.externalArticleId ? openingPostByThread.get(thread.id)?.id : undefined;
+      return openingId ? [openingId] : [];
+    }),
   );
 
   // Following mode: the newest non-removed post by a followed member in each
@@ -1234,8 +1242,6 @@ export async function getFeedPage(params: {
   // e.g. under the From the Web pill) every article's own row. The thread's opening post is the automatic
   // "share your thoughts below" from whoever clicked Discuss, so it doesn't count: the starter shows only once
   // they've really replied.
-  // Every fetched article's thread, not just the carousel's: discussion-reply rows (below) show the
-  // participant stack too, and in carousel mode those come from articles outside bundleSource.
   const articleThreadIds = articles.flatMap((article) =>
     article.forumThread ? [article.forumThread.id] : [],
   );
@@ -1536,7 +1542,9 @@ export async function getFeedPage(params: {
           ...(thread.isHelpRequest ? { helpRequest: true } : {}),
           title: thread.title,
           excerpt: isReply
-            ? `Replied to a thread in ${thread.forum.name}`
+            ? thread.externalArticleId
+              ? "Replied in the article discussion"
+              : `Replied to a thread in ${thread.forum.name}`
             : `New thread in ${thread.forum.name}`,
           // A reply row links straight to the replying post (matching the
           // #post-<id> convention used by @-mention notifications, see
@@ -1573,7 +1581,11 @@ export async function getFeedPage(params: {
             : {}),
           isRestricted: thread.visibility === ForumThreadVisibility.invited,
           isReply,
-          communities: thread.forum.category?.community ? [thread.forum.category.community.name] : undefined,
+          communities: thread.externalArticle
+            ? communityNamesOf(thread.externalArticle.communities)
+            : thread.forum.category?.community
+              ? [thread.forum.category.community.name]
+              : undefined,
           // The image-panel look is only for the thread's own opening row.
           ...(!isReply && thread.reflectionPost?.quoteText
             ? {
@@ -1606,7 +1618,8 @@ export async function getFeedPage(params: {
       // Each row only inside its own timestamp's cursor window — a thread
       // fetched via the other query (see forumThreads above) may have one
       // row already shown on an earlier page.
-      const ownRow = (!authorIds || followedAuthorSet.has(thread.authorId)) && (isBefore(thread.createdAt))
+      // A From the Web discussion never gets one: its opening post is automatic.
+      const ownRow = !thread.externalArticleId && (!authorIds || followedAuthorSet.has(thread.authorId)) && (isBefore(thread.createdAt))
         ? [buildRow(thread.id, opening ? { ...opening, author: thread.author } : undefined, false, thread.createdAt)]
         : [];
       // The thread's own row carries every image pasted anywhere in the
@@ -1745,31 +1758,8 @@ export async function getFeedPage(params: {
         bannerParticipants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, null),
         communities: communityNamesOf(article.communities),
       };
-      const rows = !bundleArticles && (isBefore(approvedAt)) ? [ownRow] : [];
-      // The latest discussion reply, as its own row — same one-row-per-item
-      // convention as the libraryItems branch's replyRow. Never in search mode.
-      const reply = query ? null : latestDiscussionReply(thread, article.lastActivityAt, approvedAt);
-      if (!reply || !threadHref || (!isBefore(article.lastActivityAt))) return rows;
-      return [
-        ...rows,
-        {
-          type: "article",
-          id: reply.id,
-          title: article.title,
-          excerpt: "Replied in the article discussion",
-          href: `${threadHref}#post-${reply.id}`,
-          timestamp: article.lastActivityAt.toISOString(),
-          author: authorOf(reply.author),
-          replyExcerpt: replyExcerptOf(stripPastedImageTokens(reply.body)) || undefined,
-          imageUrl: null,
-          // Same footer as the article's own row (opens + discussion replies), with the
-          // discussion's other participants stacked beside the reply count like a forum row.
-          articleViewCount: article._count.views,
-          forumReplyCount: thread ? thread._count.posts - 1 : 0,
-          participants: threadParticipantsForRow(thread ? articleParticipants.get(thread.id) : undefined, reply.author.id),
-          communities: communityNamesOf(article.communities),
-        },
-      ];
+      // In carousel mode every article is a slide of the one bundle row instead.
+      return !bundleArticles && isBefore(approvedAt) ? [ownRow] : [];
     }),
     ...inboxItems,
   ]

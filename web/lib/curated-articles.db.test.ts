@@ -336,8 +336,10 @@ describe("Curated articles (DB-backed)", { skip }, () => {
     const own = page.items.find((item) => item.id === trees.id);
     assert.ok(own?.article?.threadHref?.includes(threadId));
     assert.equal(own?.article?.replyCount, 1);
-    const replyRow = page.items.find((item) => item.id === reply.id);
-    assert.ok(replyRow, "the latest reply resurfaces the article as its own row");
+    // The latest reply resurfaces as its own row, a Forum row since 2026-12-31 (a member post).
+    const forumPage = await feed.getFeedPage({ cursor: null, types: ["forum_thread"], viewerId: memberId });
+    const replyRow = forumPage.items.find((item) => item.id === reply.id);
+    assert.ok(replyRow, "the latest reply resurfaces as its own row");
     assert.equal(replyRow?.replyExcerpt, "Great read!");
 
     // Article threads stay off /forums and can't be edited or deleted on their own.
