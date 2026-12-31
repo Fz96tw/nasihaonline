@@ -4,7 +4,7 @@ import { Role } from "@/lib/generated/prisma/enums";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import { createAndSendAnnouncement } from "@/lib/announcements-server";
 import { getWelcomeAnnouncementSettings } from "@/lib/settings";
-import { DIRECTORY_LISTED_TIERS } from "@/lib/members";
+import { DIRECTORY_LISTED_TIERS, INBOX_TIERS } from "@/lib/members";
 
 const APP_URL = process.env.NEXT_PUBLIC_APP_URL ?? "";
 
@@ -43,16 +43,22 @@ export async function sendWelcomeAnnouncement(newUser: UserModel): Promise<void>
   const isDirectoryVisible =
     !!newUser.tier && DIRECTORY_LISTED_TIERS.includes(newUser.tier) && profile?.listInDirectory !== false;
 
+  // Friend tier can't send/receive Inbox messages (INBOX_TIERS, §4.7), so
+  // don't invite the community to "say hello" to someone they can't reach.
+  const canBeMessaged = !!newUser.tier && INBOX_TIERS.includes(newUser.tier);
+
   const directoryLink =
     isDirectoryVisible && APP_URL
-      ? `\n\n[Say hello to ${displayName}](${APP_URL}/members/${newUser.id})`
+      ? canBeMessaged
+        ? `\n\n[Say hello to ${displayName}](${APP_URL}/members/${newUser.id})`
+        : `\n\n[View ${displayName}'s profile](${APP_URL}/members/${newUser.id})`
       : "";
 
   const title = rawName ? `Welcome, ${rawName}!` : "Welcome our newest member!";
 
   await createAndSendAnnouncement(author.id, {
     title,
-    body: `Please join us in welcoming our newest member to the Nasiha community! We're glad you're here — take a moment to say hello.${directoryLink}`,
+    body: `Please join us in welcoming our newest member to the Nasiha community! We're glad you're here${canBeMessaged ? " — take a moment to say hello." : "!"}${directoryLink}`,
     heroImage: null,
     templateHeroImageUrl: null,
     showInFeed: settings.welcomeAnnouncementInFeed,
