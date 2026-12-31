@@ -58,7 +58,12 @@ export async function sendWelcomeAnnouncement(newUser: UserModel): Promise<void>
 
   await createAndSendAnnouncement(author.id, {
     title,
-    body: `Please join us in welcoming our newest member to the Nasiha community! We're glad you're here${canBeMessaged ? " — take a moment to say hello." : "!"}${directoryLink}`,
+    // Addressed to the rest of the community only — the welcomed member never
+    // sees this post (welcomeSubjectId filter in feed + fan-out), so no
+    // "we're glad you're here" lines spoken to them.
+    body: canBeMessaged
+      ? `Please join us in welcoming our newest member to the Nasiha community — take a moment to say hello!${directoryLink}`
+      : `Please join us in welcoming our newest Friend of Nasiha to the community!${directoryLink}`,
     heroImage: null,
     templateHeroImageUrl: null,
     showInFeed: settings.welcomeAnnouncementInFeed,
