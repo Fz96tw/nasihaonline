@@ -13,9 +13,12 @@ import { getCsrfToken } from "@/lib/csrf-client";
 export function AdminApplicationReviewForm({
   applicationId,
   requestedTier,
+  isUpgrade = false,
 }: {
   applicationId: string;
   requestedTier: Tier | null;
+  /** A Friend's in-app tier-upgrade request: approving changes their existing account's tier. */
+  isUpgrade?: boolean;
 }) {
   const router = useRouter();
   // Pre-filled from the applicant's own (non-binding) preference — the admin
@@ -54,6 +57,20 @@ export function AdminApplicationReviewForm({
     } finally {
       setPending(null);
     }
+  }
+
+  if (approvedEmailStatus && isUpgrade) {
+    return (
+      <div className="rounded-[10px] border p-4">
+        <p className="text-sm font-medium">Upgrade approved.</p>
+        <p className="mt-1 text-sm text-muted-foreground">
+          The member&apos;s tier was changed on their existing account, and they were notified by bell and email.
+        </p>
+        <Button className="mt-3" size="sm" onClick={() => router.refresh()}>
+          Continue
+        </Button>
+      </div>
+    );
   }
 
   if (approvedEmailStatus) {

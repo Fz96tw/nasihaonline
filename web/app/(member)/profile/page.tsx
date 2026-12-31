@@ -9,6 +9,9 @@ import { ProfileForm } from "@/components/profile/profile-form";
 import { joinList } from "@/lib/validation/profile";
 import { Badge } from "@/components/ui/badge";
 import { BackLink } from "@/components/back-link";
+import Link from "next/link";
+import { Tier } from "@/lib/generated/prisma/enums";
+import { FRIEND_UPGRADE_LINK_LABEL, FRIEND_UPGRADE_PROMPT, UPGRADE_PATH } from "@/lib/tier-upgrade";
 import { DIRECTORY_TIER_LABELS, TIER_BADGE_VARIANT } from "@/lib/members";
 
 export const metadata: Metadata = {
@@ -40,6 +43,18 @@ export default async function ProfilePage() {
           This information appears wherever your identity shows up across NASIHA.
         </p>
       </div>
+
+      {user.tier === Tier.friend && (
+        <div className="rounded-[10px] border p-4 text-sm">
+          <p className="text-muted-foreground">
+            As a Friend of NASIHA you don&apos;t have an Inbox, so you can&apos;t message members or request 1:1s.{" "}
+            {FRIEND_UPGRADE_PROMPT}{" "}
+            <Link href={UPGRADE_PATH} className="font-medium text-primary hover:underline">
+              {FRIEND_UPGRADE_LINK_LABEL}
+            </Link>
+          </p>
+        </div>
+      )}
 
       {missingFields.length > 0 && (
         <div className="rounded-[10px] border border-primary/40 bg-primary/5 p-4 text-sm">

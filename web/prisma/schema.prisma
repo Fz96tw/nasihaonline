@@ -84,6 +84,7 @@ model User {
   hostedEvents                    Event[]                      @relation("EventHost")
   invitedEventGuests              EventRegistration[]          @relation("EventGuestInviter")
   referredApplications            MembershipApplication[]      @relation("ApplicationReferrer")
+  tierUpgradeApplications         MembershipApplication[]      @relation("ApplicationUpgradeFrom")
   eventRsvps                      RSVP[]                       @relation("EventRsvp")
   eventAttendances                Attendance[]                 @relation("EventAttendance")
   meetingPresences                MeetingPresence[]            @relation("MeetingPresence")
@@ -694,10 +695,18 @@ model MembershipApplication {
   referredViaEventId String?
   referredViaEvent   Event?  @relation("ApplicationReferralEvent", fields: [referredViaEventId], references: [id], onDelete: SetNull)
 
+  // Set when this is a tier-upgrade request from an existing Friend-tier
+  // member (submitted in-app from /profile/upgrade, not /join). Approving it
+  // changes that User's tier in place — no Clerk invite or new account — and
+  // the email/name columns are a snapshot of the account at request time.
+  upgradeFromUserId String?
+  upgradeFrom       User?   @relation("ApplicationUpgradeFrom", fields: [upgradeFromUserId], references: [id], onDelete: SetNull)
+
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 
   @@index([referredByUserId])
+  @@index([upgradeFromUserId])
   @@map("membership_applications")
 }
 
@@ -1218,6 +1227,10 @@ enum NotificationType {
   // throttled per group (ThreadView.lastEmailedAt) and follow the
   // inbox_message email opt-out.
   group_message
+  // Sent to a Friend-tier member when an admin approves or rejects their
+  // tier-upgrade request (MembershipApplication.upgradeFromUserId). Paired
+  // with an email.
+  tier_upgrade_decision
 }
 
 // Homegrown in-app notification feed (§4.10) — no third-party vendor.

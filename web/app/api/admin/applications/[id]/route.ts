@@ -2,10 +2,11 @@ import { NextResponse } from "next/server";
 import { AuthError, authErrorResponse, requireRole } from "@/lib/auth";
 import { Role } from "@/lib/generated/prisma/enums";
 import { db } from "@/lib/db";
-import { provisionMemberAccount } from "@/lib/clerk-admin";
+import { provisionMemberAccount, syncUserRoleTierToClerk } from "@/lib/clerk-admin";
 import { sendWelcomeEmail } from "@/lib/email";
 import { applicationReviewActionSchema } from "@/lib/validation/application-review";
 import { recordAdminAction } from "@/lib/audit-server";
+import { approveTierUpgrade, rejectTierUpgrade } from "@/lib/tier-upgrade-server";
 
 const PENDING_STATUSES = new Set(["submitted", "under_review"]);
 
@@ -32,6 +33,16 @@ export async function PATCH(request: Request, { params }: { params: { id: string
       { error: `Application already ${application.status}` },
       { status: 409 },
     );
+  }
+
+  // A Friend's in-app upgrade request: the account already exists, so the
+  // decision changes its tier in place (no Clerk invite / welcome email).
+  if (application.upgradeFromUserId) {
+    const updated =
+      parsed.data.action === "approve"
+        ? await approveTierUpgrade(admin, application, parsed.data.tier, syncUserRoleTierToClerk)
+        : await rejectTierUpgrade(admin, application, parsed.data.adminNote, parsed.data.visibleToApplicant);
+    return NextResponse.json({ application: updated, ...(parsed.data.action === "approve" ? { emailStatus: { ok: true } } : {}) });
   }
 
   if (parsed.data.action === "approve") {

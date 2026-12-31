@@ -72,7 +72,7 @@ Tier is set by admin review (initial) and should later support admin-driven prom
 - **The Practicing Expert** (e.g., physician, 10+ yrs experience) — teaches via lectures/webinars, reviews others' work, occasionally spends hours for cross-specialty consultation. Cares about signal quality of the directory and low-friction content submission.
 - **The Early-Career Professional** (Associate) — building reputation, consuming more than teaching initially, motivated by mentorship access and visibility in the directory.
 - **The Student/Trainee** — heavy consumer of the library and events, lighter obligations, values a low-pressure on-ramp and forums with peers.
-- **The Friend** — not a full member; gets access to Dashboard, Library, Blog, Forums, Contributions, and Calendar, and is listed in the Member Directory (unless they opt out, like anyone), but has no Inbox access (can't be messaged/meeting-requested, and can't send/receive Inbox items themselves), without any contribution obligation or application friction. A conversion funnel target (Friend → Applicant, i.e. toward Active/Associate/Student).
+- **The Friend** — not a full member; gets access to Dashboard, Library, Blog, Forums, Contributions, and Calendar, and is listed in the Member Directory (unless they opt out, like anyone), but has no Inbox access (can't be messaged/meeting-requested, and can't send/receive Inbox items themselves), without any contribution obligation or application friction. A conversion funnel target (Friend → Applicant, i.e. toward Active/Associate/Student). A Friend asks to move up from inside the app (§3.5).
 
 ---
 
@@ -122,6 +122,17 @@ Models: `MembershipApplication`, `ApplicationReview`, `ApplicationAttachment` (a
 Admin actions: approve (assign tier + create member account + trigger welcome email), reject (with admin notes, optionally visible to applicant), request more info (new state, recommended addition since ApplicationReview implies iterative review — **open question**, see §11).
 
 Since `/join` no longer collects career stage, expertise, why-join, or a professional reference (§3.1), the review UI at `/admin/applications/[id]` shows only identity fields (name, email, title, LinkedIn, country, requested tier, how-heard) — there is no longer a detailed vetting dossier to review before approving.
+
+### 3.5 Friend → Full-Tier Upgrade Requests
+
+A Friend of NASIHA can't use `/join`, because it turns away emails that already have an account. Instead, they ask to move up from `/profile/upgrade` (added 2026-12-31). It's linked from the Friend's own welcome post (§4.10), the Friend note on `/profile`, and the note on their own Directory profile.
+
+- **The request:** the Friend picks Associate, Student / Trainee or Active, and fills in their name, professional title, country, an optional link, optional expertise to share, and why they'd like to upgrade. The form is prefilled from their profile. Email and account come from the session, never the form.
+- **Where it goes:** it's stored as a normal `MembershipApplication` with `upgradeFromUserId` set, so it lands in the same `/admin/applications` queue. There it shows an **Upgrade** badge and a link to the existing account.
+- **Limits:** only one request can be pending at a time; a second one is refused and the page shows the first is under review. Non-Friends get 403 and signed-out visitors 401.
+- **Approval:** changes the existing account's tier in place, Clerk metadata first, and writes a `TierHistory` row and an audit entry. There's no invite and no new account; the member gains the Inbox per the tier rules.
+- **Rejection:** leaves them a Friend. Either decision sends a `tier_upgrade_decision` bell notification and an email. A rejection's note is included only when the admin marked it visible.
+- **Reporting:** approved upgrades are not counted as new members in the KPI report (§4.11).
 
 ### 3.4 Inactivity & Re-engagement
 
@@ -946,6 +957,7 @@ The plan below regroups work so each phase ships a coherent, demonstrable slice 
     Spec: `docs/community-engagement-revamp.md` §6.
 28. **Nasiha Wrap (§4.21) — open decisions.** (a) ~~*"Hours given":* read as confirmed `spent` hours (help received from others).~~ **Resolved (2026-12-22):** replaced by two honestly named lines on the Knowledge Hours slide: Knowledge Hours **earned** (by contributing) and Knowledge Hours **spent** (asking other members for something, e.g. a 1:1). The summary card and share image show only hours earned. (b) *Member lookup:* the admin preview and pilot picker reuse the Directory member search, so members not listed in the Directory can't be looked up or added to a pilot. (c) *Time zone:* dates are UTC days, so a wrap "opens" on the evening before in the Americas. (d) *Stale cache:* a live wrap's cached stats aren't refreshed when late activity arrives in a period that has already passed, which is fine for a closed period. For a period still running, relaunch or edit the period to recompute.
 29. **Spotlight Mentors available (§4.19) — open decisions.** (a) *Mentee side:* members who ticked **Being mentored** (6 at launch) aren't surfaced to mentors; a "Looking for a mentor" section for mentors could follow. (b) *Mentors seeing the section:* it shows to everyone, mentors included (as peers); hiding it from members who ticked Mentoring others themselves is the alternative if it reads as noise to them.
+30. **Friend upgrade requests (§3.5) — open decisions.** (a) *No receipt email:* submitting a request shows "under review" on the page but sends no confirmation email, unlike `/join`. (b) *MCP pending-applications tool:* upgrade requests appear there like any application, without an upgrade flag, and are listed as missing "how they heard". (c) *Admin tier choice:* the approve selector still offers every tier, Friend included, so approving "as Friend" is a no-op upgrade.
 
 ---
 
@@ -1006,6 +1018,7 @@ MVP is considered feature-complete when:
 - [ ] When a circle becomes `active` (approved, or created directly with `requireCircleApproval` off) every eligible member sees one "New circle" announcement on What's New showing its name, description, member count, a Join button and a short explainer note saying what a circle is, that joining puts the circle's latest messages on the member's What's New feed (a way to follow an interest and participate if they choose), and that Join is instant with no approval needed; it is not posted while the circle is pending, is not shown to the owner, existing members or blocked members, does not resurface on new messages, and disappears once the viewer joins or the circle is archived (§4.17).
 - [ ] A circle appears on a member's What's New feed as a single item with a preview of its latest message, only while they are a member, and any new message in the circle, a reply included, bumps it and can be its preview (§4.17).
 - [ ] A visitor or member can make a donation from `/donate`; the donation record has no relationship to Knowledge Hours balance or membership tier anywhere in the system.
+- [ ] A Friend can request an upgrade to Associate, Student / Trainee or Active from `/profile/upgrade` (prefilled from their profile); it appears in `/admin/applications` marked as an upgrade; approving changes the existing account's tier (no invite) and gives Inbox access, rejecting leaves them a Friend, and either outcome is sent by bell and email; a second pending request is refused, and non-Friends/signed-out callers get 403/401 (§3.5).
 - [ ] Checking the "Also apply to become a Friend of NASIHA member" checkbox on `/donate` auto-submits a Friend-tier `MembershipApplication` into the same `/admin/applications` review queue as `/join`, without granting tier automatically; a duplicate is never created for a donor with an existing pending/approved application or member account.
 - [ ] The Code of Conduct disclaimer and acceptance checkbox appear at application/first-login; a member can report a Code of Conduct concern; an admin can log a warning or suspension from `/admin/conduct`, and a suspended user cannot log in while their historical content/ledger entries remain intact.
 - [ ] The standard educational disclaimer renders on every public/member page footer and on Library case studies, Case Discussion events, and Clinical Discussions forum posts.

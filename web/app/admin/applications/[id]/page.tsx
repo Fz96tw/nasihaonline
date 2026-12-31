@@ -38,7 +38,11 @@ export default async function AdminApplicationDetailPage({
 
   const application = await db.membershipApplication.findUnique({
     where: { id: params.id },
-    include: { referredBy: { select: { name: true } }, referredViaEvent: { select: { title: true } } },
+    include: {
+      referredBy: { select: { name: true } },
+      referredViaEvent: { select: { title: true } },
+      upgradeFrom: { select: { id: true, name: true, tier: true } },
+    },
   });
   if (!application) notFound();
   const applicationLink = normalizeProfileLink(application.linkedinUrl ?? "");
@@ -62,6 +66,11 @@ export default async function AdminApplicationDetailPage({
           <Badge variant={STATUS_BADGE_VARIANT[application.status]}>
             {STATUS_LABELS[application.status]}
           </Badge>
+          {application.upgradeFromUserId && (
+            <Badge variant="warning" title="An existing Friend of NASIHA asking to move to a full tier. Approving changes their account's tier; no invite is sent.">
+              Upgrade from Friend
+            </Badge>
+          )}
           {application.sourcedFromDonation && (
             <Badge variant="info" title="Auto-submitted from the donate form's Friend of NASIHA checkbox — professional title and how-heard were never collected.">
               From donation
@@ -118,6 +127,34 @@ export default async function AdminApplicationDetailPage({
                 value={formatGuestReferral(application.referredBy?.name, application.referredViaEvent?.title)}
               />
             )}
+            {application.upgradeFromUserId && (
+              <Field
+                label="Existing account"
+                value={
+                  application.upgradeFrom ? (
+                    <Link href={`/admin/users/${application.upgradeFrom.id}`} className="text-primary hover:underline">
+                      {application.upgradeFrom.name ?? application.email}
+                      {application.upgradeFrom.tier ? ` (currently ${TIER_LABELS[application.upgradeFrom.tier]})` : ""}
+                    </Link>
+                  ) : (
+                    "Account no longer exists"
+                  )
+                }
+              />
+            )}
+            {application.expertiseToShare && (
+              <div className="sm:col-span-2">
+                <Field label="Expertise to share" value={application.expertiseToShare} />
+              </div>
+            )}
+            {application.whyJoin && (
+              <div className="sm:col-span-2">
+                <Field
+                  label={application.upgradeFromUserId ? "Why they'd like to upgrade" : "Why join"}
+                  value={<span className="whitespace-pre-wrap">{application.whyJoin}</span>}
+                />
+              </div>
+            )}
             <Field label="Submitted" value={<LocalDateTime iso={application.createdAt.toISOString()} />} />
             <Field label="Email updates opt-in" value={application.emailUpdatesOptIn ? "Yes" : "No"} />
           </dl>
@@ -128,6 +165,7 @@ export default async function AdminApplicationDetailPage({
         <AdminApplicationReviewForm
           applicationId={application.id}
           requestedTier={application.requestedTier}
+          isUpgrade={!!application.upgradeFromUserId}
         />
       ) : (
         <Card>
@@ -160,7 +198,7 @@ export default async function AdminApplicationDetailPage({
                 value={application.adminNote}
               />
             </div>
-            {application.status === "approved" && (
+            {application.status === "approved" && !application.upgradeFromUserId && (
               <AdminResendInviteButton applicationId={application.id} lastInvitedAt={application.lastInvitedAt} />
             )}
           </CardContent>

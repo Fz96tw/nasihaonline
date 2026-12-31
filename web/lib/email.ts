@@ -1185,6 +1185,38 @@ export async function sendReviewLifecycleEmail(to: string, name: string, item: {
   }
 }
 
+/**
+ * Sent to a Friend-tier member when an admin decides their in-app tier-upgrade
+ * request (lib/tier-upgrade-server.ts), paired with a tier_upgrade_decision
+ * bell notification. A rejection's admin note is passed in only when the
+ * admin marked it visible to the applicant.
+ */
+export async function sendTierUpgradeDecisionEmail(
+  to: string,
+  name: string,
+  decision: { approved: boolean; tierLabel: string; note?: string | null },
+): Promise<void> {
+  if (!resend) {
+    console.warn(`[email] RESEND_API_KEY not set — skipping tier upgrade decision email to ${to}`);
+    return;
+  }
+
+  const body = decision.approved
+    ? `Good news: the Board approved your request, and you're now a(n) ${decision.tierLabel} of NASIHA. You can now message members and request 1:1 meetings from the Member Directory and your Inbox:\n\n${APP_URL}/inbox`
+    : `Thank you for asking to become a(n) ${decision.tierLabel}. The Board has decided not to approve the request at this time, and you remain a Friend of NASIHA.${decision.note ? `\n\nNote from the Board:\n${decision.note}` : ""}`;
+
+  try {
+    await sendEmail({
+      from: FROM_EMAIL,
+      to,
+      subject: decision.approved ? "Your NASIHA membership upgrade was approved" : "About your NASIHA membership upgrade request",
+      text: `Hi ${name},\n\n${body}\n\n— The NASIHA Team`,
+    });
+  } catch (error) {
+    console.error("[email] Failed to send tier upgrade decision email", error);
+  }
+}
+
 export async function sendContactMessageEmail(message: {
   name: string;
   email: string;

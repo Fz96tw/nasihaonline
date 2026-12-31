@@ -82,7 +82,9 @@ export async function getCommunityHealthReport(): Promise<CommunityHealthReport>
       distinct: ["countryRegion"],
     }),
     db.membershipApplication.count({
-      where: { status: ApplicationStatus.approved, reviewedAt: { gte: startOfCalendarQuarter(now) } },
+      // Upgrade requests (upgradeFromUserId) move an existing member up a
+      // tier — not a new member, so they don't count here.
+      where: { status: ApplicationStatus.approved, reviewedAt: { gte: startOfCalendarQuarter(now) }, upgradeFromUserId: null },
     }),
     db.user.groupBy({
       by: ["tier"],

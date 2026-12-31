@@ -217,6 +217,11 @@ export default async function AdminApplicationsPage({
                     className="flex items-center gap-2 font-medium text-primary hover:underline"
                   >
                     {application.firstName} {application.lastName}
+                    {application.upgradeFromUserId && (
+                      <Badge variant="warning" title="An existing Friend of NASIHA asking to move to a full tier">
+                        Upgrade
+                      </Badge>
+                    )}
                     {application.sourcedFromDonation && (
                       <Badge variant="info" title="Auto-submitted from the donate form">
                         Donation

@@ -1,12 +1,14 @@
 "use client";
 
 import { useState } from "react";
+import Link from "next/link";
 import { MessageSquare, CalendarPlus, Flag } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { SendMessageDialog } from "@/components/inbox/send-message-dialog";
 import { RequestMeetingDialog } from "@/components/members/request-meeting-dialog";
 import { ReportConductDialog } from "@/components/members/report-conduct-dialog";
 import { FollowMemberButton } from "@/components/members/follow-member-button";
+import { FRIEND_UPGRADE_LINK_LABEL, FRIEND_UPGRADE_PROMPT, UPGRADE_PATH } from "@/lib/tier-upgrade";
 
 /**
  * "Send Message" and "Request Meeting" both open into the Inbox domain
@@ -88,6 +90,14 @@ export function MemberCardActions({
           <p className="max-w-xs text-right text-xs text-muted-foreground">
             <span className="font-semibold">Message</span> to say hello or ask a question.{" "}
             <span className="font-semibold">Request a 1:1</span> to schedule a call.
+          </p>
+        )}
+        {showHelper && isFriendTier && isSelf && (
+          <p className="max-w-xs text-right text-xs text-muted-foreground">
+            You&apos;re a Friend of NASIHA, which doesn&apos;t include Messages. {FRIEND_UPGRADE_PROMPT}{" "}
+            <Link href={UPGRADE_PATH} className="font-semibold text-primary hover:underline">
+              {FRIEND_UPGRADE_LINK_LABEL}
+            </Link>
           </p>
         )}
         {showHelper && isFriendTier && !isSelf && (
