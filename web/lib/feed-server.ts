@@ -991,7 +991,15 @@ export async function getFeedPage(params: {
       : {}),
   };
   const articleOwnWhere = { ...articleWhere, approvedAt: before ? { not: null, ...beforeRange } : { not: null } };
-  const articleReplyWhere = { ...articleWhere, ...(before ? { lastActivityAt: beforeRange } : {}) };
+  // Only articles with a started discussion: a fresh release's
+  // lastActivityAt is its approval time, so without this a burst of new,
+  // undiscussed articles fills the whole lastActivityAt window and pushes an
+  // older article's discussion-reply row out of the feed.
+  const articleReplyWhere = {
+    ...articleWhere,
+    forumThread: { isNot: null },
+    ...(before ? { lastActivityAt: beforeRange } : {}),
+  };
   const fetchArticles = (
     where: typeof articleOwnWhere | typeof articleReplyWhere,
     orderBy: { approvedAt: "desc" } | { lastActivityAt: "desc" },
