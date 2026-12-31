@@ -374,6 +374,7 @@ describe("Email opt-outs", () => {
     sendLibraryLifecycleEmail: { reason: "status of the member's own submission" },
     sendReviewInviteEmail: { reason: "Peer Review invitation; no opt-out offered" },
     sendReviewLifecycleEmail: { reason: "status of the member's own review item" },
+    sendTierUpgradeDecisionEmail: { reason: "decision on the member's own tier-upgrade request" },
     sendContactMessageEmail: { reason: "contact form message to admins" },
     sendContactMessageReplyEmail: { reason: "reply to the person who wrote in" },
     sendMeetingIntegrationAlertEmail: { reason: "alert to admins" },
