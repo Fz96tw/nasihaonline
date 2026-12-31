@@ -90,7 +90,9 @@ describe("conversational Spotlight (1.12)", () => {
   test("[INV:engagement-state-own-row] [INV:server-side-auth] [INV:api-zod-validation] [AC:1c41e509:ac_6] the introduce route sends only as the signed-in member, after auth and Zod validation", () => {
     assert.match(route, /user = await requireUser\(\);/);
     assert.match(route, /const parsed = spotlightIntroduceSchema\.safeParse\(await request\.json\(\)\.catch\(\(\) => null\)\);/);
-    assert.match(route, /await introduceMember\(user, parsed\.data\.recipientId\);/);
+    // The sender is always the session's user; the body only names the
+    // recipient and an optional Zod-enum purpose ("mentoring", Mentors available).
+    assert.match(route, /await introduceMember\(user, parsed\.data\.recipientId, parsed\.data\.purpose\);/);
     assert.doesNotMatch(read("lib/validation/engagement-cards.ts").split("spotlightIntroduceSchema")[1], /senderId|userId/);
     assert.match(read("lib/spotlight-intro-server.ts"), /if \(recipientId === sender\.id\) throw notFound\(\);/);
   });
