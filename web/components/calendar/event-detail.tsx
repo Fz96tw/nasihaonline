@@ -13,6 +13,7 @@ import { EventViewCounter } from "@/components/calendar/event-view-counter";
 import { ManageInvitees } from "@/components/calendar/manage-invitees";
 import { ManageCoHosts } from "@/components/calendar/manage-co-hosts";
 import { CancelEventButton } from "@/components/calendar/cancel-event-button";
+import { OpenToMembersButton } from "@/components/calendar/open-to-members-button";
 import { ManageGuestInvites } from "@/components/calendar/manage-guest-invites";
 import { ResendNotifications } from "@/components/calendar/resend-notifications";
 import { MessageAttendees } from "@/components/calendar/message-attendees";
@@ -357,6 +358,15 @@ export function EventDetail({
               Edit Event
             </Link>
           </Button>
+        )}
+        {canEdit && !event.cancelled && !isPast && event.visibility === EventVisibility.invited && (
+          <OpenToMembersButton
+            eventId={event.seriesId}
+            title={event.title}
+            hasRecordings={Boolean(event.recordingUrl) || event.liveKitRecordingSegments.length > 0}
+            hasChatTranscript={event.chatTranscriptPostId !== null}
+            hasDiscussion={event.forumThreadId !== null}
+          />
         )}
         {canEdit && !event.cancelled && (
           <CancelEventButton

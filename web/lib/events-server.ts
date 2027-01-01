@@ -4053,6 +4053,109 @@ async function notifyEventAudience(
 }
 
 /**
+ * "Open to all members" — the one-way switch of a published restricted
+ * event to members-only (PRD §4.6): `visibility: community`, `open: false`.
+ * Host or admin only. Never to Public (`open`) — a restricted event can
+ * only be opened to members — and never back: members-only/public →
+ * restricted doesn't exist, since people who weren't invited may already
+ * have RSVP'd.
+ *
+ * Everything the event already has carries over untouched: invited members
+ * (who keep the personal invite list, part 1's invited members on
+ * members-only events), their RSVPs, co-hosts, and external guests —
+ * emailed guests keep their links and the shareable link keeps requiring
+ * approval, since members-only events take guests the same way
+ * (linkGuestsNeedApproval). Nobody already involved is emailed.
+ *
+ * The rest of the community hears about it exactly as if the event had just
+ * been published: the normal new-event bell notification (logged in the
+ * Resend history) and announcement email, minus the host and existing
+ * invitees. `publishedAt` moves to now so it lands at the top of What's New
+ * instead of being back-dated to its restricted publish.
+ */
+export async function openEventToMembers(
+  eventId: string,
+  actingUser: UserModel,
+  input: { open?: boolean } = {},
+): Promise<{ id: string }> {
+  const event = await db.event.findUnique({
+    where: { id: eventId },
+    select: {
+      id: true,
+      title: true,
+      description: true,
+      hostId: true,
+      visibility: true,
+      startsAt: true,
+      endsAt: true,
+      timezone: true,
+      cancelledAt: true,
+      publishedAt: true,
+      recurrence: { select: { until: true } },
+      communities: { select: { communityId: true } },
+      invitees: { select: { userId: true } },
+    },
+  });
+  if (!event) throw new EventError(404, "Event not found.");
+  // Permission first, so a non-host learns nothing about the event's state.
+  if (actingUser.role !== Role.admin && event.hostId !== actingUser.id) {
+    throw new EventError(403, "Only the event's host or an admin can open it to members.");
+  }
+  if (input.open) throw new EventError(400, "A restricted event can only be opened to members, not to the public.");
+  if (event.visibility !== EventVisibility.invited) {
+    throw new EventError(400, "Only a restricted event can be opened to members.");
+  }
+  if (!event.publishedAt) throw new EventError(400, "Publish this event before opening it to members.");
+  if (event.cancelledAt) throw new EventError(400, "This event has been cancelled.");
+  if (hasEventEnded(event)) throw new EventError(400, "This event has already taken place.");
+
+  const host = await db.user.findUnique({ where: { id: event.hostId }, select: { name: true } });
+  const hostName = host?.name ?? "A member";
+  const publicEventRecipients = withoutInvitees(
+    await getCommunityEventRecipients(
+      event.communities.map((c) => c.communityId),
+      event.hostId,
+    ),
+    event.invitees.map((invitee) => ({ id: invitee.userId })),
+  );
+
+  await db.$transaction(async (tx) => {
+    // Conditional on still being restricted, so two simultaneous clicks
+    // can't announce it twice.
+    const switched = await tx.event.updateMany({
+      where: { id: eventId, visibility: EventVisibility.invited },
+      data: { visibility: EventVisibility.community, open: false, publishedAt: new Date() },
+    });
+    if (switched.count === 0) throw new EventError(400, "Only a restricted event can be opened to members.");
+    await recordEventPublishSideEffects(tx, {
+      eventId,
+      hostId: event.hostId,
+      hostName,
+      title: event.title,
+      startsAt: event.startsAt,
+      timezone: event.timezone,
+      isRestricted: false,
+      // Already invited when it was restricted — no second invitation.
+      invitedUserIds: [],
+      publicEventRecipientIds: publicEventRecipients.map((user) => user.id),
+    });
+  });
+
+  await sendEventPublishEmails({
+    invitedUsers: [],
+    publicEventRecipients,
+    eventId,
+    title: event.title,
+    description: event.description,
+    hostName,
+    startsAt: event.startsAt,
+    timezone: event.timezone,
+  });
+
+  return { id: eventId };
+}
+
+/**
  * Cancels an event (host or admin only) — a one-way, soft-delete-style flag
  * (Event.cancelledAt), not a status a host can clear. Also deletes the
  * underlying Google Calendar event if the Meet link was auto-generated.

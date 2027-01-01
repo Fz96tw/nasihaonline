@@ -252,6 +252,11 @@ export const cancelEventBodySchema = z.object({
   deleteRecordings: z.boolean().optional(),
 });
 
+/** POST /api/events/:id/open-to-members body (optional): `open: true` asks for Public and is refused — a restricted event only opens to members. */
+export const openToMembersBodySchema = z.object({
+  open: z.boolean().optional(),
+});
+
 /** POST /api/events/:id/guest-link body (optional): `regenerate` replaces the current link. */
 export const guestLinkBodySchema = z.object({
   regenerate: z.boolean().optional(),
