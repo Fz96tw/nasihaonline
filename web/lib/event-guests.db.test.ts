@@ -140,16 +140,22 @@ describe("Event guests (DB-backed)", { skip }, () => {
   });
 
   it("[INV:guest-emails-private] admits an invited guest anonymously, by name, behind the Code of Conduct", async () => {
-    const first = await status(janeRid);
-    assert.equal(first.guestName, "Jane Doe (guest)");
-    assert.deepEqual(first.guestNamePrompt, { suggestedName: "Jane Doe" });
+    // Its own guest rather than Jane from the first test, so this guard also
+    // passes when run alone (Planwright's verify selection runs only marked tests).
+    await guests.inviteGuestsByEmail(eventId, host, { emails: ["Rita Reader <rita@guest.test>"] });
+    const rita = await db.eventRegistration.findFirstOrThrow({ where: { eventId, email: "rita@guest.test" } });
+
+    const first = await status(rita.id);
+    assert.equal(first.guestName, "Rita Reader (guest)");
+    assert.doesNotMatch(first.guestName ?? "", /@/);
+    assert.deepEqual(first.guestNamePrompt, { suggestedName: "Rita Reader" });
     assert.equal(first.requiresCodeOfConductAgreement, true);
     assert.equal(first.awaitingHostApproval, false); // emailed guests never wait for approval
-    const second = await status(janeRid);
+    const second = await status(rita.id);
     assert.equal(second.guestNamePrompt, null);
 
-    await events.setEventGuestName(eventId, janeRid, "Jane D.");
-    assert.equal((await status(janeRid)).guestName, "Jane D. (guest)");
+    await events.setEventGuestName(eventId, rita.id, "Rita R.");
+    assert.equal((await status(rita.id)).guestName, "Rita R. (guest)");
   });
 
   it("sends anyone else on a restricted event to sign in", async () => {
