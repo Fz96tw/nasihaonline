@@ -110,10 +110,15 @@ export default async function EventDetailPage({
   // fetches below because co-hosts can also confirm attendance.
   const isCoHost = Boolean(event.livekitRoomName) && !isHost && (await isEventCoHost(event.seriesId, user.id));
 
-  const [attendees, hostProfile, roster, attendanceChecklist, notificationBroadcasts, attendeeMessages, peopleYouMet, isPubliclyShareable] = await Promise.all([
+  const [attendees, hostProfile, roster, publicInvitees, attendanceChecklist, notificationBroadcasts, attendeeMessages, peopleYouMet, isPubliclyShareable] = await Promise.all([
     canEdit && !isRestricted ? getEventAttendees(event.seriesId) : Promise.resolve(null),
     getDirectoryMemberById(event.hostId),
     isRestricted ? getEventRoster(event.seriesId) : Promise.resolve(null),
+    // A public/members-only event's invite list (invited members on public
+    // events, §4.6) — only its host, co-hosts and admins see it; the event
+    // itself is open to everyone, so it isn't the access roster a
+    // restricted event's is.
+    !isRestricted && (canEdit || isCoHost) ? getEventRoster(event.seriesId) : Promise.resolve(null),
     // Restricted events (invitee list) and every Nasiha Conference event (who joined the meeting, with minutes).
     (canEdit || isCoHost) && (isRestricted || Boolean(event.livekitRoomName)) && isPast
       ? getEventAttendanceChecklist(event.seriesId, new Date(event.startsAt), user)
@@ -176,6 +181,7 @@ export default async function EventDetailPage({
         attendees={attendees}
         hostProfile={hostProfile}
         roster={roster}
+        publicInvitees={publicInvitees}
         coHosts={coHosts}
         isPubliclyShareable={isPubliclyShareable}
         attendanceChecklist={attendanceChecklist}

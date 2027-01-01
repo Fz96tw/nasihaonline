@@ -329,6 +329,35 @@ async function getCommunityEventRecipients(
   });
 }
 
+/**
+ * An event's invite list, re-resolved against the same Directory
+ * eligibility that gates mentions/Directory search (§4.5/§4.8/§4.13): ids
+ * that aren't eligible (a Friend-tier or delisted member) or are the host
+ * are silently dropped rather than erroring. Used for every visibility —
+ * restricted events and public/members-only events with invited members.
+ */
+async function resolveEligibleInvitees(
+  userIds: string[],
+  hostId: string,
+): Promise<{ id: string; email: string; name: string | null }[]> {
+  if (userIds.length === 0) return [];
+  return db.user.findMany({
+    where: {
+      id: { in: userIds, notIn: [hostId] },
+      tier: { in: DIRECTORY_TIERS },
+      profile: { listInDirectory: true },
+    },
+    select: { id: true, email: true, name: true },
+  });
+}
+
+/** A public event's "new event" broadcast minus its invited members, who get the personal invitation instead — never both. */
+function withoutInvitees<T extends { id: string }>(recipients: T[], invitees: { id: string }[]): T[] {
+  if (invitees.length === 0) return recipients;
+  const invitedIds = new Set(invitees.map((user) => user.id));
+  return recipients.filter((user) => !invitedIds.has(user.id));
+}
+
 export async function getEventCategories(): Promise<EventCategoryOption[]> {
   return db.knowledgeCategory.findMany({ orderBy: { name: "asc" } });
 }
@@ -1599,7 +1628,9 @@ function memberVisibleEventsWhere(userId: string, member: MemberCommunityContext
     OR: [
       { visibility: EventVisibility.community, ...communityVisibilityWhere(member) },
       { hostId: userId },
-      { visibility: EventVisibility.invited, invitees: { some: { userId } } },
+      // Any visibility: a public event's invited members see it here even
+      // outside its tagged communities, same as the /events listing.
+      { invitees: { some: { userId } } },
     ],
   };
 }
@@ -2129,11 +2160,11 @@ async function sendEventPublishEmails(params: {
  * submitter name someone else as host would let them credit that person's
  * hours without their involvement.
  *
- * Audience-Restricted Group Events (Objective 01): when `visibility` is
- * `invited`, `invitedUserIds` becomes the event's EventInvitee list (a
- * community event ignores both `invitedUserIds` and `meetLinkSource`
- * entirely — same manual-only meetingUrl behavior as before this
- * objective). `meetLinkSource: "livekit"` creates a Nasiha Conference room;
+ * Audience-Restricted Group Events (Objective 01): `invitedUserIds`
+ * becomes the event's EventInvitee list — required (with co-hosts folded
+ * in) when `visibility` is `invited`, optional on a community event, whose
+ * invited members get the personal invitation instead of the community
+ * "new event" broadcast (invited members on public events, §4.6). `meetLinkSource: "livekit"` creates a Nasiha Conference room;
  * `"manual"` just stores `input.meetingUrl` as-is.
  *
  * Save as Draft initiative: `mode: "draft"` skips every completeness check
@@ -2259,16 +2290,14 @@ export async function createEvent(
   // see the event or join its meeting, so a co-host is always also invited
   // (and gets the same invitation). Same in saveEventDraft/publishEventDraft
   // and updateEventCoHosts.
-  const invitedUsers = isRestricted
-    ? await db.user.findMany({
-        where: {
-          id: { in: [...input.invitedUserIds, ...input.coHostUserIds], notIn: [hostId] },
-          tier: { in: DIRECTORY_TIERS },
-          profile: { listInDirectory: true },
-        },
-        select: { id: true, email: true, name: true },
-      })
-    : [];
+  // Public/members-only events can carry an invite list too (invited
+  // members on public events, §4.6): the same eligibility rules apply, but
+  // co-hosts are only folded in on a restricted event — a public event is
+  // already visible to them.
+  const invitedUsers = await resolveEligibleInvitees(
+    isRestricted ? [...input.invitedUserIds, ...input.coHostUserIds] : input.invitedUserIds,
+    hostId,
+  );
   // External guests count too — they're emailed by the route right after
   // this publishes (inviteExternalGuestsOnPublish), so a restricted event
   // can be just the host and someone from outside the membership.
@@ -2297,7 +2326,9 @@ export async function createEvent(
   // host is excluded — they don't need a notification about the event they
   // just scheduled. Skipped for a draft — nothing to announce yet.
   const publicEventRecipients =
-    !isDraft && !isRestricted ? await getCommunityEventRecipients(input.communityIds, hostId) : [];
+    !isDraft && !isRestricted
+      ? withoutInvitees(await getCommunityEventRecipients(input.communityIds, hostId), invitedUsers)
+      : [];
 
   let heroImageUrl: string | null = null;
   if (input.heroImage) {
@@ -2510,17 +2541,34 @@ export async function resendEventNotifications(
   const hostName = host?.name ?? "A member";
   const isRestricted = event.visibility === EventVisibility.invited;
 
+  const invitees = (
+    await db.eventInvitee.findMany({
+      where: { eventId: event.id },
+      select: {
+        user: {
+          select: {
+            id: true,
+            email: true,
+            name: true,
+            eventRsvps: { where: { eventId: event.id, status: RSVPStatus.going }, select: { id: true } },
+          },
+        },
+      },
+    })
+  ).map((invitee) => invitee.user);
   const recipients = isRestricted
-    ? (
-        await db.eventInvitee.findMany({
-          where: { eventId: event.id },
-          select: { user: { select: { id: true, email: true, name: true } } },
-        })
-      ).map((invitee) => invitee.user)
-    : await getCommunityEventRecipients(
-        event.communities.map((c) => c.communityId),
-        event.hostId,
+    ? invitees
+    : withoutInvitees(
+        await getCommunityEventRecipients(
+          event.communities.map((c) => c.communityId),
+          event.hostId,
+        ),
+        invitees,
       );
+  // A public event's invited members get the "please RSVP" invitation again
+  // instead of the broadcast — only those who haven't RSVP'd yet; anyone
+  // already going needs no nudge.
+  const publicInviteesToNudge = isRestricted ? [] : invitees.filter((user) => user.eventRsvps.length === 0);
 
   // A "truly public" event — open registration on top of community
   // visibility — also has anonymous EventRegistration guests: no User
@@ -2561,9 +2609,26 @@ export async function resendEventNotifications(
       type: isRestricted ? NotificationType.event_invited : NotificationType.event_published,
       message,
       userIds: recipients.map((user) => user.id),
-      extraRecipientCount: registrations.length,
+      extraRecipientCount: registrations.length + publicInviteesToNudge.length,
     }),
   );
+  if (publicInviteesToNudge.length > 0) {
+    await db.notification.createMany({
+      data: publicInviteesToNudge.map((user) => ({
+        recipientId: user.id,
+        type: NotificationType.event_invited,
+        message: `Reminder from ${hostName}: please RSVP to "${event.title}" on ${when}.`,
+        link: `/calendar/${event.id}`,
+      })),
+    });
+    await emailInvitedUsers(publicInviteesToNudge, {
+      eventId: event.id,
+      title: event.title,
+      hostName,
+      startsAt: event.startsAt,
+      timezone: event.timezone,
+    });
+  }
 
   if (isRestricted) {
     await emailInvitedUsers(recipients, {
@@ -2603,7 +2668,7 @@ export async function resendEventNotifications(
     );
   }
 
-  return { recipientCount: recipients.length + registrations.length };
+  return { recipientCount: recipients.length + registrations.length + publicInviteesToNudge.length };
 }
 
 /**
@@ -3301,16 +3366,11 @@ export async function saveEventDraft(
   }
 
   const isRestricted = input.visibility === EventVisibility.invited;
-  const invitedUsers = isRestricted
-    ? await db.user.findMany({
-        where: {
-          id: { in: [...input.invitedUserIds, ...input.coHostUserIds], notIn: [event.hostId] },
-          tier: { in: DIRECTORY_TIERS },
-          profile: { listInDirectory: true },
-        },
-        select: { id: true },
-      })
-    : [];
+  // Same rule as createEvent: every visibility keeps its invite list; co-hosts fold in only when restricted.
+  const invitedUsers = await resolveEligibleInvitees(
+    isRestricted ? [...input.invitedUserIds, ...input.coHostUserIds] : input.invitedUserIds,
+    event.hostId,
+  );
   const coHostUsers = await db.user.findMany({
     where: {
       id: { in: input.coHostUserIds, notIn: [event.hostId] },
@@ -3497,16 +3557,10 @@ export async function publishEventDraft(
     throw new EventError(400, "Restricted events can't be open to the public.");
   }
 
-  const invitedUsers = isRestricted
-    ? await db.user.findMany({
-        where: {
-          id: { in: [...input.invitedUserIds, ...input.coHostUserIds], notIn: [event.hostId] },
-          tier: { in: DIRECTORY_TIERS },
-          profile: { listInDirectory: true },
-        },
-        select: { id: true, email: true, name: true },
-      })
-    : [];
+  const invitedUsers = await resolveEligibleInvitees(
+    isRestricted ? [...input.invitedUserIds, ...input.coHostUserIds] : input.invitedUserIds,
+    event.hostId,
+  );
   if (isRestricted && invitedUsers.length === 0 && splitGuestAddresses(input.externalGuests ?? "").length === 0) {
     throw new EventError(400, "Invite at least one member or external guest.");
   }
@@ -3521,7 +3575,7 @@ export async function publishEventDraft(
   });
 
   const publicEventRecipients = !isRestricted
-    ? await getCommunityEventRecipients(input.communityIds, event.hostId)
+    ? withoutInvitees(await getCommunityEventRecipients(input.communityIds, event.hostId), invitedUsers)
     : [];
 
   let heroImageUrl = input.removeHeroImage ? null : event.heroImageUrl;
@@ -3705,14 +3759,21 @@ export async function getDraftEventCount(hostId: string): Promise<number> {
 }
 
 /**
- * Adds and/or removes members from a restricted event's invited list after
- * creation (Audience-Restricted Group Events, Objective 03) — host or
- * admin only. Newly added invitees get the exact same invite
- * notification+email objective 01 sends at creation (via the shared
- * notifyInvitedUsers/emailInvitedUsers helpers, not duplicated); removed
- * invitees get a "no longer needed" notification+email, lose their RSVP
- * row, and — if the Meet link was auto-generated — are dropped from the
- * underlying Google Calendar event's attendee list.
+ * Adds and/or removes members from an event's invited list after creation
+ * (Audience-Restricted Group Events, Objective 03; extended to public and
+ * members-only events by "invited members on public events", §4.6). Newly
+ * added invitees get the exact same invite notification+email sent at
+ * creation (via the shared notifyInvitedUsers/emailInvitedUsers helpers,
+ * not duplicated).
+ *
+ * Restricted event — host or admin only; removed invitees get a "no longer
+ * needed" notification+email with a calendar cancellation and lose their
+ * RSVP row, since they can no longer see the event at all.
+ *
+ * Public/members-only event — host, co-host or admin; the event stays open
+ * to a removed invitee, so their RSVP (if any) is kept and they're told the
+ * invitation was withdrawn, with a calendar cancellation only if they
+ * hadn't RSVP'd (an RSVP'd member still plans to come).
  */
 export async function updateEventInvitees(
   eventId: string,
@@ -3739,16 +3800,22 @@ export async function updateEventInvitees(
     },
   });
   if (!event) throw new EventError(404, "Event not found.");
-  if (event.cancelledAt) throw new EventError(409, "This event has been cancelled.");
-  if (event.visibility !== EventVisibility.invited) {
-    throw new EventError(400, "Only restricted events have an invited list.");
-  }
-
+  const isRestricted = event.visibility === EventVisibility.invited;
   const isAdmin = actingUser.role === Role.admin;
   const isHost = actingUser.id === event.hostId;
-  if (!isAdmin && !isHost && !options.actingIsCoHost) {
-    throw new EventError(403, "Only the event's host or an admin can manage invitees.");
+  // A public event's co-hosts may manage its invite list too; a restricted
+  // one stays host/admin only (a co-host only invites the co-hosts they add).
+  const isCoHost =
+    options.actingIsCoHost || (!isRestricted && !isAdmin && !isHost && (await isEventCoHost(eventId, actingUser.id)));
+  if (!isAdmin && !isHost && !isCoHost) {
+    throw new EventError(
+      403,
+      isRestricted
+        ? "Only the event's host or an admin can manage invitees."
+        : "Only the event's host, a co-host or an admin can manage invitees.",
+    );
   }
+  if (event.cancelledAt) throw new EventError(409, "This event has been cancelled.");
 
   const host = await db.user.findUnique({ where: { id: event.hostId }, select: { email: true, name: true } });
   const hostName = host?.name ?? "A member";
@@ -3773,7 +3840,16 @@ export async function updateEventInvitees(
     input.removeUserIds.length > 0
       ? db.eventInvitee.findMany({
           where: { eventId, userId: { in: input.removeUserIds } },
-          select: { userId: true, user: { select: { email: true, name: true } } },
+          select: {
+            userId: true,
+            user: {
+              select: {
+                email: true,
+                name: true,
+                eventRsvps: { where: { eventId, status: RSVPStatus.going }, select: { id: true } },
+              },
+            },
+          },
         })
       : Promise.resolve([]),
   ]);
@@ -3800,17 +3876,18 @@ export async function updateEventInvitees(
     if (removeCandidates.length > 0) {
       const removeIds = removeCandidates.map((row) => row.userId);
       await tx.eventInvitee.deleteMany({ where: { eventId, userId: { in: removeIds } } });
-      await tx.rSVP.deleteMany({ where: { eventId, userId: { in: removeIds } } });
+      // A public event stays open to them, so only a restricted event drops their RSVP.
+      if (isRestricted) await tx.rSVP.deleteMany({ where: { eventId, userId: { in: removeIds } } });
 
-      const message = `You are no longer needed for "${event.title}".`;
       await tx.notification.createMany({
         data: removeIds.map((userId) => ({
           recipientId: userId,
           type: NotificationType.event_removed,
-          message,
-          // No link: removed invitees lose access to the event page, so a
-          // stored link would 404. This is informational-only.
-          link: null,
+          message: removedInviteeMessage(event.title, isRestricted),
+          // No link on a restricted event: removed invitees lose access to
+          // the event page, so a stored link would 404. A public event's
+          // page is still theirs to open.
+          link: isRestricted ? null : `/calendar/${eventId}`,
         })),
       });
     }
@@ -3846,9 +3923,15 @@ export async function updateEventInvitees(
           removeCandidates.map((row) =>
             sendEventLifecycleEmail(row.user.email, row.user.name ?? "there", {
               subject: `Update: ${event.title}`,
-              message: `You are no longer needed for "${event.title}".`,
-              // No link — same rationale as the in-app notification above.
-              ics: icsEvent ? buildEventInviteAttachment(icsEvent, "CANCEL", row.user) : undefined,
+              message: removedInviteeMessage(event.title, isRestricted),
+              // No link on a restricted event — same rationale as the in-app notification above.
+              ...(isRestricted ? {} : { link: `${APP_URL}/calendar/${eventId}` }),
+              // Removes the calendar entry their invitation added — unless,
+              // on a public event, they've RSVP'd and still plan to come.
+              ics:
+                isRestricted || row.user.eventRsvps.length === 0
+                  ? buildEventInviteAttachment(icsEvent, "CANCEL", row.user)
+                  : undefined,
             }),
           ),
         )
@@ -3863,9 +3946,16 @@ export async function updateEventInvitees(
   return { added: newInvitees.length, removed: removeCandidates.length };
 }
 
+/** What a member removed from an event's invited list is told (bell and email alike). */
+function removedInviteeMessage(title: string, isRestricted: boolean): string {
+  return isRestricted
+    ? `You are no longer needed for "${title}".`
+    : `Your invitation to "${title}" was withdrawn. The event is still open to members if you'd like to attend.`;
+}
+
 /**
  * Notifies everyone who committed to an event of a lifecycle change
- * (cancellation, reschedule) — for any visibility: restricted-event
+ * (cancellation, reschedule) — for any visibility: invited members
  * invitees and anyone with a `going` RSVP get a bell notification + email
  * (deduped by userId, since a restricted-event member can be both invited
  * and RSVP'd); external `EventRegistration` signups — no `User` account,
@@ -3890,12 +3980,13 @@ async function notifyEventAudience(
 ): Promise<void> {
   const isRestricted = visibility === EventVisibility.invited;
   const [invitees, goingRsvps, registrations] = await Promise.all([
-    isRestricted
-      ? db.eventInvitee.findMany({
-          where: { eventId },
-          select: { userId: true, user: { select: { email: true, name: true } } },
-        })
-      : Promise.resolve([]),
+    // Any visibility: a public event's invited members hold a calendar
+    // invite too, so they're told about (and their entry follows) a
+    // cancellation or reschedule even if they never RSVP'd.
+    db.eventInvitee.findMany({
+      where: { eventId },
+      select: { userId: true, user: { select: { email: true, name: true } } },
+    }),
     db.rSVP.findMany({
       where: { eventId, status: RSVPStatus.going },
       select: { userId: true, user: { select: { email: true, name: true } } },

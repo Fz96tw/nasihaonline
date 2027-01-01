@@ -168,9 +168,13 @@ export function ReviewStep({
 
       <Section title="Who" stepId="who" issues={issuesByStep.who} onEdit={onEdit}>
         <Row label="Audience">{AUDIENCE_LABELS[audience]}</Row>
-        {isFirstSubmission && isRestricted && (
+        {isFirstSubmission && (
           <Row label="Invited">
-            {values.invitedUserIds.length > 0 ? `${values.invitedUserIds.length} member(s)` : NOT_SET}
+            {values.invitedUserIds.length > 0
+              ? `${values.invitedUserIds.length} member(s)`
+              : isRestricted
+                ? NOT_SET
+                : "None"}
           </Row>
         )}
         {isFirstSubmission && (isRestricted || values.open) && (

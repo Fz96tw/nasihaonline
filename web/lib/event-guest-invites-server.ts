@@ -369,19 +369,17 @@ export async function inviteGuestsByEmail(
     }
     seen.add(email);
 
-    // A restricted event's audience is its invite list — an address that
-    // belongs to a member joins that list (bell notification, member
-    // calendar, their own account in the meeting) instead of becoming an
-    // anonymous guest. Public events keep treating every address as a guest.
-    if (isRestricted(event)) {
-      const member = await db.user.findFirst({
-        where: { email: { equals: email, mode: "insensitive" } },
-        select: { id: true },
-      });
-      if (member) {
-        outcomes.push(await inviteMemberInstead(event, actingUser, member.id, email));
-        continue;
-      }
+    // An address that belongs to a member joins the event's invited
+    // members (bell notification, member calendar, their own account in
+    // the meeting) instead of becoming an anonymous guest — on a restricted
+    // event and a public one alike (invited members on public events, §4.6).
+    const member = await db.user.findFirst({
+      where: { email: { equals: email, mode: "insensitive" } },
+      select: { id: true },
+    });
+    if (member) {
+      outcomes.push(await inviteMemberInstead(event, actingUser, member.id, email));
+      continue;
     }
 
     const existing = await db.eventRegistration.findFirst({

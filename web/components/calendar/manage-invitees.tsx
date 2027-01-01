@@ -10,18 +10,23 @@ import { ROSTER_STATUS_LABEL, ROSTER_STATUS_VARIANT, type EventRosterMember } fr
 import type { DirectoryMember } from "@/lib/members";
 
 /**
- * Host/admin-facing invited-list editor on a restricted event's detail
- * page (Audience-Restricted Group Events, Objective 03) — add and remove
+ * Host/admin-facing invited-list editor on an event's detail page
+ * (Audience-Restricted Group Events, Objective 03) — add and remove
  * invitees after creation, each action posted immediately (no separate
- * "save" step). Replaces the read-only roster (EventDetail's own block)
- * for whoever can edit the event, rather than showing both.
+ * "save" step). On a restricted event it replaces the read-only roster
+ * (EventDetail's own block) for whoever can edit the event, rather than
+ * showing both. `publicEvent`: a public/members-only event's invite list
+ * (host, co-hosts and admins only) — same editor, different copy, since
+ * the event stays open to a removed invitee.
  */
 export function ManageInvitees({
   eventId,
   initialRoster,
+  publicEvent = false,
 }: {
   eventId: string;
   initialRoster: EventRosterMember[];
+  publicEvent?: boolean;
 }) {
   const [roster, setRoster] = useState(initialRoster);
   const [query, setQuery] = useState("");
@@ -84,14 +89,25 @@ export function ManageInvitees({
   }
 
   async function removeMember(userId: string, name: string | null) {
-    if (!window.confirm(`Remove ${name ?? "this member"} from the invited list? They'll be notified.`)) return;
+    const confirmText = publicEvent
+      ? `Withdraw ${name ?? "this member"}'s invitation? They'll be notified, and can still RSVP since the event is open.`
+      : `Remove ${name ?? "this member"} from the invited list? They'll be notified.`;
+    if (!window.confirm(confirmText)) return;
     const ok = await patchInvitees({ removeUserIds: [userId] });
     if (ok) setRoster((current) => current.filter((member) => member.userId !== userId));
   }
 
   return (
     <div className="flex flex-col gap-3 border-t pt-6">
-      <h2 className="text-sm font-semibold">Invited members ({roster.length})</h2>
+      <div>
+        <h2 className="text-sm font-semibold">Invited members ({roster.length})</h2>
+        {publicEvent && (
+          <p className="mt-1 text-sm text-muted-foreground">
+            People you&apos;ve personally asked to come. Each gets a notification and email asking them to RSVP;
+            everyone else can still RSVP as usual. Only you, co-hosts and admins see this list.
+          </p>
+        )}
+      </div>
 
       {roster.length > 0 && (
         <ul className="flex flex-col divide-y">

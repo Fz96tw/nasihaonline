@@ -9,10 +9,12 @@ const updateInviteesSchema = z.object({
 });
 
 /**
- * PATCH /api/events/:id/invitees — adds and/or removes members from a
- * restricted event's invited list after creation (Audience-Restricted
- * Group Events, Objective 03). Host or admin only, enforced inside
- * updateEventInvitees() — this route only checks the caller is signed in.
+ * PATCH /api/events/:id/invitees — adds and/or removes members from an
+ * event's invited list after creation (Audience-Restricted Group Events,
+ * Objective 03; public/members-only events too since "invited members on
+ * public events", §4.6). Host or admin only on a restricted event, host,
+ * co-host or admin on a public one — enforced inside updateEventInvitees();
+ * this route only checks the caller is signed in.
  */
 export async function PATCH(request: Request, { params }: { params: Promise<{ id: string }> }) {
   let user;

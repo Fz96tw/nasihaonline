@@ -86,6 +86,7 @@ export function EventDetail({
   attendees,
   hostProfile,
   roster,
+  publicInvitees = null,
   coHosts,
   attendanceChecklist,
   notificationBroadcasts,
@@ -104,6 +105,8 @@ export function EventDetail({
   hostProfile: DirectoryMember | null;
   /** Full invitee roster for a restricted event (Objective 02) — visible to every invited member, not just the organizer. Null for a community event. */
   roster: EventRosterMember[] | null;
+  /** A public/members-only event's invite list, with RSVP status — set only for its host, co-hosts and admins, who can edit it. Null otherwise (and always for a restricted event, which uses `roster`). */
+  publicInvitees?: EventRosterMember[] | null;
   /** A Nasiha Conference event's co-hosts — non-null only when the viewer may manage them (host, admin or co-host) and the event isn't cancelled. */
   coHosts: EventCoHostMember[] | null;
   /** Host/admin-facing attendance checklist (Objective 04) — non-null only once a restricted event's startsAt has passed and the viewer can edit it. */
@@ -392,6 +395,15 @@ export function EventDetail({
             </ul>
           </div>
         )
+      ) : null}
+
+      {publicInvitees && !event.cancelled ? (
+        <ManageInvitees
+          key={publicInvitees.map((member) => member.userId).join(",")}
+          eventId={event.seriesId}
+          initialRoster={publicInvitees}
+          publicEvent
+        />
       ) : null}
 
       {coHosts ? (
