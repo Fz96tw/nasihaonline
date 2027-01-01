@@ -5,7 +5,6 @@ import { canTargetAllCommunities } from "@/lib/events";
 import { createEventSchema, draftEventSchema, updateEventSchema } from "@/lib/validation/event";
 import { enqueueEventIndexSync } from "@/lib/queues/search-index-queue";
 import { inviteExternalGuestsOnPublish } from "@/lib/event-guest-invites-server";
-import { EventVisibility } from "@/lib/generated/prisma/enums";
 
 /**
  * PATCH /api/events/:id — editing an event (§4.6), host or admin only
@@ -128,14 +127,12 @@ export async function PATCH(request: Request, { params }: { params: { id: string
     // the event indexable (syncEventToIndex's own eligibility gate would
     // just delete-if-exists anyway, but skip the queue write entirely).
     if (action !== "draft") await enqueueEventIndexSync(event.id);
-    // A draft's first publish is when its (restricted or public) external
+    // A draft's first publish is when its external
     // guests get emailed — same as a brand-new event's (POST /api/events).
     // "publish" always parsed with createEventSchema — same soundness as the casts above.
-    const published = parsed.data as unknown as { visibility: EventVisibility; open: boolean; externalGuests: string };
+    const published = parsed.data as unknown as { externalGuests: string };
     const guestInviteProblems =
-      action === "publish" && (published.visibility === EventVisibility.invited || published.open)
-        ? await inviteExternalGuestsOnPublish(event.id, user, published.externalGuests)
-        : [];
+      action === "publish" ? await inviteExternalGuestsOnPublish(event.id, user, published.externalGuests) : [];
     return NextResponse.json({ id: event.id, guestInviteProblems });
   } catch (error) {
     if (error instanceof EventError) {

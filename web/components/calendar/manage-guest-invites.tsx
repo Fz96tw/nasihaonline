@@ -41,16 +41,24 @@ function isDone(outcome: Outcome) {
 }
 
 /**
- * Host/admin panel on a public (`open`) or restricted event's detail page:
- * email invitations to non-members, with the list of who was invited or
- * joined by link, plus — public events only — the private guest-invite link
- * (copy / regenerate / turn off). A restricted event never gets the
- * shareable link, so its email invitations don't wait on one being turned
- * on. Rendered by EventDetail for `canEdit` on an upcoming event; all
- * authorisation is enforced by /api/events/:id/guest-link and
- * /guest-invites, so this only reflects what the server allows.
+ * Host/admin panel on an event's detail page (any audience): email
+ * invitations to non-members, with the list of who was invited or joined by
+ * link, plus the optional private guest-invite link (copy / regenerate /
+ * turn off). `audience` only picks the copy: on a restricted or members-only
+ * event, link guests wait for the host's approval. Rendered by EventDetail
+ * for `canEdit` on an upcoming event; all authorisation is enforced by
+ * /api/events/:id/guest-link and /guest-invites, so this only reflects what
+ * the server allows.
  */
-export function ManageGuestInvites({ eventId, restricted = false }: { eventId: string; restricted?: boolean }) {
+export function ManageGuestInvites({
+  eventId,
+  audience = "open",
+}: {
+  eventId: string;
+  audience?: "open" | "community" | "invited";
+}) {
+  const restricted = audience === "invited";
+  const linkNeedsApproval = audience !== "open";
   const [state, setState] = useState<GuestState | null>(null);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [pending, setPending] = useState(false);
@@ -205,7 +213,9 @@ export function ManageGuestInvites({ eventId, restricted = false }: { eventId: s
         <p className="mt-1 text-sm text-muted-foreground">
           {restricted
             ? "Invite people who aren't members by email. Each guest gets a personal join link (no account needed), and the event stays hidden from everyone else."
-            : "Bring in someone who isn't a member without sending them through public registration — email them an invitation, or optionally share a private link."}
+            : audience === "community"
+              ? "Bring in someone who isn't a member: email them a personal join link (no account needed), or share a private link whose guests you let in. The event stays members-only for everyone else."
+              : "Bring in someone who isn't a member without sending them through public registration — email them an invitation, or optionally share a private link."}
         </p>
       </div>
 
@@ -232,7 +242,7 @@ export function ManageGuestInvites({ eventId, restricted = false }: { eventId: s
             </Button>
           </div>
           <p className="text-xs text-muted-foreground">
-            {restricted
+            {linkNeedsApproval
               ? "You can share this same link with as many people as you'd like. Each person enters their own name and email, then waits until you (or a co-host) admit them — here, or from the waiting room or live meeting — so a forwarded link can't let anyone in on its own."
               : "You can share this same link with as many people as you'd like to invite. Each person enters their own name and email to join. Only share it with people you trust, since anyone who has the link can join."}
           </p>

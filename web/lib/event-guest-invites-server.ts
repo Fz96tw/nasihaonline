@@ -2,7 +2,7 @@ import "server-only";
 import { randomBytes, timingSafeEqual } from "node:crypto";
 import { z } from "zod";
 import { db } from "@/lib/db";
-import { EventVisibility, EventRegistrationSource, Role } from "@/lib/generated/prisma/enums";
+import { EventRegistrationSource, Role } from "@/lib/generated/prisma/enums";
 import type { UserModel } from "@/lib/generated/prisma/models/User";
 import {
   buildEventIcs,
@@ -17,8 +17,10 @@ import { parseGuestAddress, splitGuestAddresses } from "@/lib/guest-address";
 import { guestJoinInviteUrl } from "@/lib/guest-membership";
 
 /**
- * Private guest-invite link + invite-by-email for `open` events, and
- * invite-by-email (no shareable link) for restricted (`invited`) events.
+ * Invite-by-email and the private guest-invite link, for every published
+ * event: public (`open`), members-only and restricted (`invited`). On a
+ * restricted or members-only event, link guests wait for the host's
+ * approval (linkGuestsNeedApproval).
  *
  * Everything an anonymous guest does after getting in still keys on an
  * EventRegistration id (`?rid=`), re-validated by getEventMeetingStatus on
@@ -85,27 +87,28 @@ function loadEvent(eventId: string) {
   return db.event.findUnique({ where: { id: eventId }, select: eventSelect });
 }
 
-function isRestricted(event: { visibility: EventVisibility }) {
-  return event.visibility === EventVisibility.invited;
+/**
+ * Whether people who come in through the shareable link wait for the host's
+ * approval: on every event that isn't `open` — a restricted event and a
+ * members-only one alike — since a forwarded link would otherwise admit
+ * strangers to an audience the public can't join. Public (`open`) events
+ * admit link guests directly. Emailed guests never wait.
+ */
+export function linkGuestsNeedApproval(event: { open: boolean }): boolean {
+  return !event.open;
 }
 
 /**
- * Whether this event may take guests at all — published, live, and either
- * public (`open`) or restricted. Both email invitations and the shareable
- * link are available on either; on a restricted event everyone who comes in
- * through the link waits for the host's approval (see EventRegistration.
- * approvedAt), since a forwarded link would otherwise admit strangers to a
- * named audience. `link` only picks the error wording.
+ * Whether this event may take guests at all — published and live, on any
+ * audience: public (`open`), members-only or restricted. Both email
+ * invitations and the shareable link are available on each; on a
+ * restricted or members-only event everyone who comes in through the link
+ * waits for the host's approval (linkGuestsNeedApproval, EventRegistration.
+ * approvedAt).
  */
-function assertGuestFeatureAllowed(event: GuestEvent | null, { link }: { link: boolean }): asserts event is GuestEvent {
+function assertGuestFeatureAllowed(event: GuestEvent | null): asserts event is GuestEvent {
   if (!event) throw new EventError(404, "Event not found.");
   if (event.cancelledAt) throw new EventError(400, "This event has been cancelled.");
-  if (!event.open && !isRestricted(event)) {
-    throw new EventError(
-      400,
-      link ? "Guest links are only available for public or private events." : "Guests can only be invited to public or private events.",
-    );
-  }
   if (!event.publishedAt) throw new EventError(400, "Publish this event before inviting guests.");
   // A recurring event's startsAt is only its anchor, so only a one-off can be "over".
   if (!event.recurrence && (event.endsAt ?? event.startsAt).getTime() < Date.now()) {
@@ -113,13 +116,13 @@ function assertGuestFeatureAllowed(event: GuestEvent | null, { link }: { link: b
   }
 }
 
-async function loadManageable(eventId: string, actingUser: UserModel, { link }: { link: boolean }): Promise<GuestEvent> {
+async function loadManageable(eventId: string, actingUser: UserModel): Promise<GuestEvent> {
   const event = await loadEvent(eventId);
   if (!event) throw new EventError(404, "Event not found.");
   if (actingUser.role !== Role.admin && event.hostId !== actingUser.id) {
     throw new EventError(403, "Only the event's host or an admin can manage guest invitations.");
   }
-  assertGuestFeatureAllowed(event, { link });
+  assertGuestFeatureAllowed(event);
   return event;
 }
 
@@ -138,7 +141,7 @@ function rowOf(
     revokedAt: Date | null;
     approvedAt: Date | null;
   },
-  restricted: boolean,
+  needsApproval: boolean,
 ): GuestInviteRow {
   return {
     id: registration.id,
@@ -148,19 +151,19 @@ function rowOf(
     invitedAt: registration.invitedAt?.toISOString() ?? null,
     joined: registration.joinedAt !== null,
     revoked: registration.revokedAt !== null,
-    pending: needsHostApproval({ restricted, ...registration }),
+    pending: needsHostApproval({ needsApproval, ...registration }),
   };
 }
 
-/** A restricted event's link guest who hasn't been let in yet. Emailed guests and public events never wait. */
+/** A link guest on a restricted or members-only event (linkGuestsNeedApproval) who hasn't been let in yet. Emailed guests and public events never wait. */
 export function needsHostApproval(registration: {
-  restricted: boolean;
+  needsApproval: boolean;
   source: EventRegistrationSource;
   approvedAt: Date | null;
   revokedAt: Date | null;
 }): boolean {
   return (
-    registration.restricted &&
+    registration.needsApproval &&
     registration.source === EventRegistrationSource.link &&
     registration.approvedAt === null &&
     registration.revokedAt === null
@@ -191,7 +194,7 @@ export async function getGuestLinkState(eventId: string, actingUser: UserModel):
   return {
     token: event.guestLinkToken,
     linkAvailable: true,
-    guests: guests.map((guest) => rowOf(guest, isRestricted(event))),
+    guests: guests.map((guest) => rowOf(guest, linkGuestsNeedApproval(event))),
   };
 }
 
@@ -206,7 +209,7 @@ export async function enableGuestLink(
   actingUser: UserModel,
   { regenerate }: { regenerate: boolean },
 ): Promise<{ token: string }> {
-  const event = await loadManageable(eventId, actingUser, { link: true });
+  const event = await loadManageable(eventId, actingUser);
   if (event.guestLinkToken && !regenerate) return { token: event.guestLinkToken };
 
   const token = newToken();
@@ -331,7 +334,7 @@ export async function inviteGuestsByEmail(
 ): Promise<GuestInviteOutcome[]> {
   // Email invitations don't depend on the shareable link — on a public
   // event that's a separate, optional toggle.
-  const event = await loadManageable(eventId, actingUser, { link: false });
+  const event = await loadManageable(eventId, actingUser);
   if (input.emails.length === 0) throw new EventError(400, "Enter at least one email address.");
   if (input.emails.length > MAX_INVITES_PER_REQUEST) {
     throw new EventError(400, `You can invite up to ${MAX_INVITES_PER_REQUEST} people at a time.`);
@@ -511,7 +514,7 @@ export async function resendGuestInvite(
   actingUser: UserModel,
   registrationId: string,
 ): Promise<void> {
-  const event = await loadManageable(eventId, actingUser, { link: false });
+  const event = await loadManageable(eventId, actingUser);
   const registration = await loadGuest(eventId, registrationId);
   if (registration.source !== EventRegistrationSource.invited) {
     throw new EventError(400, "Only invited guests can be re-sent an invitation.");
@@ -581,7 +584,7 @@ async function loadForGuestLink(eventId: string, token: string) {
   const invalid = new EventError(404, "This invitation link is no longer valid.");
   if (!event || !tokensMatch(event.guestLinkToken, token)) throw invalid;
   try {
-    assertGuestFeatureAllowed(event, { link: true });
+    assertGuestFeatureAllowed(event);
   } catch {
     throw invalid;
   }
@@ -661,7 +664,7 @@ export async function joinViaGuestLink(
 }
 
 /**
- * The create/publish form's "External guests" box (restricted or public event) —
+ * The create/publish form's "External guests" box (any audience) —
  * emailed once the event is actually published (a draft never stores the
  * list). Returns one line per address that didn't go out, or the overall
  * error, so the form can tell the host what to retry from the event page;
@@ -702,10 +705,10 @@ export interface PendingGuest {
   requestedAt: string;
 }
 
-/** Link guests on a restricted event still waiting to be let in, oldest first. */
+/** Link guests on a restricted or members-only event still waiting to be let in, oldest first. */
 export async function listPendingGuests(eventId: string, actingUser: UserModel): Promise<PendingGuest[]> {
   const event = await loadForApproval(eventId, actingUser);
-  if (!isRestricted(event)) return [];
+  if (!linkGuestsNeedApproval(event)) return [];
   const rows = await db.eventRegistration.findMany({
     where: { eventId, source: EventRegistrationSource.link, approvedAt: null, revokedAt: null },
     orderBy: { createdAt: "asc" },

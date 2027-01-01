@@ -177,7 +177,7 @@ export function ReviewStep({
                 : "None"}
           </Row>
         )}
-        {isFirstSubmission && (isRestricted || values.open) && (
+        {isFirstSubmission && (
           <Row label="External guests">
             {splitGuestAddresses(values.externalGuests).length > 0
               ? `${splitGuestAddresses(values.externalGuests).length} (emailed when you publish)`

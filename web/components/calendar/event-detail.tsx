@@ -464,8 +464,11 @@ export function EventDetail({
         />
       ) : null}
 
-      {canEdit && (event.open || event.visibility === EventVisibility.invited) && !event.cancelled && !isPast ? (
-        <ManageGuestInvites eventId={event.seriesId} restricted={event.visibility === EventVisibility.invited} />
+      {canEdit && !event.cancelled && !isPast ? (
+        <ManageGuestInvites
+          eventId={event.seriesId}
+          audience={event.visibility === EventVisibility.invited ? "invited" : event.open ? "open" : "community"}
+        />
       ) : null}
 
       {canEdit && attendeeMessages ? (

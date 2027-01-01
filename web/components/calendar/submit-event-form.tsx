@@ -419,7 +419,7 @@ export function SubmitEventForm({
       if (isFirstSubmission) {
         formData.append("visibility", values.visibility);
         formData.append("invitedUserIds", JSON.stringify(values.invitedUserIds));
-        if ((isRestricted || values.open) && values.externalGuests.trim()) {
+        if (values.externalGuests.trim()) {
           formData.append("externalGuests", values.externalGuests);
         }
         formData.append("coHostUserIds", JSON.stringify(values.coHostUserIds));

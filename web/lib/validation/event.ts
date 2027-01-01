@@ -123,14 +123,10 @@ function requireRestrictedEventInvariants(
   }
 }
 
-// The create form's "External guests" box — offered for restricted and
-// public (`open`) events (members-only events have no guests); capped at one
-// invite batch, with more added from the event page afterwards.
-function requireExternalGuestLimit(
-  data: { visibility: EventVisibility; open: boolean; externalGuests: string },
-  ctx: z.RefinementCtx,
-) {
-  if (data.visibility !== EventVisibility.invited && !data.open) return;
+// The create form's "External guests" box — offered for every audience
+// (public, members-only and restricted); capped at one invite batch, with
+// more added from the event page afterwards.
+function requireExternalGuestLimit(data: { externalGuests: string }, ctx: z.RefinementCtx) {
   if (splitGuestAddresses(data.externalGuests).length > MAX_INVITES_PER_REQUEST) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,

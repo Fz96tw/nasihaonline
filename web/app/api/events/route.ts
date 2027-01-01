@@ -5,7 +5,6 @@ import { EVENT_SUBMISSION_TIERS, canTargetAllCommunities } from "@/lib/events";
 import { createEventSchema, draftEventSchema } from "@/lib/validation/event";
 import { enqueueEventIndexSync } from "@/lib/queues/search-index-queue";
 import { inviteExternalGuestsOnPublish } from "@/lib/event-guest-invites-server";
-import { EventVisibility } from "@/lib/generated/prisma/enums";
 
 // Public, unauthenticated route (§4.6) — not listed in middleware's
 // isProtectedApiRoute, and getPublicUpcomingEvents() never selects
@@ -137,10 +136,9 @@ export async function POST(request: Request) {
     // Only meaningful at publish time — a draft is never indexed anyway
     // (syncEventToIndex's own eligibility gate), so skip the queue write.
     if (mode === "publish") await enqueueEventIndexSync(event.id);
+    // Any audience can take external guests (public, members-only or restricted).
     const guestInviteProblems =
-      mode === "publish" && (parsed.data.visibility === EventVisibility.invited || parsed.data.open)
-        ? await inviteExternalGuestsOnPublish(event.id, user, parsed.data.externalGuests)
-        : [];
+      mode === "publish" ? await inviteExternalGuestsOnPublish(event.id, user, parsed.data.externalGuests) : [];
     return NextResponse.json({ id: event.id, guestInviteProblems }, { status: 201 });
   } catch (error) {
     if (error instanceof EventError) {

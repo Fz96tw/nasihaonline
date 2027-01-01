@@ -92,7 +92,7 @@ export function WhoStep({
         />
       )}
 
-      {isFirstSubmission && (isRestricted || isOpen) && (
+      {isFirstSubmission && (
         <FormField
           control={form.control}
           name="externalGuests"

@@ -2403,7 +2403,8 @@ export async function createEvent(
         meetingOrganizerMessage: input.meetingOrganizerMessage,
         meetingOrganizerMessageImageKey,
         publishedAt: isDraft ? null : new Date(),
-        draftExternalGuests: isDraft && (isRestricted || input.open) ? input.externalGuests?.trim() || null : null,
+        // Any audience can take external guests (members-only events too).
+        draftExternalGuests: isDraft ? input.externalGuests?.trim() || null : null,
         communities: { create: input.communityIds.map((communityId) => ({ communityId })) },
         categories: { create: input.categoryIds.map((categoryId) => ({ categoryId })) },
       },
@@ -2570,32 +2571,26 @@ export async function resendEventNotifications(
   // already going needs no nudge.
   const publicInviteesToNudge = isRestricted ? [] : invitees.filter((user) => user.eventRsvps.length === 0);
 
-  // A "truly public" event — open registration on top of community
-  // visibility — also has anonymous EventRegistration guests: no User
-  // account, so no bell notification, but still worth re-emailing a
-  // reminder to. `open` can never be true for a restricted event
-  // (createEvent/updateEvent both block that combination), so this is
-  // naturally empty on the isRestricted branch.
-  // A restricted event's only registrations are the host's emailed
-  // external guests, so they're reminded alongside its invited members.
-  const registrations = isRestricted || event.open
-    ? await db.eventRegistration.findMany({
-        where: {
-          eventId: event.id,
-          revokedAt: null,
-          // Emailed guests, plus link guests the host has admitted.
-          ...(isRestricted
-            ? {
-                OR: [
-                  { source: EventRegistrationSource.invited },
-                  { source: EventRegistrationSource.link, approvedAt: { not: null } },
-                ],
-              }
-            : {}),
-        },
-        select: { id: true, email: true, name: true },
-      })
-    : [];
+  // Anonymous EventRegistration guests (no User account, so no bell
+  // notification) are re-emailed a reminder too, on any audience: a public
+  // event's registrants and guests, or a restricted or members-only event's
+  // emailed guests plus link guests the host has admitted — never ones
+  // still waiting for approval.
+  const registrations = await db.eventRegistration.findMany({
+    where: {
+      eventId: event.id,
+      revokedAt: null,
+      ...(!event.open
+        ? {
+            OR: [
+              { source: EventRegistrationSource.invited },
+              { source: EventRegistrationSource.link, approvedAt: { not: null } },
+            ],
+          }
+        : {}),
+    },
+    select: { id: true, email: true, name: true },
+  });
 
   const when = formatEventDateTime(event.startsAt, event.timezone);
   const message = isRestricted
@@ -2662,7 +2657,7 @@ export async function resendEventNotifications(
           timezone: event.timezone,
           meetingUrl: event.meetingUrl,
           livekitRoomName: event.livekitRoomName,
-          link: guestEventLink(event.id, event.visibility, registration.id),
+          link: guestEventLink(event.id, event, registration.id),
         }),
       ),
     );
@@ -2702,12 +2697,10 @@ export async function getEventNotificationBroadcasts(eventId: string): Promise<E
  * host is excluded from the member leg — they're the sender.
  */
 async function getEventAttendeeMessageRecipients(eventId: string, hostId: string) {
-  const event = await db.event.findUnique({ where: { id: eventId }, select: { visibility: true } });
-  // A restricted event's link guests only count once the host has admitted them.
+  const event = await db.event.findUnique({ where: { id: eventId }, select: { open: true } });
+  // On a restricted or members-only event, link guests only count once the host has admitted them.
   const notAwaitingApproval =
-    event?.visibility === EventVisibility.invited
-      ? { NOT: { source: EventRegistrationSource.link, approvedAt: null } }
-      : {};
+    event && !event.open ? { NOT: { source: EventRegistrationSource.link, approvedAt: null } } : {};
   const [rsvps, registrations] = await Promise.all([
     db.rSVP.findMany({
       where: { eventId, status: RSVPStatus.going, userId: { not: hostId } },
@@ -2770,6 +2763,7 @@ export async function messageEventAttendees(
   const event = await db.event.findUnique({
     where: { id: eventId },
     select: {
+      open: true,
       id: true,
       title: true,
       startsAt: true,
@@ -2828,7 +2822,7 @@ export async function messageEventAttendees(
         eventTitle: event.title,
         startsAt: event.startsAt,
         timezone: event.timezone,
-        link: guestEventLink(event.id, event.visibility, guest.id),
+        link: guestEventLink(event.id, event, guest.id),
       }),
     ),
     // Confirmation copies — one email each, not one per attendee (the sends
@@ -2994,6 +2988,7 @@ export async function updateEvent(
   const event = await db.event.findUnique({
     where: { id: eventId },
     select: {
+      open: true,
       id: true,
       hostId: true,
       heroImageUrl: true,
@@ -3150,11 +3145,13 @@ export async function updateEvent(
         ...(timeChanged ? { rescheduledAt: new Date() } : {}),
         timezone: input.timezone,
         open: input.open,
-        // A restricted event's link is managed only from its External guests
-        // panel (the edit form has no toggle for it), so an edit leaves it —
-        // and the link guests it admitted — untouched.
+        // A restricted or members-only event's link is managed only from its
+        // guest panel (the edit form's toggle is for public events), so an
+        // edit that keeps it non-open leaves the link — and the link guests
+        // it admitted — untouched. A public event that becomes members-only
+        // drops its link, since those guests never went through approval.
         guestLinkToken:
-          event.visibility === EventVisibility.invited
+          event.visibility === EventVisibility.invited || (!event.open && !input.open)
             ? event.guestLinkToken
             : await resolveGuestLinkToken(tx, event.id, input.guestLinkEnabled && input.open, event.guestLinkToken),
         heroImageUrl,
@@ -3217,7 +3214,7 @@ export async function updateEvent(
     const when = formatEventDateTime(startsAt, input.timezone);
     await notifyEventAudience(
       eventId,
-      event.visibility,
+      { visibility: event.visibility, open: input.open },
       {
         type: NotificationType.event_rescheduled,
         subject: `Rescheduled: ${input.title}`,
@@ -3403,8 +3400,7 @@ export async function saveEventDraft(
         heroImageUrl,
         meetingUrl: input.meetingUrl,
         visibility: input.visibility,
-        draftExternalGuests:
-          input.visibility === EventVisibility.invited || input.open ? input.externalGuests?.trim() || null : null,
+        draftExternalGuests: input.externalGuests?.trim() || null,
         deidentificationConfirmed: input.deidentificationConfirmed,
         meetingOrganizerMessage: input.meetingOrganizerMessage,
         meetingOrganizerMessageImageKey,
@@ -3967,7 +3963,7 @@ function removedInviteeMessage(title: string, isRestricted: boolean): string {
  */
 async function notifyEventAudience(
   eventId: string,
-  visibility: EventVisibility,
+  audience: { visibility: EventVisibility; open: boolean },
   notification: { type: NotificationType; subject: string; message: string },
   /**
    * Set for an event with no Google Calendar event behind it: every
@@ -3978,7 +3974,9 @@ async function notifyEventAudience(
    */
   ics?: { event: IcsEventFields; method: "REQUEST" | "CANCEL" },
 ): Promise<void> {
-  const isRestricted = visibility === EventVisibility.invited;
+  // A restricted or members-only event's guests have no public listing to
+  // land on, so their emails link to their personal meeting page instead.
+  const guestsArePrivate = !audience.open;
   const [invitees, goingRsvps, registrations] = await Promise.all([
     // Any visibility: a public event's invited members hold a calendar
     // invite too, so they're told about (and their entry follows) a
@@ -4040,12 +4038,12 @@ async function notifyEventAudience(
         sendEventLifecycleEmail(registration.email, registration.name ?? "there", {
           subject: notification.subject,
           message: notification.message,
-          // A cancelled event's pages all 404, so a restricted event's guest
-          // (who has no public listing to land on) gets no link at all.
-          link: isRestricted
+          // A cancelled event's pages all 404, so a restricted or members-only
+          // event's guest (who has no public listing to land on) gets no link at all.
+          link: guestsArePrivate
             ? notification.type === NotificationType.event_cancelled
               ? undefined
-              : guestEventLink(eventId, visibility, registration.id)
+              : guestEventLink(eventId, audience, registration.id)
             : `${APP_URL}/events`,
           ics: icsFor(registration, true),
         }),
@@ -4072,6 +4070,7 @@ export async function cancelEvent(
   const event = await db.event.findUnique({
     where: { id: eventId },
     select: {
+      open: true,
       title: true,
       description: true,
       startsAt: true,
@@ -4102,7 +4101,7 @@ export async function cancelEvent(
 
   await notifyEventAudience(
     eventId,
-    event.visibility,
+    { visibility: event.visibility, open: event.open },
     {
       type: NotificationType.event_cancelled,
       subject: `Cancelled: ${event.title}`,
@@ -4784,8 +4783,14 @@ export async function getEventIcs(
  * is on /events; a restricted event has no public page (it 404s there), so
  * its emailed guests are sent to their personal meeting page instead.
  */
-function guestEventLink(eventId: string, visibility: EventVisibility, registrationId: string): string {
-  return visibility === EventVisibility.invited
+/**
+ * Where a guest's email sends them: their personal meeting page on an event
+ * the public can't register for (restricted or members-only — a signed-out
+ * guest can't use the member event page, and there's no Register button),
+ * or the public event page for an `open` event.
+ */
+function guestEventLink(eventId: string, event: { open: boolean }, registrationId: string): string {
+  return !event.open
     ? `${APP_URL}/meet/event/${eventId}?rid=${encodeURIComponent(registrationId)}`
     : `${APP_URL}/events/${eventId}`;
 }
@@ -4872,13 +4877,11 @@ export async function getEventMeetingStatus(
   let awaitingHostApproval = false;
   if (userId === null) {
     // Anonymous access is a registration (`rid`): any kind on an open event;
-    // on a restricted one, a host's email invitation or a shareable-link
-    // join (the latter only once the host approves it — see
-    // awaitingHostApproval below). Everything else — a members-only event,
-    // or a restricted event without a valid registration — is "sign in",
-    // since a member might be on its list.
-    const isRestrictedEvent = event.visibility === EventVisibility.invited;
-    if (!event.open && !isRestrictedEvent) throw new EventError(403, "Sign in to view this meeting.", true);
+    // on a restricted or members-only one, a host's email invitation or a
+    // shareable-link join (the latter only once the host approves it — see
+    // awaitingHostApproval below). Anything else on those — no valid guest
+    // registration — is "sign in", since the caller may be a member.
+    const guestOnlyByInvite = !event.open;
     const registration = registrationId
       ? await db.eventRegistration.findUnique({
           where: { id: registrationId },
@@ -4894,7 +4897,7 @@ export async function getEventMeetingStatus(
         })
       : null;
     if (
-      isRestrictedEvent &&
+      guestOnlyByInvite &&
       (!registration ||
         registration.eventId !== eventId ||
         (registration.source !== EventRegistrationSource.invited && registration.source !== EventRegistrationSource.link))
@@ -4926,7 +4929,7 @@ export async function getEventMeetingStatus(
     }
     guestName = guestDisplayName(registration.name);
     awaitingHostApproval =
-      isRestrictedEvent && registration.source === EventRegistrationSource.link && !registration.approvedAt;
+      guestOnlyByInvite && registration.source === EventRegistrationSource.link && !registration.approvedAt;
     // "Started, then genuinely ended" (see meetingEndedAt) — the waiting
     // room's post-meeting moment to invite a guest to apply.
     if (event.meetingEndedAt && !event.meetingStartedAt) {
@@ -4948,7 +4951,7 @@ export async function getEventMeetingStatus(
     // invalid/revoked — they simply fall through to the normal member rules.
     // They still join under their own member identity, not the guest's.
     let hasGuestAccess = false;
-    if (rsvp?.status !== RSVPStatus.going && registrationId && (event.open || event.visibility === EventVisibility.invited)) {
+    if (rsvp?.status !== RSVPStatus.going && registrationId) {
       const guest = await db.eventRegistration.findUnique({
         where: { id: registrationId },
         select: { eventId: true, source: true, revokedAt: true, joinedAt: true, approvedAt: true },
